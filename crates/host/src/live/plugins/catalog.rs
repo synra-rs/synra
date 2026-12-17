@@ -23,6 +23,7 @@ pub struct PluginKey {
 #[derive(Debug, Clone)]
 pub struct Capability {
     pub name: String,
+    pub optional: bool,
     pub kind: CapabilityKind,
     pub reason: Option<String>,
     pub granted: bool,
@@ -102,6 +103,7 @@ pub(super) fn requested(manifest: &Manifest) -> Vec<Capability> {
         .iter()
         .map(|cap| Capability {
             name: cap.cap.clone(),
+            optional: cap.optional,
             kind: CapabilityKind::for_name(&cap.cap),
             reason: cap.reason.clone(),
             granted: false,

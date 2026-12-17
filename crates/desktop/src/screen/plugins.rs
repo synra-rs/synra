@@ -31,7 +31,11 @@ fn ability(cap: &synra_host::Capability) -> Div {
         .min_w_0()
         .gap(px(4.))
         .child(text(description))
-        .child(caption(cap.name.clone()))
+        .child(caption(if cap.optional {
+            format!("可选 · {}", cap.name)
+        } else {
+            cap.name.clone()
+        }))
         .when_some(cap.reason.as_ref(), |el, reason| {
             el.child(caption(format!("插件说明 · {reason}")))
         })

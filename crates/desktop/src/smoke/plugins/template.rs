@@ -1,0 +1,125 @@
+//! A signed project from the public CLI. No generated source is copied into the app.
+use super::*;
+use synra_host::{PluginAction, view::Component};
+
+pub(super) async fn run(
+    view: WindowHandle<Workspace>,
+    package: std::path::PathBuf,
+    cx: &mut AsyncApp,
+    draw: impl Fn(&mut AsyncApp, &str) -> Result<()>,
+    click: impl Fn(&mut AsyncApp, usize) -> Result<()>,
+    key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
+) -> Result<()> {
+    let manage = |cx: &mut AsyncApp, action| {
+        view.update(cx, |v, w, cx| {
+            v.focus_page(w, cx);
+            v.plugin_command(action, cx);
+        })
+    };
+    manage(cx, PluginAction::Review(package))?;
+    ready(view, cx, "template review", |p| p.review.is_some()).await?;
+    ensure!(
+        view.read_with(cx, |v, _| {
+            v.live
+                .snapshot
+                .as_ref()
+                .unwrap()
+                .plugins
+                .review
+                .as_ref()
+                .is_some_and(|r| {
+                    r.fingerprint.is_some()
+                        && r.capabilities.len() == 1
+                        && r.capabilities
+                            .first()
+                            .is_some_and(|c| c.optional && c.name == "device:list")
+                })
+        })?,
+        "expected the signed native template"
+    );
+    draw(cx, "template-review.png")?;
+    click(cx, 2)?;
+    ready(view, cx, "template install", |p| {
+        p.installed
+            .first()
+            .is_some_and(|c| c.has_view && !c.approved)
+    })
+    .await?;
+    let current = |cx: &AsyncApp| {
+        view.read_with(cx, |v, _| {
+            let library = &v.live.snapshot.as_ref().unwrap().plugins;
+            v.plugins.current(library).unwrap().key.clone()
+        })
+    };
+    for granted in [false, true] {
+        let grants = if granted {
+            vec!["device:list".to_string()]
+        } else {
+            vec![]
+        };
+        manage(cx, PluginAction::Consent(current(cx)?, grants))?;
+        ready(view, cx, "template consent", |p| {
+            p.installed.first().is_some_and(|c| c.approved)
+        })
+        .await?;
+        manage(cx, PluginAction::Enable(current(cx)?))?;
+        ready(view, cx, "template activation", |p| {
+            p.installed.first().is_some_and(|c| c.active)
+        })
+        .await?;
+        // Choose file, installed guest, revoke key, trust key, then open.
+        click(cx, 5)?;
+        ready(view, cx, "open native template", |_| true).await?;
+        check(view, cx, granted, 0)?;
+        click(cx, 5)?;
+        ready(view, cx, "increment template", |_| true).await?;
+        check(view, cx, granted, 1)?;
+        click(cx, 3)?;
+        ready(view, cx, "reread template", |_| true).await?;
+        check(view, cx, granted, 1)?;
+        draw(
+            cx,
+            if granted {
+                "template-paired.png"
+            } else {
+                "template-denied.png"
+            },
+        )?;
+        key(cx, "escape")?;
+        manage(cx, PluginAction::Revoke(current(cx)?))?;
+        ready(view, cx, "revoke template", |p| {
+            p.installed
+                .first()
+                .is_some_and(|c| !c.approved && !c.active)
+        })
+        .await?;
+    }
+    manage(cx, PluginAction::Remove(current(cx)?))?;
+    ready(view, cx, "uninstall template", |p| p.installed.is_empty()).await?;
+    println!(
+        "OK: signed CLI native template, denied and granted devices, click, refresh and removal"
+    );
+    Ok(())
+}
+
+fn check(view: WindowHandle<Workspace>, cx: &AsyncApp, granted: bool, count: u32) -> Result<()> {
+    view.read_with(cx, |v, _| {
+        let tree = v
+            .plugins
+            .surface
+            .as_ref()
+            .and_then(|p| p.session())
+            .and_then(|s| s.view())
+            .ok_or_else(|| anyhow::anyhow!("missing template tree"))?;
+        ensure!(tree.component(2) == Some(&Component::Text("desktop · 深色 · zh-CN".into())));
+        ensure!(tree.component(3) == Some(&Component::Status(format!("已点击 · {count}").into())));
+        if granted {
+            ensure!(tree.component(5) == Some(&Component::Status("已授权 · device:list".into())));
+            ensure!(tree.component(7) == Some(&Component::Text("Pocket · 在线".into())));
+        } else {
+            ensure!(tree.component(5) == Some(&Component::Status("未授权 · device:list".into())));
+            ensure!(tree.component(6).is_none() && tree.component(7).is_none());
+        }
+        Ok(())
+    })?
+}

@@ -1,6 +1,33 @@
 use super::*;
 use synra_store::{Paired, sqlite::now_ms};
 
+#[test]
+#[ignore = "requires scripts/roundtrip.ps1"]
+fn optional_imports_do_not_grant_device_access_even_if_the_guest_skips_env_can() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut manifest: Value = serde_json::from_str(MANIFEST)?;
+    let list = manifest["capabilities"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|entry| entry["cap"] == "device:list")
+        .unwrap();
+    list["optional"] = json!(true);
+    let package = package_guest(dir.path(), &manifest.to_string())?;
+    let (a, b) = hosts(&dir)?;
+    let guest = run(&a, install(&a, &package)?, "device:list")?;
+    let permission = guest
+        .capabilities
+        .iter()
+        .find(|cap| cap.name == "device:list")
+        .unwrap();
+    assert!(permission.optional && !permission.granted);
+    let answer = a.invoke_plugin(guest.key, "targets", json!({}))?;
+    assert_eq!(answer, json!({"error":"capabilityDenied"}));
+    assert!(b.snapshot().transfers.is_empty());
+    Ok(())
+}
+
 pub(super) fn peer(platform: &str) -> Paired {
     Paired {
         device_id: DeviceId::new().to_string(),

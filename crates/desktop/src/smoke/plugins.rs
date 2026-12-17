@@ -9,6 +9,7 @@ use crate::workspace::Page;
 mod receive;
 mod surface;
 mod sync;
+mod template;
 
 async fn ready(
     view: WindowHandle<Workspace>,
@@ -55,6 +56,9 @@ pub(super) async fn run(
     })
     .await?;
     draw(cx, "plugins.png")?;
+    if let Some(path) = std::env::var_os("SYNRA_NATIVE_TEMPLATE_PACKAGE") {
+        template::run(view, path.into(), cx, &draw, &click, &key).await?;
+    }
     let root = dir.path().to_owned();
     let file = cx
         .background_executor()

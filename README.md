@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [Core e598589](https://github.com/synra-rs/synra-core/commit/e59858961d221b0bb60b8217f1abdf8bc4d5b48a) 放在相邻的 `../synra-core`。三个独立插件的 SDK 和 CLI 也固定到这一版。WIT 的 `view-effect` 已改为支持同步请求的变体，旧组件需重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core e9c2910](https://github.com/synra-rs/synra-core/commit/e9c2910b16e0012602772bd0df7477dd41b34c70) 放在相邻的 `../synra-core`。三个独立插件的 SDK 和 CLI 固定到这一版。新模板使用 [SDK e598589](https://github.com/synra-rs/synra-core/commit/e59858961d221b0bb60b8217f1abdf8bc4d5b48a)，两版 WIT 相同。早于同步请求协议的组件需重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -43,6 +43,27 @@ cargo build --locked --release -p synra-desktop
 3. 宿主提供插件私有存储、已配对且未屏蔽的设备列表、日志元数据、本机事件和定向设备消息。没有接入的能力显示“暂不支持”。插件还不能广播或调用系统动作。
 4. 停用后可调整授权、卸载或选择更高版本的包升级。升级须保持发布者 ID 和签名指纹一致，未签名包也必须重新审核。升级后清空旧授权。撤销权限会停止运行，卸载还会删除插件文件及该插件的本地数据。
 5. 对已签名的包可单独信任或吊销密钥。信任密钥不会授予插件能力。吊销会停用使用这把密钥的全部插件。
+
+### 创建插件
+
+在 PowerShell 7 中使用相邻的 Core 仓库。原生插件只需一个 Rust 组件，页面通过宿主控件展示。首次运行需要下载 SDK 和依赖。
+
+```powershell
+rustup target add wasm32-unknown-unknown --toolchain 1.99.1
+cargo +1.99.1 install --locked --path ../synra-core/tools/synra-plugin-cli
+synra-plugin new @acme/native-demo --template native --dir native-demo
+Set-Location native-demo
+cargo test
+synra-plugin build
+synra-plugin verify --dir dist
+synra-plugin pack --dir dist --out plugin.synra
+```
+
+默认模板 `headless` 没有视图，也不申请能力。两种模板的 `rust-toolchain.toml` 都指定了 Wasm 编译目标。`native` 模板包含 `src/lib.rs` 和 `src/view.rs`。选择 `plugin.synra` 安装后，先不勾选设备列表，保存并启用。打开页面，计数按钮可用且不显示设备。停用后授权 `device:list` 并重新启用，可以看到配对设备。默认的 `.tgz` 用于注册表，桌面安装请选择 `.synra`。
+
+只有清单中显式声明 `"optional": true` 的能力允许组件在缺少该授权时导入对应接口。宿主仍逐次校验实际权限。插件用 `host::env_can` 检查当前授权，并处理查询时可能发生的拒绝。未授权的必需导入仍会阻止启动。
+
+在应用仓库运行 `.\scripts\native-template.ps1`，从空目录重建签名示例并在隔离的 GPUI 回环资料中检查两种授权状态、计数、刷新、撤权和卸载。脚本会清理项目与一次性密钥，截图保存在 `target/render-template`。不要把示例签名作为发布者身份证明。
 
 ### 原生插件页面
 
