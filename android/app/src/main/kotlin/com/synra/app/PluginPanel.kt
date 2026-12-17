@@ -15,7 +15,8 @@ import com.synra.app.bindings.PanelTree
 internal fun PluginPanel(tree: PanelTree, enabled: Boolean, send: (String, UInt, String?) -> Unit) {
     val controls = remember(tree) { tree.nodes.associateBy { it.id } }
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+        Modifier.fillMaxWidth().timeFirstDraw(tree.token)
+            .verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         key(tree.token) {

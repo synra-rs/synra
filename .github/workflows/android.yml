@@ -36,14 +36,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-core
-          ref: d5b620937b511ee54af12a5117c8e1c3cd8e328a
+          ref: 11616b6f2622cccc88736c296ca6cf487c8a16a5
           path: synra-core
           persist-credentials: false
       - uses: actions/checkout@v4
         if: github.event_name == 'workflow_dispatch'
         with:
           repository: synra-rs/synra-plugin-hotkey
-          ref: 9a75e48f41c6a1a141c56d730efe1c80d7462dbc
+          ref: 045cb162678f4e50bc1b946bf5ba7283228653a2
           path: synra-plugin-hotkey
           persist-credentials: false
       - uses: actions/setup-java@v4

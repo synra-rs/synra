@@ -61,3 +61,24 @@ adb -s $serial logcat -d -s SynraProbe:I
 ```
 
 `intervalMs 0` 等待本次按钮禁用、重新启用及成功回执后再点。正数按最小间隔注入，忙碌期点击仍计入总数。统计起点为注入前，终点为无障碍节点中观察到按钮恢复和成功回执。包含界面刷新、节点查询和轮询成本。测试完成只表示采样已结束，另核对 `busy`、`confirmed`、`unconfirmed` 和记录器增量。单次最多 100 次，记录器单进程容量 256。
+
+## 区分模拟器网络与应用耗时
+
+仅在本机空白 SynraP5 上比较。保持原来的 Windows 测试宿主、配对、签名包与 Android TCP 转发。不要对真实桌面或其他模拟器运行。以下日志仅包含阶段和单调时钟，不记录插件内容、输入或凭据。
+
+1. 先按上文使用模拟器 UDP 转发完成配对，打开热键并选中记录器。执行 `adb -s $serial shell setprop log.tag.SynraPanel DEBUG`，在终端一记录 `status` 的初始计数。
+2. 用下面的批量模式采样。正常路径采用 800 ms 间隔。一次只采集一批，结束后立即保存日志。回执较快时，连续两次无障碍读取可能都看不到等待状态，逐次确认模式会报告未确认。
+3. 比较路径时仅移除上文配置的 `adb -s $serial emu redir del udp:45821`。在新终端执行 `.\scripts\android-loopback.ps1 -Serial emulator-5580 -Seconds 180`。脚本只转发本机示例的发现报文到模拟器内的回环地址，让应用通过 adb reverse 连接同一台 Windows 测试宿主。看到第一条发现应答后，在两端核对设备在线且身份未变，按相同步骤重新测量。可将间隔缩短至 200 ms。结束后脚本释放 reverse，手动恢复原 UDP 规则或直接收尾。
+4. 核对两次记录器增量和失败数。每组必须有独立的注入、提交、分发、变更通知、页面更新和绘制，末次 UI 有匹配回执。批量模式不根据上次显示的文字推断单次成功。单进程记录器容量 256 次，开始前要留足空间。操作期间不切换窗口。完成后执行 `adb -s $serial shell setprop log.tag.SynraPanel INFO`。
+
+```powershell
+$since = adb -s $serial shell date +%s
+adb -s $serial shell am instrument -w -e class com.synra.app.HotkeyProbe -e recordingPeer $suffix -e batch true -e samples 100 -e intervalMs 800 $runner
+$log = "target/batch-$since.log"
+adb -s $serial logcat -d -v epoch -s SynraProbe:I SynraPanel:D |
+    Where-Object { $_ -match '^\s*(\d+)\.' -and [long]$Matches[1] -ge [long]$since } |
+    Set-Content -LiteralPath $log
+.\scripts\android-timing.ps1 -Path $log -Samples 100 | Format-Table
+```
+
+计时单位毫秒。`SubmitToUpdate` 从应用提交到宿主返回变更树，`SubmitToDraw` 计到这棵树第一次执行绘制，`InputToDraw` 还包括注入和输入处理。绘制回调早于物理屏幕显示。遇到歧义、缺项或顺序重叠时保留原始日志并调查。模拟器结果仅用于定位，真机仍需单列。

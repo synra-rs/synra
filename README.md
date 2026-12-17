@@ -6,7 +6,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [Core d5b6209](https://github.com/synra-rs/synra-core/commit/d5b620937b511ee54af12a5117c8e1c3cd8e328a) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到这一版。新模板使用 [SDK 075a3c4](https://github.com/synra-rs/synra-core/commit/075a3c4a33451b6ae39491726d2109d62fd9447f)，两版 WIT 相同。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core 11616b6](https://github.com/synra-rs/synra-core/commit/11616b6f2622cccc88736c296ca6cf487c8a16a5) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到这一版。新模板使用 [SDK 075a3c4](https://github.com/synra-rs/synra-core/commit/075a3c4a33451b6ae39491726d2109d62fd9447f)，两版 WIT 相同。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 

@@ -44,7 +44,10 @@ internal class PanelSession(
                 if (visible) publish(lease.tree()) else lease.hide()
                 while (lease.changed()) {
                     val start = generation
-                    if (visible) update(start) { lease.observe() }
+                    if (visible) {
+                        panelMark("changed")
+                        update(start) { lease.observe()?.also { panelMark("observed") } }
+                    }
                 }
                 if (!disposed) close("插件已停用或权限发生变化。")
             } catch (e: CancellationException) {
@@ -78,11 +81,13 @@ internal class PanelSession(
         val lease = panel ?: return
         val screen = state.value
         if (!visible || screen.busy || screen.offer != null || screen.tree?.token != token) return
+        panelMark("submit")
         val start = generation
         state.value = screen.copy(busy = true)
         scope.launch {
             update(start) {
-                if (state.value.tree?.token == token) lease.dispatch(token, node, value) else null
+                if (state.value.tree?.token != token) return@update null
+                lease.dispatch(token, node, value).also { panelMark("dispatched") }
             }
         }
     }

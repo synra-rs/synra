@@ -63,6 +63,23 @@ class HotkeyProbe {
         }
     }
 
+    // A quick reply may replace the pending state between two accessibility reads.
+    // Measure the whole sequence separately. Never infer per-tap success from old text.
+    private fun batch(target: String, bounds: Rect, count: Int, gap: Long) {
+        check(gap in 150..1000)
+        repeat(count) {
+            val before = checkNotNull(read(target))
+            check(before.ready && before.bounds == bounds)
+            val start = SystemClock.elapsedRealtime()
+            Log.i("SynraProbe", "inject atMs=" + start)
+            tap(bounds)
+            SystemClock.sleep((gap - (SystemClock.elapsedRealtime() - start)).coerceAtLeast(0))
+        }
+        val last = checkNotNull(read(target))
+        check(last.ready && last.receipt)
+        Log.i("SynraProbe", "batch=$count finalReceipt=true")
+    }
+
     @Test(timeout = 240000)
     fun measureOnTestPeer() {
         val target = args.getString("recordingPeer")
@@ -75,6 +92,9 @@ class HotkeyProbe {
         ui.waitForIdle(250, 3000)
         val initial = checkNotNull(read(target)) { "Open the release Hotkey panel on the recording peer" }
         check(initial.ready)
+        if (args.getString("batch") == "true") {
+            return batch(target, initial.bounds, count, gap)
+        }
         var pending: Long? = null
         var next = SystemClock.elapsedRealtime()
         var sent = 0
@@ -93,7 +113,7 @@ class HotkeyProbe {
             if (start != null) {
                 if (!button.ready) observedWait = true
                 if (observedWait && button.ready && button.receipt) {
-                    Log.i("SynraProbe", "receiptMs=" + (now - start))
+                    Log.i("SynraProbe", "receiptMs=" + (now - start) + " atMs=" + now)
                     pending = null
                     confirmed++
                 } else if (now - start > 5500) {
@@ -109,7 +129,9 @@ class HotkeyProbe {
                     pending = now
                     observedWait = false
                 }
+                Log.i("SynraProbe", "inject atMs=" + now)
                 tap(button.bounds)
+                Log.i("SynraProbe", "injected atMs=" + SystemClock.elapsedRealtime())
                 next = now + gap
                 sent++
             }
