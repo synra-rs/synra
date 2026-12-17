@@ -1,4 +1,4 @@
-//! A page reads only in response to a hint, never from render or an idle timer.
+//! Reads follow state changes or a one-shot guest deadline. Idle pages never poll.
 use std::time::Duration;
 
 use gpui::Context;

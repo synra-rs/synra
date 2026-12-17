@@ -5808,8 +5808,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-channel",
+ "async-io",
  "base64 0.22.1",
  "ed25519-dalek",
+ "futures-lite",
  "parking_lot",
  "serde_json",
  "smol",

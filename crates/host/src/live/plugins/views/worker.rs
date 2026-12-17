@@ -182,7 +182,7 @@ impl Page {
                     && matches!(
                         outcome,
                         Ok(CallOutcome::Effect(
-                            ViewEffect::Refresh | ViewEffect::Unchanged
+                            ViewEffect::Refresh | ViewEffect::RefreshAt(_) | ViewEffect::Unchanged
                         ))
                     )
                 {
@@ -192,6 +192,9 @@ impl Page {
             match outcome? {
                 CallOutcome::Effect(ViewEffect::Unchanged) => return self.publish(tree),
                 CallOutcome::Effect(ViewEffect::Refresh) => {}
+                CallOutcome::Effect(ViewEffect::RefreshAt(deadline)) => {
+                    self.lease.refresh_at(deadline)?;
+                }
                 CallOutcome::Effect(ViewEffect::RequestSync(ticket)) => {
                     ensure!(
                         press && self.probe.take() == Some((self.generation, ticket)),

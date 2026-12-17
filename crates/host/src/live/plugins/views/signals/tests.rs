@@ -67,3 +67,55 @@ fn progress_requires_the_current_revision_and_read_grant() {
     registry.transfer(&owner);
     assert!(changes.0.is_empty());
 }
+
+#[test]
+fn one_deadline_survives_a_normal_hint_and_can_be_replaced_or_closed() {
+    use std::time::Duration;
+    use synra_plugin_host::host_calls::monotonic_ms;
+    let (lease, changes) = Signal::new();
+    let next = || {
+        smol::block_on(smol::future::race(changes.changed(), async {
+            smol::Timer::after(Duration::from_secs(2)).await;
+            panic!("deadline lost");
+        }))
+    };
+    assert!(lease.refresh_at(u64::MAX).is_err());
+    lease.refresh_at(monotonic_ms() + 30_000).unwrap();
+    lease.refresh_at(monotonic_ms()).unwrap();
+    lease.dirty();
+    assert!(next());
+    assert!(next());
+    let quiet = smol::block_on(smol::future::race(changes.changed(), async {
+        smol::Timer::after(Duration::from_millis(20)).await;
+        false
+    }));
+    assert!(!quiet, "a deadline is not an interval");
+    lease.refresh_at(monotonic_ms()).unwrap();
+    lease.close();
+    assert!(!next());
+}
+
+#[test]
+fn replacing_a_deadline_interrupts_an_existing_wait() {
+    use std::time::Duration;
+    use synra_plugin_host::host_calls::monotonic_ms;
+    let (lease, changes) = Signal::new();
+    lease.refresh_at(monotonic_ms() + 30_000).unwrap();
+    smol::block_on(smol::future::race(
+        async {
+            let (_, fired) = smol::future::zip(
+                async {
+                    smol::Timer::after(Duration::from_millis(10)).await;
+                    lease.refresh_at(monotonic_ms() + 20).unwrap();
+                },
+                changes.changed(),
+            )
+            .await;
+            assert!(fired);
+        },
+        async {
+            smol::Timer::after(Duration::from_secs(2)).await;
+            panic!("replacement did not wake the observer");
+        },
+    ));
+}

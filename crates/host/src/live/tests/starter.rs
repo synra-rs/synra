@@ -7,6 +7,8 @@ use crate::{PluginAction::*, PluginKey, PluginPage, view::Component};
 use serde_json::json;
 use smol::block_on;
 
+mod timeout;
+
 fn start(host: &Host, network: bool) -> Result<PluginKey> {
     let path = std::env::var_os("SYNRA_STARTER_PACKAGE")
         .ok_or_else(|| anyhow::anyhow!("run scripts/starter.ps1 with a real built package"))?;

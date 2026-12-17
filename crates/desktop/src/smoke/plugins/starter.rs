@@ -135,16 +135,6 @@ pub(super) async fn run(
     ensure!(view.read_with(cx, |v, _| has_text(v, 4, "选择")
         && !has_text(v, 20, "Pocket")
         && v.plugins.editors.get(26).is_none())?);
-    key(cx, "escape")?;
-    manage(cx, PluginAction::Revoke(current(cx)?.key))?;
-    ready(view, cx, "Starter revoke", |p| {
-        p.installed
-            .first()
-            .is_some_and(|c| !c.active && !c.approved)
-    })
-    .await?;
-    manage(cx, PluginAction::Remove(current(cx)?.key))?;
-    ready(view, cx, "Starter uninstall", |p| p.installed.is_empty()).await?;
     let peer_key = || {
         peer.snapshot()
             .plugins
@@ -168,6 +158,30 @@ pub(super) async fn run(
         peer.snapshot().plugins.installed.is_empty()
     })
     .await?;
+    click(cx, 5)?;
+    ready(view, cx, "Starter reselect", |_| true).await?;
+    click(cx, 6)?;
+    until(view, cx, "Starter awaiting absent guest", |v| {
+        has_text(v, 21, "等待对端回执")
+    })
+    .await?;
+    // The paired peer remains available, but the guest cannot reply.
+    until(view, cx, "Starter timeout without a manual refresh", |v| {
+        has_text(v, 21, "未收到执行结果") && !v.plugins.busy()
+    })
+    .await?;
+    draw(cx, "starter-timeout.png")?;
+    println!("OK: Starter deadline restored the page with the peer plugin removed");
+    key(cx, "escape")?;
+    manage(cx, PluginAction::Revoke(current(cx)?.key))?;
+    ready(view, cx, "Starter revoke", |p| {
+        p.installed
+            .first()
+            .is_some_and(|c| !c.active && !c.approved)
+    })
+    .await?;
+    manage(cx, PluginAction::Remove(current(cx)?.key))?;
+    ready(view, cx, "Starter uninstall", |p| p.installed.is_empty()).await?;
     println!(
         "OK: two Starter guests, keyboard selection, live result, refused platform and cleanup"
     );

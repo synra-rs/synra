@@ -12,15 +12,24 @@ use std::{
 use synra_core::dispatch::plugins::PluginChange;
 use synra_protocol::PluginId;
 
+mod deadline;
 #[cfg(test)]
 mod tests;
+use deadline::Deadline;
 
-pub struct PageChanges(Receiver<()>);
+pub struct PageChanges(Receiver<()>, Arc<Deadline>);
 
 impl PageChanges {
     /// False means the lease ended. A true result calls for a fresh, authorized read.
     pub async fn changed(&self) -> bool {
-        self.0.recv().await.is_ok() && !self.0.is_closed()
+        futures_lite::future::or(
+            async {
+                let _ = self.0.recv().await;
+            },
+            self.1.wait(),
+        )
+        .await;
+        !self.0.is_closed()
     }
 
     /// After a coalescing delay, a single read covers all hints received so far.
@@ -32,6 +41,7 @@ impl PageChanges {
 
 pub(super) struct Signal {
     wake: Sender<()>,
+    deadline: Arc<Deadline>,
     active: AtomicBool,
     // Even generations are visible, odd generations are hidden. Only the foreground
     // changes visibility. Hiding and immediately resuming still invalidates queued work.
@@ -42,13 +52,19 @@ pub(super) struct Signal {
 impl Signal {
     pub(super) fn new() -> (Lease, PageChanges) {
         let (wake, rx) = async_channel::bounded(1);
+        let deadline = Arc::new(Deadline::new());
         let lease = Arc::new(Self {
             wake,
+            deadline: deadline.clone(),
             active: AtomicBool::new(true),
             visibility: AtomicU64::new(0),
             discarded: AtomicBool::new(false),
         });
-        (lease, PageChanges(rx))
+        (lease, PageChanges(rx, deadline))
+    }
+
+    pub(super) fn refresh_at(&self, deadline: u64) -> anyhow::Result<()> {
+        self.deadline.set(deadline)
     }
 
     pub(super) fn active(&self) -> bool {

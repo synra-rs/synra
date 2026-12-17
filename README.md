@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [Core 0f607e3](https://github.com/synra-rs/synra-core/commit/0f607e32c49602efb533e722543a567878f49c1a) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到这一版。新模板使用 [SDK 8ddd489](https://github.com/synra-rs/synra-core/commit/8ddd489fae07f26e04220c748295f6011df08f9c)，两版 WIT 相同。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core 3f174b0](https://github.com/synra-rs/synra-core/commit/3f174b0a1636c937038a114d10c9760b34f049af) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到这一版。新模板使用 [SDK 6efb203](https://github.com/synra-rs/synra-core/commit/6efb203977daa764e257b4dc3b33eee2ff1c1c81)，两版 WIT 相同。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -49,6 +49,8 @@ cargo build --locked --release -p synra-desktop
 每页最多 8 个单行输入框。输入、撤销和输入法组词由宿主管理，只有点击“提交给插件”才把该字段的文本交给插件。刷新时保留相同字段的草稿，提交、切换目标或离开页面会清空草稿。超长或多行粘贴会被拒绝，修改后再提交。
 
 Starter 的链接页接受 HTTP(S) 地址，最多 2,048 个 UTF-8 字节。剪贴板页接受最多 4,096 个字节。两个页面都能通过已配对的宿主往返请求。当前接收端返回能力未开放，不会实际打开链接或写入系统剪贴板。
+
+Starter 等待回执最多 5 秒。对端未安装插件或回执丢失时，页面会恢复操作并提示核实结果。超时后不会自动重发，原操作仍有可能在对端执行。每个页面只允许一个定时刷新请求，最长 60 秒，关闭后自动失效。
 
 ### 创建插件
 
