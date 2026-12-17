@@ -1,5 +1,7 @@
 use std::fs;
+mod admission;
 mod publishers;
+mod roundtrip;
 use std::path::Path;
 
 use super::*;

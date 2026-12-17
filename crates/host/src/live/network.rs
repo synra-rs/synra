@@ -94,6 +94,11 @@ pub(super) fn listen(state: &Arc<State>, mut incoming: Incoming) {
                 return;
             };
             match request {
+                IncomingRequest::Plugin(event) => {
+                    if event.answer(&handler.events, now_ms()).is_err() {
+                        tracing::debug!("could not reply to plugin event");
+                    }
+                }
                 IncomingRequest::Attachment(file) => handler.receive(*file, socket),
                 IncomingRequest::Pairing(PairingResult::Paired) => handler.report("已完成配对"),
                 IncomingRequest::Pairing(PairingResult::StoreFailed) => {

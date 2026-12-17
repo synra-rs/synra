@@ -1,0 +1,128 @@
+{
+  "id": "@acme/roundtrip",
+  "version": "1.0.0",
+  "title": "事件往返验证",
+  "publisher": {
+    "id": "@acme"
+  },
+  "sdk": {
+    "min": "0.1.0"
+  },
+  "wit": "synra:plugin@1.0.0",
+  "runtime": {
+    "headless": {
+      "artifact": "plugin.wasm",
+      "stateful": true
+    }
+  },
+  "capabilities": [
+    {
+      "cap": "device:list"
+    },
+    {
+      "cap": "device:send:*"
+    },
+    {
+      "cap": "storage:local:write"
+    },
+    {
+      "cap": "event:subscribe:_plugin.@acme/roundtrip.*"
+    },
+    {
+      "cap": "event:emit:_plugin.@acme/roundtrip.completed"
+    }
+  ],
+  "actions": [
+    {
+      "name": "probe"
+    },
+    {
+      "name": "invalid"
+    },
+    {
+      "name": "foreign"
+    },
+    {
+      "name": "undeclared"
+    }
+  ],
+  "events": [
+    {
+      "name": "_plugin.@acme/roundtrip.request",
+      "payload": {
+        "type": "object",
+        "required": [
+          "token",
+          "value"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "_plugin.@acme/roundtrip.answer",
+      "payload": {
+        "type": "object",
+        "required": [
+          "token",
+          "value"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "_plugin.@acme/roundtrip.completed",
+      "payload": {
+        "type": "object",
+        "required": [
+          "token",
+          "value"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  ],
+  "handles": [
+    {
+      "event": "_plugin.@acme/roundtrip.request"
+    },
+    {
+      "event": "_plugin.@acme/roundtrip.answer"
+    },
+    {
+      "event": "_plugin.@acme/roundtrip.completed"
+    }
+  ]
+}

@@ -7,17 +7,6 @@ use synra_store::sqlite::now_ms;
 use super::*;
 use crate::{RequestId, Transfer, TransferAction as Act, TransferState::*};
 
-fn hosts(dir: &tempfile::TempDir) -> Result<(Host, Host)> {
-    let a = Host::start(profile(dir, "sender"))?;
-    let b = Host::start(profile(dir, "receiver"))?;
-    discover(&a, &b)?;
-    let (_, ask) = prompt(&a, &b)?;
-    b.pairing(Accept(ask))?;
-    wait(&a, paired(b.snapshot().local_id));
-    wait(&b, paired(a.snapshot().local_id));
-    Ok((a, b))
-}
-
 fn pending(host: &Host) -> Transfer {
     wait(host, |s| {
         s.transfers.iter().any(|row| row.status == Pending)

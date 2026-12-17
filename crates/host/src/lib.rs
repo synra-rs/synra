@@ -9,7 +9,7 @@ pub use live::fixture::{plugin_fixture, storage_fixture};
 pub use live::plugins::CapabilityKind;
 pub use live::plugins::{
     Capability, KeyDecision, PackageReview, PluginAction, PluginCard, PluginKey, PluginLibrary,
-    SigningKey,
+    SendDecision, SendReport, SigningKey,
 };
 pub use live::{
     Host, HostConfig, Network, PairingAction, Profile, Snapshot, Subscription, Transfer,

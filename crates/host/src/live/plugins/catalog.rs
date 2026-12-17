@@ -35,6 +35,9 @@ pub enum CapabilityKind {
     WriteLocal,
     LocalStorage,
     Devices,
+    Send,
+    Emit,
+    Subscribe,
     Log,
     Unavailable,
 }
@@ -46,6 +49,9 @@ impl CapabilityKind {
             "storage:local:write" => Self::WriteLocal,
             "storage:local:*" => Self::LocalStorage,
             "device:list" => Self::Devices,
+            name if name.starts_with("device:send:") => Self::Send,
+            name if name.starts_with("event:emit:_plugin.") => Self::Emit,
+            name if name.starts_with("event:subscribe:_plugin.") => Self::Subscribe,
             name if name.starts_with("log:") => Self::Log,
             _ => Self::Unavailable,
         }
@@ -139,7 +145,10 @@ impl Manager {
                 publisher: String::new(),
                 approved: row.trusted,
                 enabled: row.enabled,
-                active: self.runtime.as_ref().is_some_and(|set| set.contains(&id)),
+                active: self
+                    .runtime
+                    .as_ref()
+                    .is_some_and(|set| set.lock().contains(&id)),
                 capabilities: Vec::new(),
                 failure: self.failures.get(&id).cloned(),
             };

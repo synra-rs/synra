@@ -15,6 +15,9 @@ fn ability(cap: &synra_host::Capability) -> Div {
         WriteLocal => "写入和删除此插件的本地数据",
         LocalStorage => "读写此插件的本地数据",
         Devices => "查看未屏蔽的已配对设备",
+        Send => "向指定范围内的已配对设备发送插件事件",
+        Emit => "在本机发布此插件声明的事件",
+        Subscribe => "接收本机及已配对设备发来的匹配事件",
         Log => "记录插件日志元数据",
         Unavailable => "当前宿主尚未提供此能力",
     };

@@ -71,9 +71,15 @@ impl Host {
             pairing_dirty.store(true, Ordering::Release);
             let _ = wake.try_send(());
         }));
+        let db = Arc::new(Mutex::new(db));
+        let events = synra_core::plugin_events::EventService::new(db.clone());
+        let (outgoing, deliveries) = async_channel::bounded(16);
         let state = Arc::new(State {
             kernel: shared(kernel),
-            db: Mutex::new(db),
+            db,
+            events,
+            outgoing,
+            send_report: Mutex::default(),
             directory,
             discovery: Arc::new(Mutex::new(discovery)),
             deadline: Arc::new(AtomicI64::new(0)),
@@ -100,6 +106,9 @@ impl Host {
         running.spawn("listener", move |state| network::listen(&state, incoming))?;
         running.spawn("discovery", network::discover)?;
         running.spawn("plugins", move |state| plugins::run(&state, &requests))?;
+        running.spawn("event-sender", move |state| {
+            plugins::send_events(&state, &deliveries)
+        })?;
         Ok(Self {
             running: Mutex::new(Some(running)),
             hub,

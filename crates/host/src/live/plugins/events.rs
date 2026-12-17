@@ -1,0 +1,120 @@
+//! No network IO during the guest call. A worker dials and awaits admission
+//! after releasing all runtime, profile and discovery locks.
+use std::{collections::VecDeque, time::Duration};
+
+use anyhow::{Context, Result};
+use async_channel::Receiver;
+use synra_core::{
+    dial_peer,
+    plugin_events::{DeviceEvent, EventReport},
+    reading_millis,
+};
+use synra_plugin_host::CallError;
+use synra_protocol::{DeviceId, ErrorCode, PluginId, RequestId, TraceId};
+use synra_store::sqlite::now_ms;
+
+use super::{Host, State};
+
+/// One transport outcome without guest bytes or business results.
+#[derive(Clone, Debug)]
+pub struct SendDecision {
+    pub request: RequestId,
+    pub trace: TraceId,
+    pub plugin: PluginId,
+    pub target: DeviceId,
+    pub admission: Result<(), ErrorCode>,
+}
+
+/// The last 64 decisions are retained in completion order.
+#[derive(Clone, Debug, Default)]
+pub struct SendReport {
+    pub admitted: u64,
+    pub failed: u64,
+    pub recent: VecDeque<SendDecision>,
+}
+
+impl Host {
+    /// Sender queue receipts and local handler decisions are different observations.
+    pub fn plugin_events(&self) -> Result<(SendReport, EventReport)> {
+        let live = self.running.lock();
+        let state = &live.as_ref().context("宿主已停止")?.state;
+        let sends = state.send_report.lock().clone();
+        Ok((sends, state.events.report()))
+    }
+}
+
+impl State {
+    pub(super) fn queue_event(
+        &self,
+        id: &PluginId,
+        target: &str,
+        event: &str,
+        payload: &str,
+    ) -> Result<(), CallError> {
+        let target: DeviceId = target
+            .parse()
+            .map_err(|_| CallError::new(CallError::BAD_ARGUMENT, "设备 ID 无效"))?;
+        let send = self
+            .events
+            .prepare_send(id, target, event, payload, now_ms())
+            .map_err(|error| CallError::new(error.code.as_str(), error.message))?;
+        if self
+            .kernel
+            .lock()
+            .recent_address(target, now_ms())
+            .is_none()
+        {
+            return Err(CallError::new(
+                ErrorCode::DeviceOffline.as_str(),
+                "设备暂时不可达",
+            ));
+        }
+        self.outgoing
+            .try_send(send)
+            .map_err(|_| CallError::new(ErrorCode::RateLimited.as_str(), "发送队列已满或已停止"))
+    }
+}
+
+pub(in crate::live) fn send_events(state: &State, outgoing: &Receiver<DeviceEvent>) {
+    while let Ok(event) = outgoing.recv_blocking() {
+        if state.stop.is_cancelled() {
+            break;
+        }
+        let decision = SendDecision {
+            request: event.request_id(),
+            trace: event.trace_id(),
+            plugin: event.plugin().clone(),
+            target: event.target(),
+            admission: exchange(state, event),
+        };
+        let mut report = state.send_report.lock();
+        match decision.admission {
+            Ok(()) => report.admitted = report.admitted.saturating_add(1),
+            Err(_) => report.failed = report.failed.saturating_add(1),
+        }
+        if report.recent.len() >= 64 {
+            report.recent.pop_front();
+        }
+        report.recent.push_back(decision);
+    }
+}
+
+fn exchange(state: &State, event: DeviceEvent) -> Result<(), ErrorCode> {
+    let target = event.target();
+    let left = event.time_left().map_err(|e| e.code)?;
+    let (config, mut flags, address) = {
+        let kernel = state.kernel.lock();
+        let address = kernel
+            .recent_address(target, now_ms())
+            .ok_or(ErrorCode::DeviceOffline)?;
+        let (config, flags) = kernel.dialling_parts();
+        (config, flags, address)
+    };
+    flags.timeout = Some(left.min(Duration::from_secs(2)));
+    let mut link = dial_peer(&config, flags, address, target, reading_millis(now_ms()))
+        .map_err(|_| ErrorCode::TransportNotOpen)?
+        .into_link();
+    event.send(&mut link).map_err(|error| error.code)?;
+    state.kernel.lock().count_sent();
+    Ok(())
+}

@@ -63,6 +63,17 @@ fn prompt(a: &Host, b: &Host) -> Result<(crate::RequestId, crate::RequestId)> {
     Ok((out.id, incoming.id))
 }
 
+fn hosts(dir: &tempfile::TempDir) -> Result<(Host, Host)> {
+    let a = Host::start(profile(dir, "sender"))?;
+    let b = Host::start(profile(dir, "receiver"))?;
+    discover(&a, &b)?;
+    let (_, ask) = prompt(&a, &b)?;
+    b.pairing(Accept(ask))?;
+    wait(&a, paired(b.snapshot().local_id));
+    wait(&b, paired(a.snapshot().local_id));
+    Ok((a, b))
+}
+
 fn paired(id: DeviceId) -> impl Fn(&Snapshot) -> bool {
     move |s| {
         s.pairing.is_none()

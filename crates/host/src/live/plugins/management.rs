@@ -53,7 +53,7 @@ impl Manager {
         }
     }
 
-    fn current(&self, key: PluginKey) -> Result<(PluginId, bool, bool)> {
+    pub(super) fn current(&self, key: PluginKey) -> Result<(PluginId, bool, bool)> {
         let auth = self
             .db
             .plugin_authority(key.id.as_str())?

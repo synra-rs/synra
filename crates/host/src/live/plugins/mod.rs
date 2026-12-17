@@ -1,7 +1,10 @@
-//! The plugin worker owns the Wasm engine, review and instance set. Never
+//! The plugin worker owns lifecycle changes. Core serializes guest callbacks
+//! with management operations on the same instance set. Never
 //! compile or invoke a guest under the profile, discovery or projection locks.
 mod access;
 mod catalog;
+mod events;
+mod invoke;
 mod management;
 mod packages;
 mod publishers;
@@ -19,6 +22,8 @@ use super::{Host, State};
 pub use catalog::{
     Capability, CapabilityKind, PackageReview, PluginCard, PluginKey, PluginLibrary,
 };
+pub(super) use events::send_events;
+pub use events::{SendDecision, SendReport};
 pub use publishers::{KeyDecision, SigningKey};
 
 #[derive(Clone, Debug)]
@@ -35,9 +40,14 @@ pub enum PluginAction {
     Refresh,
 }
 
-pub(crate) struct Command {
-    action: PluginAction,
-    result: Sender<Result<()>>,
+pub(crate) enum Command {
+    Manage(PluginAction, Sender<Result<()>>),
+    Invoke(
+        PluginKey,
+        String,
+        serde_json::Value,
+        Sender<Result<serde_json::Value>>,
+    ),
 }
 
 impl Host {
@@ -45,22 +55,24 @@ impl Host {
     /// respect to activation, and an obsolete revision cannot affect a reinstall.
     pub fn manage_plugin(&self, action: PluginAction) -> Result<()> {
         let (result, wait) = async_channel::bounded(1);
-        {
-            let running = self.running.lock();
-            let live = running.as_ref().context("宿主已停止")?;
-            ensure!(!live.state.stop.is_cancelled(), "宿主正在停止");
-            live.commands
-                .try_send(Command { action, result })
-                .map_err(|_| anyhow::anyhow!("插件服务繁忙或已停止"))?;
-        }
+        self.request_plugin(Command::Manage(action, result))?;
         wait.recv_blocking().context("插件服务已停止")?
+    }
+
+    fn request_plugin(&self, command: Command) -> Result<()> {
+        let running = self.running.lock();
+        let live = running.as_ref().context("宿主已停止")?;
+        ensure!(!live.state.stop.is_cancelled(), "宿主正在停止");
+        live.commands
+            .try_send(command)
+            .map_err(|_| anyhow::anyhow!("插件服务繁忙或已停止"))
     }
 }
 
 struct Manager {
     db: SynraDb,
     root: PathBuf,
-    runtime: Option<PluginSet>,
+    runtime: Option<Arc<parking_lot::Mutex<PluginSet>>>,
     pending: Option<(PackageReview, ReviewedPackage)>,
     failures: HashMap<PluginId, String>,
 }
@@ -78,9 +90,16 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
         if state.stop.is_cancelled() {
             break;
         }
-        let outcome = manager.apply(state, command.action);
-        publish(state, manager.catalog());
-        let _ = command.result.try_send(outcome);
+        match command {
+            Command::Manage(action, reply) => {
+                let outcome = manager.apply(state, action);
+                publish(state, manager.catalog());
+                let _ = reply.try_send(outcome);
+            }
+            Command::Invoke(key, name, args, reply) => {
+                let _ = reply.try_send(manager.invoke(key, &name, &args));
+            }
+        }
     }
     manager.shutdown();
 }

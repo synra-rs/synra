@@ -1,3 +1,6 @@
 /target/
+/fixtures/roundtrip/target/
+/fixtures/roundtrip/dist/
+/fixtures/roundtrip/.synra-build*
 /.dev/
 *.pdb

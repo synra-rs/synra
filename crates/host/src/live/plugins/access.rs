@@ -115,11 +115,11 @@ impl Host for NativeAccess {
         self.storage(id, |db| db.storage_used_bytes(id.as_str()))
     }
 
-    fn event_emit(&self, _: &PluginId, _: &str, _: &str) -> Reply<()> {
-        unsupported("event-emit")
+    fn event_emit(&self, id: &PluginId, event: &str, payload: &str) -> Reply<()> {
+        self.state()?.events.emit_call(id, event, payload)
     }
-    fn device_send(&self, _: &PluginId, _: &str, _: &str, _: &str) -> Reply<()> {
-        unsupported("device-send")
+    fn device_send(&self, id: &PluginId, target: &str, event: &str, payload: &str) -> Reply<()> {
+        self.state()?.queue_event(id, target, event, payload)
     }
     fn device_broadcast(&self, _: &PluginId, _: &str, _: &str) -> Reply<()> {
         unsupported("device-broadcast")

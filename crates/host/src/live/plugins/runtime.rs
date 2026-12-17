@@ -33,13 +33,18 @@ impl Manager {
     /// Profiles without plugins never construct the compiler or its epoch worker.
     pub(super) fn engine(&mut self, state: &Arc<State>) -> Result<Backend> {
         if let Some(set) = self.runtime.as_ref() {
-            return Ok(set.backend().clone());
+            return Ok(set.lock().backend().clone());
         }
         let engine = engine::WasmtimeBackend::new(BackendKind::WasmtimeCranelift)?;
         let backend = Backend::new(Arc::new(engine));
         engine::check_enforceable(&backend, &Quota::default())?;
         let access = Arc::new(NativeAccess(Arc::downgrade(state)));
-        self.runtime = Some(PluginSet::new(backend.clone(), access));
+        self.runtime = Some(
+            PluginSet::new(backend.clone(), access)
+                .with_event_delivery(state.events.clone())
+                .into_shared()
+                .map_err(|error| anyhow::anyhow!("{error}"))?,
+        );
         Ok(backend)
     }
 
@@ -50,17 +55,18 @@ impl Manager {
             Err(error) => return Err(error.into()),
         };
         self.engine(state)?;
-        let set = self.runtime.as_mut().context("无法创建插件引擎")?;
+        let mut set = self.runtime.as_ref().context("无法创建插件引擎")?.lock();
         ensure!(!set.contains(id), "插件已在运行");
         let config = plugin::activation_config(set.host().as_ref());
-        plugin::load_authorized(set, &self.db, &self.root, id, &revocations, &config)
+        plugin::load_authorized(&mut set, &self.db, &self.root, id, &revocations, &config)
             .map_err(anyhow::Error::msg)
     }
 
     pub(super) fn retire(&mut self, id: &PluginId, graceful: bool) {
-        if let Some(set) = self.runtime.as_mut() {
+        if let Some(shared) = &self.runtime {
+            let mut set = shared.lock();
             if graceful && set.contains(id) {
-                plugin::deactivate(set, id, reading_millis(now_ms()));
+                plugin::deactivate(&mut set, id, reading_millis(now_ms()));
             } else {
                 set.unload(id);
             }
@@ -69,9 +75,10 @@ impl Manager {
     }
 
     pub(super) fn shutdown(&mut self) {
-        if let Some(set) = self.runtime.as_mut() {
+        if let Some(shared) = &self.runtime {
+            let mut set = shared.lock();
             for id in set.ids() {
-                plugin::deactivate(set, &id, reading_millis(now_ms()));
+                plugin::deactivate(&mut set, &id, reading_millis(now_ms()));
             }
         }
     }

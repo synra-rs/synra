@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前验证使用 [Core 150481a](https://github.com/synra-rs/synra-core/commit/150481a62ae3b85829fc68d442e4fc9bd10de645) 的 `listener::receive_request`、`install::review_package` 和 `plugin::load_authorized`。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前验证使用 [Core 4909a0b](https://github.com/synra-rs/synra-core/commit/4909a0bd91d2845d38c67314d8f539e7efe603e3) 的 `listener::receive_request`、`install::review_package`、`plugin::load_authorized` 和 `plugin_events::EventService`。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -40,15 +40,34 @@ cargo build --locked --release -p synra-desktop
 
 1. 按 Ctrl+3，点击“选择插件包”。检查来源、插件 ID、版本、发布者和权限。未签名包无法验证作者身份，只在了解来源时继续。选择“确认安装”后插件仍处于停用状态。
 2. 点击“审核权限”，逐项选择能力，点击“保存并允许运行”。即使不请求能力也需明确同意。再点“启用”，只有组件激活成功才会显示运行状态。下次启动时宿主会尝试重新加载已启用的插件。
-3. 宿主当前提供插件私有的本地存储、已配对且未屏蔽的设备列表和日志元数据。没有接入的能力显示“暂不支持”。插件还不能发送消息、处理跨设备事件、调用系统动作或打开原生业务页面。
+3. 宿主提供插件私有存储、已配对且未屏蔽的设备列表、日志元数据、本机事件和定向设备消息。没有接入的能力显示“暂不支持”。插件还不能广播、调用系统动作或打开原生业务页面。
 4. 停用后可调整授权、卸载或选择更高版本的包升级。升级须保持发布者 ID 和签名指纹一致，未签名包也必须重新审核。升级后清空旧授权。撤销权限会停止运行，卸载还会删除插件文件及该插件的本地数据。
 5. 对已签名的包可单独信任或吊销密钥。信任密钥不会授予插件能力。吊销会停用使用这把密钥的全部插件。
+
+## 无界面插件通讯
+
+从可信宿主代码在后台调用 `Host::invoke_plugin`，传入当前插件修订、清单中声明的动作和 JSON 参数。插件自行选择设备、定义事件内容、匹配响应。宿主负责检查配对、授权、目标、事件格式和期限。当前链路为明文，请只在可信网络中使用，切勿将收到的消息直接映射为系统操作。
+
+- `device:send:<设备 ID>` 或 `device:send:*` 控制定向发送。只允许发送本插件声明的事件。`device_send` 成功表示进入本机发送队列。设备离线、权限失效或队列满时可立即拒绝。
+- `event:subscribe:…` 控制订阅。接收插件必须已启用，声明对应的 `handles`，并在实际执行时仍然获准。`event:emit:…` 用于本机事件。订阅和发送独立授权。
+- `Host::plugin_events` 分别提供对端入队结果与本机回调记录。诊断只保留近期请求、追踪 ID、目标和状态等元数据。确定业务结果还需组件收到并匹配对应响应。超时后宿主不重发。
+
+### 两个真实组件的回环测试
+
+需要和 Core 一致的 Rust 1.99.1 及 `wasm32-unknown-unknown` 目标。以下脚本使用相邻 Core 的 SDK 和 CLI 构建并验证 `fixtures/roundtrip`，再运行插件管理和消息测试。四项依赖此组件的用例在常规测试中显式跳过。
+
+```powershell
+rustup target add wasm32-unknown-unknown --toolchain 1.99.1
+.\scripts\roundtrip.ps1
+```
+
+两个隔离宿主通过回环网络配对，各安装同一个包。发送端调用 `probe`，接收端插件给请求值加一并回送。发送端只接受指定设备与请求标识匹配的响应，随后发布本机完成事件。测试从双方存储核对实际结果，全程无需窗口。产品代码不依赖此测试包。
 
 ## 实现边界
 
 | crate | 持有的职责 |
 | --- | --- |
-| `synra-host` | 管理资料和身份、发现、监听、配对、附件确认与存储、状态快照、取消与退出。独立工作线程管理插件安装、授权和 Wasm 实例。校验和撤销视图会话。无窗口依赖 |
+| `synra-host` | 管理资料和身份、发现、监听、配对、附件确认与存储、状态快照、取消与退出。管理插件安装、授权、Wasm 实例、动作和定向事件。校验和撤销视图会话。无窗口依赖 |
 | `synra-plugin-view` | 平台无关的受限组件描述和验证。无 GPUI 依赖 |
 | `synra-ui` | 统一主题、文本、按钮、状态标签、原生单行搜索框 |
 | `synra-desktop` | 窗口与 Windows 系统入口、键盘导航、首页、设备页与插件管理、可取消的后台读取、插件节点到自建组件的映射 |

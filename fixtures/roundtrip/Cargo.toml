@@ -1,0 +1,22 @@
+[workspace]
+
+[package]
+name = "synra-roundtrip"
+version = "0.1.0"
+publish = false
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+serde_json = "1"
+synra-plugin-sdk = { path = "../../../synra-core/crates/synra-plugin-sdk" }
+
+[profile.release]
+opt-level = "s"
+strip = true
+lto = true
+
+[lints.rust]
+unsafe_code = "forbid"

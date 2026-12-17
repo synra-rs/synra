@@ -17,7 +17,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, AtomicI64, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::Result;
@@ -59,7 +59,10 @@ struct Running {
 
 struct State {
     kernel: SharedHost,
-    db: Mutex<SynraDb>,
+    db: Arc<Mutex<SynraDb>>,
+    events: Arc<synra_core::plugin_events::EventService>,
+    outgoing: async_channel::Sender<synra_core::plugin_events::DeviceEvent>,
+    send_report: Mutex<plugins::SendReport>,
     directory: PathBuf,
     discovery: Arc<Mutex<DiscoveryService>>,
     deadline: Arc<AtomicI64>,
@@ -100,8 +103,18 @@ impl Host {
         let Some(runtime) = live.as_mut() else {
             return Ok(());
         };
+        let started = Instant::now();
         runtime.stop();
-        runtime.workers.join(timeout)?;
+        runtime
+            .workers
+            .join(timeout.saturating_sub(started.elapsed()))?;
+        anyhow::ensure!(
+            runtime
+                .state
+                .events
+                .wait_stopped(timeout.saturating_sub(started.elapsed())),
+            "等待插件事件停止超时"
+        );
         let transfers = runtime.state.transfers.snapshot();
         self.hub.lock().close(transfers);
         *live = None;
@@ -129,6 +142,8 @@ impl Running {
 
     fn stop(&self) {
         self.state.stop.cancel();
+        self.state.events.stop();
+        self.state.outgoing.close();
         self.commands.close();
         self.state.transfers.interrupt(None);
         self.state.dirty.close();
