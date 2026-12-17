@@ -1,9 +1,52 @@
-use std::sync::Arc;
+use std::{
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
+use anyhow::{Context as _, Result};
 use gpui::{Context, Task, px};
-use synra_host::{DeviceCard, Host, PairingAction, Snapshot};
+use parking_lot::Mutex;
+use synra_host::{DeviceCard, Host, PairingAction, Profile, Snapshot, Subscription};
 
 use crate::{Source, workspace::Workspace};
+
+/// Only worker threads take the gate. Shutdown also waits for a pending start
+/// if the user closes the window before the first snapshot reaches GPUI.
+#[derive(Default)]
+pub(super) struct HostSlot {
+    gate: Mutex<Option<Profile>>,
+    host: OnceLock<Host>,
+}
+
+impl HostSlot {
+    pub fn reserve(&self, profile: Profile) {
+        *self.gate.lock() = Some(profile);
+    }
+
+    pub fn get(&self) -> Option<&Host> {
+        self.host.get()
+    }
+
+    fn start(&self) -> Result<Subscription> {
+        let mut gate = self.gate.lock();
+        let profile = gate.as_mut().context("宿主正在退出")?;
+        let host = profile.start()?;
+        let subscription = host.subscribe();
+        self.host
+            .set(host)
+            .map_err(|_| anyhow::anyhow!("宿主已启动"))?;
+        Ok(subscription)
+    }
+
+    pub fn shutdown(&self) -> Result<()> {
+        let mut gate = self.gate.lock();
+        if let Some(host) = self.get() {
+            host.shutdown(Duration::from_secs(8))?;
+        }
+        *gate = None;
+        Ok(())
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Live {
@@ -16,7 +59,7 @@ pub(super) struct Live {
 
 impl Workspace {
     pub(super) fn refresh_live(&mut self, cx: &mut Context<Self>) {
-        let Source::Live(config, slot) = self.source.clone() else {
+        let Source::Live(_, slot) = &self.source else {
             return;
         };
         if self.live.starting {
@@ -28,23 +71,15 @@ impl Workspace {
         }
         self.live.starting = true;
         self.error = None;
-        let worker = cx
-            .background_executor()
-            .spawn(async move { Host::start(config) });
+        let slot = slot.clone();
+        let worker = cx.background_executor().spawn(async move { slot.start() });
         self.live.subscription = Some(cx.spawn(async move |weak, cx| {
             let result = worker.await;
             let updates = weak.update(cx, |this, cx| {
                 this.live.starting = false;
                 cx.notify();
                 match result {
-                    Ok(host) => {
-                        let updates = host.subscribe();
-                        if slot.set(host).is_err() {
-                            this.error = Some("宿主已启动".into());
-                            return None;
-                        }
-                        Some(updates)
-                    }
+                    Ok(updates) => Some(updates),
                     Err(error) => {
                         this.error = Some(format!("{error:#}"));
                         None
@@ -125,5 +160,28 @@ impl Workspace {
             handle.set_offset(offset);
         }
         self.copied = None;
+    }
+}
+
+#[cfg(all(test, feature = "smoke"))]
+mod tests {
+    use super::*;
+    use synra_host::{HostConfig, Network};
+
+    #[test]
+    fn quit_before_background_start_cancels_the_pending_worker() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let config = HostConfig {
+            directory: directory.path().into(),
+            network: Network::Loopback,
+            display_name: None,
+        };
+        let slot = HostSlot::default();
+        slot.reserve(Profile::claim(config.clone())?.unwrap());
+        slot.shutdown()?;
+        assert!(slot.start().is_err());
+        slot.shutdown()?;
+        assert!(Profile::claim(config)?.is_some());
+        Ok(())
     }
 }

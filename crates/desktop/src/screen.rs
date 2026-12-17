@@ -1,4 +1,5 @@
 mod detail;
+mod footer;
 mod pairing;
 
 use crate::{art, model::Filter, workspace::Workspace};
@@ -233,6 +234,15 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(windows)]
+        if self.controls.as_ref().is_some_and(|c| c.signals.stopping()) {
+            return column()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .bg(rgb(SCREEN))
+                .child(caption("正在关闭设备服务…"));
+        }
         let mut root = column()
             .when(cfg!(windows), |el| el.font_family("Microsoft YaHei UI"))
             .size_full()
@@ -254,27 +264,6 @@ impl Render for Workspace {
                     .child(self.detail(cx)),
             );
         }
-        let help = if self.preview.is_some() {
-            "Esc  返回设备"
-        } else {
-            "Ctrl + F  搜索      ↑ ↓  切换设备"
-        };
-        root.child(
-            row()
-                .h(px(48.))
-                .flex_none()
-                .justify_between()
-                .child(caption(help))
-                .child(
-                    caption(
-                        self.live
-                            .snapshot
-                            .as_ref()
-                            .and_then(|snapshot| snapshot.notice.clone())
-                            .unwrap_or_else(|| "Tab  切换焦点".into()),
-                    )
-                    .truncate(),
-                ),
-        )
+        root.child(self.footer())
     }
 }

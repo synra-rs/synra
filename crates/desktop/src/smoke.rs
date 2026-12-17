@@ -6,7 +6,10 @@ use gpui::{AnyWindowHandle, AsyncApp, EntityInputHandler, Keystroke, WindowHandl
 use std::{path::PathBuf, time::Duration};
 
 pub fn source(capture: bool) -> Result<(crate::Source, Option<std::sync::Arc<tempfile::TempDir>>)> {
-    if !capture || !std::env::args_os().skip(1).eq(["--smoke-pair"]) {
+    let pair = std::env::args_os().skip(1).eq(["--smoke-pair"]);
+    #[cfg(windows)]
+    let pair = pair || crate::smoke_lifecycle();
+    if !capture || !pair {
         return Ok((crate::options()?, None));
     }
     let dir = tempfile::tempdir()?;

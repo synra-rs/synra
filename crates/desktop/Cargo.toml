@@ -9,6 +9,8 @@ smoke = ["gpui/test-support", "gpui_platform/test-support", "dep:tempfile"]
 
 [dependencies]
 anyhow.workspace = true
+async-channel.workspace = true
+parking_lot.workspace = true
 dirs = "6"
 tempfile = { version = "3", optional = true }
 gpui.workspace = true
@@ -16,6 +18,12 @@ gpui_platform.workspace = true
 synra-host.workspace = true
 synra-ui.workspace = true
 synra-plugin-view.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+global-hotkey = "0.8"
+raw-window-handle = "0.6"
+tray-icon = { version = "0.25", default-features = false }
+winsafe = { version = "0.0.29", features = ["user"] }
 
 [lints]
 workspace = true

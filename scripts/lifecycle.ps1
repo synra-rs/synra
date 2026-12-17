@@ -1,0 +1,66 @@
+param(
+    [ValidateSet("debug", "release")]
+    [string]$Profile = "debug",
+    [switch]$AllowMissingTray
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$exe = Join-Path $root "target/$Profile/synra-desktop.exe"
+$session = New-Item -ItemType Directory -Path (Join-Path $root 'target/lifecycle') -Force
+$previous = $env:SYNRA_SMOKE_DIR
+$env:SYNRA_SMOKE_DIR = $session.FullName
+function Invoke-SynraWindowCheck([string]$Scenario, [string[]]$Expected) {
+    $out = Join-Path $session.FullName "$Scenario.out"
+    $err = Join-Path $session.FullName "$Scenario.err"
+    $process = Start-Process -FilePath $exe -ArgumentList "--smoke-$Scenario" -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err
+    try {
+        if ($Scenario -eq 'exit') {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            do {
+                Start-Sleep -Milliseconds 50
+                $process.Refresh()
+                if ($process.HasExited -or $clock.Elapsed.TotalSeconds -gt 12) {
+                    throw 'No fallback window'
+                }
+            } until ($process.MainWindowTitle -eq 'Synra')
+            Start-Sleep -Milliseconds 300
+            $clock.Restart()
+            if (-not $process.CloseMainWindow()) {
+                throw 'Could not deliver WM_CLOSE to test child'
+            }
+        }
+        if (-not $process.WaitForExit(60000)) {
+            throw "$Scenario timeout"
+        }
+        $process.WaitForExit()
+        if ($process.ExitCode -ne 0) {
+            throw "$Scenario exited with $($process.ExitCode)"
+        }
+        if ($Scenario -eq 'exit' -and $clock.ElapsedMilliseconds -lt 350) {
+            throw 'Exited before the simulated slow stop completed'
+        }
+        foreach ($line in $Expected) {
+            if (-not (Select-String -LiteralPath $out -Pattern $line -SimpleMatch -Quiet)) {
+                throw "Missing assertion output: $line"
+            }
+        }
+        if (-not $AllowMissingTray -and (Select-String -LiteralPath $out -Pattern '^SKIP: Explorer' -Quiet)) {
+            throw "Explorer tray not verified"
+        }
+    } finally {
+        if (-not $process.HasExited) {
+            $process.Kill()
+            $process.WaitForExit()
+        }
+        Get-Content -LiteralPath $out, $err -Encoding utf8
+        $process.Dispose()
+    }
+}
+
+try {
+    Invoke-SynraWindowCheck 'exit' @('OK: OS close', 'OK: foreground responsive', 'OK: host stopped')
+    Invoke-SynraWindowCheck 'lifecycle' @('OK: second launch')
+} finally {
+    $env:SYNRA_SMOKE_DIR = $previous
+}

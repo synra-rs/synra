@@ -1,18 +1,19 @@
 //! One profile, one kernel and one set of workers per application.
 mod actions;
 mod network;
+mod profile;
 mod projection;
 mod workers;
 
 use std::{
-    fs::{self, File},
+    fs::File,
     net::Ipv4Addr,
     path::PathBuf,
     sync::{Arc, atomic::AtomicI64},
     time::Duration,
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use synra_core::{
     DiscoveryService, Identity, LocalPeer, SharedHost, listener::Incoming, platform_of_os, shared,
@@ -21,6 +22,7 @@ use synra_core::{
 use synra_store::{DB_FILE_NAME, SynraDb, sqlite::now_ms};
 
 pub use actions::PairingAction;
+pub use profile::Profile;
 use projection::Hub;
 pub use projection::{Snapshot, Subscription};
 use workers::Workers;
@@ -59,7 +61,7 @@ struct State {
     dirty: async_channel::Sender<()>,
     notice: Mutex<Option<String>>,
     // Kept as long as any worker can still use this profile.
-    _lease: File,
+    _lease: Arc<File>,
 }
 
 impl State {
@@ -76,25 +78,18 @@ impl State {
 impl Host {
     /// Start off the UI thread. The caller owns the returned host, workers only own its state.
     pub fn start(config: HostConfig) -> Result<Self> {
+        Profile::claim(config)?
+            .context("该资料目录已经在使用中")?
+            .start()
+    }
+
+    fn open(config: HostConfig, lease: Arc<File>) -> Result<Self> {
         let HostConfig {
             directory,
             network,
             display_name,
         } = config;
-        fs::create_dir_all(&directory).context("无法创建独立资料目录")?;
         let db_path = directory.join(DB_FILE_NAME);
-        let marker = directory.join("native-profile.lock");
-        ensure!(
-            !db_path.exists() || marker.is_file(),
-            "请选择独立的原生资料目录"
-        );
-        let lease = File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(marker)?;
-        lease.try_lock().context("该资料目录已经在使用中")?;
         let mut db = SynraDb::open(&db_path)?;
         db.migrate()?;
         let os = std::env::consts::OS;

@@ -1,6 +1,6 @@
 use super::*;
 use crate::{DeviceId, Pairing, PairingAction::*};
-use std::time::Instant;
+use std::{fs, time::Instant};
 
 const LIMIT: Duration = Duration::from_secs(5);
 
@@ -67,6 +67,22 @@ fn paired(id: DeviceId) -> impl Fn(&Snapshot) -> bool {
                 .iter()
                 .any(|row| row.device_id == id && row.paired)
     }
+}
+
+#[test]
+fn reservation_precedes_database_and_survives_host_shutdown() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let config = profile(&dir, "Desk");
+    let mut lease = Profile::claim(config.clone())?.unwrap();
+    assert!(Profile::claim(config.clone())?.is_none());
+    assert!(!config.directory.join(DB_FILE_NAME).exists());
+    let host = lease.start()?;
+    assert!(lease.start().is_err());
+    host.shutdown(LIMIT)?;
+    assert!(Profile::claim(config.clone())?.is_none());
+    drop(lease);
+    assert!(Profile::claim(config)?.is_some());
+    Ok(())
 }
 
 #[test]

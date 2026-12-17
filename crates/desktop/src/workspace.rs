@@ -24,6 +24,8 @@ impl Drop for Pending {
 }
 
 pub struct Workspace {
+    #[cfg(windows)]
+    pub(super) controls: Option<crate::resident::Controls>,
     pub(super) source: Source,
     pub(super) live: Live,
     pub(super) devices: Devices,
@@ -48,6 +50,8 @@ impl Workspace {
         });
         field.focus_handle(cx).focus(window, cx);
         let mut view = Self {
+            #[cfg(windows)]
+            controls: None,
             source,
             live: Live::default(),
             devices: Devices::default(),
