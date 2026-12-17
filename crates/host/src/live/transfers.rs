@@ -2,6 +2,8 @@
 //! No remote name or transfer ID is usable as a path or an approval token.
 mod desk;
 mod receive;
+mod saved;
+pub use saved::SavedFile;
 #[cfg(test)]
 mod tests;
 

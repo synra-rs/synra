@@ -26,8 +26,12 @@ fn status(host: &Host) -> Result<()> {
     }
     for item in s.transfers.iter().take(4) {
         println!(
-            "bundle {} {:?} {} bytes from {}",
-            item.id, item.status, item.total, item.peer
+            "{} {} {:?} {} bytes from {}",
+            if item.is_plugin() { "bundle" } else { "file" },
+            item.id,
+            item.status,
+            item.total,
+            item.peer
         );
     }
     if let Some(review) = &s.plugins.review {
@@ -93,19 +97,29 @@ fn handle(host: &Host, cmd: &[&str], expected: &Path) -> Result<()> {
             );
             host.pairing(PairingAction::Accept(p.id))?;
         }
-        ["accept" | "decline", id] => {
+        ["accept" | "decline" | "accept-file" | "decline-file", id] => {
             let id = id.parse()?;
             ensure!(
                 s.transfers
                     .iter()
-                    .any(|row| row.id == id && row.is_plugin()),
-                "expected a package"
+                    .any(|row| row.id == id && row.is_plugin() != cmd[0].ends_with("-file")),
+                "wrong transfer kind"
             );
-            host.transfer(if cmd[0] == "accept" {
+            host.transfer(if cmd[0].starts_with("accept") {
                 TransferAction::Accept(id)
             } else {
                 TransferAction::Decline(id)
             })?;
+        }
+        ["send-file", peer] => host.send_loopback_fixture(peer.parse()?, expected)?,
+        ["verify-file", id] => {
+            let (mut file, size) = host.open_saved_file(id.parse()?)?;
+            let bytes = fs::read(expected)?;
+            ensure!(size == bytes.len() as u64, "wrong file size");
+            let mut received = vec![0; bytes.len()];
+            std::io::Read::read_exact(&mut file, &mut received)?;
+            ensure!(received == bytes, "file differs from local fixture");
+            println!("received attachment matches local bytes");
         }
         ["local-review"] => host.manage_plugin(PluginAction::Review(expected.to_owned()))?,
         ["send", peer] => {
@@ -137,7 +151,7 @@ fn handle(host: &Host, cmd: &[&str], expected: &Path) -> Result<()> {
         ["enable"] => host.manage_plugin(PluginAction::Enable(plugin(host)?.key))?,
         ["revoke"] => host.manage_plugin(PluginAction::Revoke(plugin(host)?.key))?,
         _ => anyhow::bail!(
-            "status | pair ID CODE | accept ID | decline ID | local-review | review ID | send DEVICE | install ID | grant | grant-keys | enable | revoke | quit"
+            "status | pair ID CODE | accept ID | decline ID | accept-file ID | decline-file ID | verify-file ID | send-file DEVICE | local-review | review ID | send DEVICE | install ID | grant | grant-keys | enable | revoke | quit"
         ),
     }
     Ok(())

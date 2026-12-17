@@ -1,7 +1,9 @@
 //! One revocable host page per mobile handle. Never hold a lock during Wasm execution.
+mod file;
 mod tree;
 use super::{ExtensionKey, MobileError, MobileHost};
 use crate::sync::PendingSync;
+pub use file::{FileOffer, FilePicker};
 use parking_lot::Mutex;
 use std::sync::Arc;
 use synra_host::{PageChanges, PageUpdate, PluginPage, RequestId};
@@ -10,6 +12,7 @@ pub use tree::{Control, ControlKind, PanelTree};
 struct Publication {
     page: PluginPage,
     sync: Option<PendingSync>,
+    file: Option<file::PendingFile>,
     token: String,
 }
 
@@ -17,6 +20,7 @@ struct Publication {
 pub struct Panel {
     current: Mutex<Option<Publication>>,
     changes: PageChanges,
+    directory: std::path::PathBuf,
 }
 
 #[uniffi::export]
@@ -31,9 +35,14 @@ impl MobileHost {
         let current = Mutex::new(Some(Publication {
             page,
             sync: None,
+            file: None,
             token: RequestId::new().to_string(),
         }));
-        Ok(Arc::new(Panel { current, changes }))
+        Ok(Arc::new(Panel {
+            current,
+            changes,
+            directory: self.directory.clone(),
+        }))
     }
 }
 
@@ -119,6 +128,7 @@ impl Panel {
             let mut guard = self.current.lock();
             let live = guard.as_mut().ok_or(MobileError::Stale)?;
             live.sync = None;
+            live.file = None;
             live.token.clear();
             live.page.refresh().map_err(|_| MobileError::Page)?
         };
@@ -134,15 +144,19 @@ impl Panel {
         let pending = {
             let guard = self.current.lock();
             let live = guard.as_ref().ok_or(MobileError::Stale)?;
+            if live.file.is_some() {
+                return Ok(None);
+            }
             live.page.observe().map_err(|_| MobileError::Stale)?
         };
         let update = pending.await;
         let mut guard = self.current.lock();
         let live = guard.as_mut().ok_or(MobileError::Stale)?;
-        if !live
-            .page
-            .apply_change(update)
-            .map_err(|_| MobileError::Page)?
+        if live.file.is_some()
+            || !live
+                .page
+                .apply_change(update)
+                .map_err(|_| MobileError::Page)?
         {
             return Ok(None);
         }
@@ -164,6 +178,7 @@ impl Panel {
         if let Some(live) = self.current.lock().as_mut() {
             live.token.clear();
             live.sync = None;
+            live.file = None;
             live.page.suspend();
         }
     }

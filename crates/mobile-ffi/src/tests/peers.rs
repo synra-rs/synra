@@ -74,3 +74,11 @@ pub(super) fn pair(a: &MobileHost, b: &MobileHost) {
         });
     }
 }
+
+pub(super) fn hosts(root: &tempfile::TempDir) -> (Arc<MobileHost>, Arc<MobileHost>) {
+    let start = |name: &str| MobileHost::start(root.path().join(name), Network::Loopback).unwrap();
+    let a = start("sender");
+    let b = start("recipient");
+    pair(&a, &b);
+    (a, b)
+}

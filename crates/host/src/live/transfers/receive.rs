@@ -102,6 +102,7 @@ impl State {
 
     fn store(&self, id: RequestId, file: IncomingTransfer) -> anyhow::Result<std::path::PathBuf> {
         anyhow::ensure!(!self.stop.is_cancelled() && self.paired_name(file.peer())?.is_some());
+        let attachment = matches!(&file.request().meta, TransferMeta::Attachment { .. });
         let name = match &file.request().meta {
             TransferMeta::Attachment { file_name, .. } => format!("file-{file_name}"),
             TransferMeta::PluginBundle { .. } => "plugin.synra".to_owned(),
@@ -113,8 +114,8 @@ impl State {
         // Windows device names cannot become special path components.
         let area = tempfile::Builder::new()
             .prefix("incoming-")
-            .tempdir_in(inbox)?;
-        let destination = area.path().join(name);
+            .tempdir_in(&inbox)?;
+        let destination = area.path().join(&name);
         let mut last = None;
         file.receive(&destination, now_ms, |received| {
             if last.is_none_or(|at: Instant| at.elapsed() >= REPORT_INTERVAL) {
@@ -122,6 +123,13 @@ impl State {
                 last = Some(Instant::now());
             }
         })?;
+        // Only a verified ordinary file enters the durable attachment list.
+        if attachment {
+            let folder = super::saved::folder(&inbox, id);
+            std::fs::rename(area.path(), &folder)?;
+            let _ = area.keep();
+            return Ok(folder.join(name));
+        }
         let _ = area.keep();
         Ok(destination)
     }

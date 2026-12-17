@@ -1,5 +1,10 @@
 package com.synra.app
 
+import android.content.ContentResolver
+import android.net.Uri
+import com.synra.app.bindings.ControlKind
+import com.synra.app.bindings.FileOffer
+import com.synra.app.bindings.FilePicker
 import com.synra.app.bindings.ExtensionKey
 import com.synra.app.bindings.Panel
 import com.synra.app.bindings.PanelTree
@@ -22,6 +27,7 @@ internal class PanelSession(
     private val close: (String?) -> Unit,
 ) {
     private val gate = Mutex()
+    private val files = AttachmentSession(scope, key, state, ::finishSelection)
     private var panel: Panel? = null
     private var watch: Job? = null
     private var disposed = false
@@ -44,7 +50,7 @@ internal class PanelSession(
                 if (visible) publish(lease.tree()) else lease.hide()
                 while (lease.changed()) {
                     val start = generation
-                    if (visible) {
+                    if (visible && !files.active) {
                         panelMark("changed")
                         update(start) { lease.observe()?.also { panelMark("observed") } }
                     }
@@ -81,6 +87,10 @@ internal class PanelSession(
         val lease = panel ?: return
         val screen = state.value
         if (!visible || screen.busy || screen.offer != null || screen.tree?.token != token) return
+        if (screen.tree.nodes.any { it.id == node && it.kind == ControlKind.File }) {
+            beginSelection(lease, token, node)
+            return
+        }
         panelMark("submit")
         val start = generation
         state.value = screen.copy(busy = true)
@@ -112,15 +122,72 @@ internal class PanelSession(
         }
     }
 
+    private fun beginSelection(lease: Panel, token: String, node: UInt) {
+        val start = generation
+        state.value = state.value.copy(busy = true)
+        scope.launch {
+            update(start) {
+                if (state.value.tree?.token != token) return@update null
+                val picker = try {
+                    withContext(Dispatchers.IO) { lease.beginFile(token, node) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    val tree = lease.refresh()
+                    if (start == generation && !disposed) {
+                        state.value = PluginState(opened = key, tree = tree, error = "无法选择文件，请核对设备和权限。")
+                    }
+                    return@update null
+                }
+                if (start == generation && !disposed) files.start(picker)
+                null
+            }
+        }
+    }
+
+    fun selected(picker: FilePicker, uri: Uri?, resolver: ContentResolver) {
+        val lease = panel ?: return
+        files.select(picker, visible, uri != null) {
+            lease.readSelection(picker, resolver, checkNotNull(uri))
+        }
+    }
+
+    fun decideFile(offer: FileOffer, send: Boolean) {
+        if (visible && state.value.attachment?.token == offer.token) files.finish(send)
+    }
+
+    private fun finishSelection(token: String, send: Boolean, error: String?) {
+        val lease = panel ?: return
+        val start = generation
+        state.value = PluginState(opened = key, busy = true)
+        if (!visible) {
+            lease.hide()
+            return
+        }
+        scope.launch {
+            update(start) {
+                val tree = lease.decideFile(token, send)
+                if (start == generation && !disposed) {
+                    state.value = PluginState(opened = key, tree = tree, error = error)
+                }
+                null
+            }
+        }
+    }
+
     fun hide() {
         visible = false
         generation++
+        // Only a system picker handoff survives onStop, with every guest control frozen.
+        if (files.awaitingResult) return
+        files.clear()
         state.value = PluginState(opened = key, busy = true)
         panel?.hide()
     }
 
     fun resume() {
         visible = true
+        if (files.resumePicker()) return
         val lease = panel ?: return
         val start = generation
         scope.launch { update(start) { lease.refresh() } }
@@ -128,6 +195,7 @@ internal class PanelSession(
 
     fun dispose() {
         disposed = true
+        files.clear()
         watch?.cancel()
         panel?.dismiss()
         panel?.close()

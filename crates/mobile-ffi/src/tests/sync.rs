@@ -1,16 +1,8 @@
 use super::{peers::*, *};
 use std::{fs, thread};
 
-fn hosts(root: &tempfile::TempDir) -> (Arc<MobileHost>, Arc<MobileHost>) {
-    let start = |name: &str| MobileHost::start(root.path().join(name), Network::Loopback).unwrap();
-    let a = start("sender");
-    let b = start("recipient");
-    pair(&a, &b);
-    (a, b)
-}
-
-fn incoming(host: &MobileHost, status: PackageStatus) -> IncomingPackage {
-    let matches = |p: &IncomingPackage| p.status == status;
+fn incoming(host: &MobileHost, status: TransferStatus) -> IncomingTransfer {
+    let matches = |p: &IncomingTransfer| p.status == status;
     until(&host.subscribe(), |s| s.packages.iter().any(matches))
         .packages
         .into_iter()
@@ -41,27 +33,36 @@ fn same_package_requires_independent_local_decisions() {
         let offer = prepare().unwrap();
         let sender = a.clone();
         let join = thread::spawn(move || sender.decide_sync(offer.token, true));
-        let row = incoming(&b, PackageStatus::Pending);
+        let row = incoming(&b, TransferStatus::Pending);
         assert_eq!(row.peer_id, a.snapshot().local_id);
         assert_eq!(row.received, 0);
         assert!(row.label.contains(&key.id));
         let act = |action| b.incoming_package(b.snapshot().epoch, row.token.clone(), action);
-        assert!(act(PackageAction::Review).is_err());
+        assert!(act(ReceiveAction::Review).is_err());
         assert_eq!(
-            b.incoming_package(a.snapshot().epoch, row.token.clone(), PackageAction::Accept),
+            b.incoming_package(a.snapshot().epoch, row.token.clone(), ReceiveAction::Accept),
+            Err(MobileError::Stale)
+        );
+        assert_eq!(
+            b.incoming_file(b.snapshot().epoch, row.token.clone(), ReceiveAction::Accept),
             Err(MobileError::Stale)
         );
         if accept {
-            act(PackageAction::Accept).unwrap();
+            act(ReceiveAction::Accept).unwrap();
             join.join().unwrap().unwrap();
         } else {
-            act(PackageAction::Decline).unwrap();
+            act(ReceiveAction::Decline).unwrap();
             assert_eq!(join.join().unwrap(), Err(MobileError::Delivery));
-            incoming(&b, PackageStatus::Declined);
+            incoming(&b, TransferStatus::Declined);
         }
-        assert!(act(PackageAction::Accept).is_err());
+        assert!(act(ReceiveAction::Accept).is_err());
     }
-    let receipt = incoming(&b, PackageStatus::Received);
+    let receipt = incoming(&b, TransferStatus::Received);
+    assert!(b.saved_files(b.snapshot().epoch, None).unwrap().is_empty());
+    assert!(
+        b.open_saved_file(b.snapshot().epoch, receipt.token.clone())
+            .is_err()
+    );
     assert_eq!(receipt.received, receipt.total);
     assert!(b.library().installed.is_empty() && b.library().review.is_none());
     let state = b.host.snapshot();
@@ -78,7 +79,7 @@ fn same_package_requires_independent_local_decisions() {
         fs::read(original).unwrap() == fs::read(file).unwrap(),
         "sync changed package bytes"
     );
-    b.incoming_package(b.snapshot().epoch, receipt.token, PackageAction::Review)
+    b.incoming_package(b.snapshot().epoch, receipt.token, ReceiveAction::Review)
         .unwrap();
     let review = catalog(&b, |s| s.review.is_some()).review.unwrap();
     assert_eq!(review.fingerprint, card(&a, |_| true).fingerprint);
@@ -129,11 +130,11 @@ fn guest_prompt_belongs_to_the_current_page() {
     let offer = request();
     let sender = panel.clone();
     let join = thread::spawn(move || sender.decide_sync(offer.token, true));
-    let task = incoming(&b, PackageStatus::Pending);
-    b.incoming_package(b.snapshot().epoch, task.token, PackageAction::Accept)
+    let task = incoming(&b, TransferStatus::Pending);
+    b.incoming_package(b.snapshot().epoch, task.token, ReceiveAction::Accept)
         .unwrap();
     join.join().unwrap().unwrap();
-    incoming(&b, PackageStatus::Received);
+    incoming(&b, TransferStatus::Received);
     panel.dismiss();
     a.shutdown().unwrap();
     b.shutdown().unwrap();

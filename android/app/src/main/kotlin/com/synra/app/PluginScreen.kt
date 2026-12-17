@@ -18,6 +18,8 @@ internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state:
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importPackage(uri)
     }
+    state.picker?.let { picker -> key(picker.token) { SelectAttachment(picker, model::selected) } }
+    state.attachment?.let { ConfirmAttachment(it, model::decideFile) }
     state.offer?.let { ConfirmSync(it, model::resolve) }
     state.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -37,8 +39,8 @@ internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state:
     var recent by remember { mutableStateOf(false) }
     val review = catalog.review
     val inbox = home.packages.groupBy {
-        it.status == PackageStatus.PENDING || it.status == PackageStatus.RECEIVING ||
-            it.status == PackageStatus.CANCELLING
+        it.status == TransferStatus.PENDING || it.status == TransferStatus.RECEIVING ||
+            it.status == TransferStatus.CANCELLING
     }
     val ready = !state.busy && state.offer == null
     when {
@@ -56,19 +58,19 @@ internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state:
                 }
             }
             items(inbox[true].orEmpty(), key = { it.token }) { row ->
-                PackageRow(row, ready) { model.receive(home.epoch, row, it) }
+                TransferRow(row, ready, packageOffer = true) { model.receive(home.epoch, row, it) }
             }
             val history = inbox[false].orEmpty()
             if (history.isNotEmpty()) {
                 item {
                     TextButton({ recent = !recent }) {
-                        val received = history.count { it.status == PackageStatus.RECEIVED }
+                        val received = history.count { it.status == TransferStatus.RECEIVED }
                         Text(if (recent) "收起接收记录" else "接收记录 · 已接收 $received 个插件包")
                     }
                 }
                 if (recent) {
                     items(history, key = { it.token }) { row ->
-                        PackageRow(row, ready) { model.receive(home.epoch, row, it) }
+                        TransferRow(row, ready, packageOffer = true) { model.receive(home.epoch, row, it) }
                     }
                 }
             }

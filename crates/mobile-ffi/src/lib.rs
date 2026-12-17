@@ -3,6 +3,7 @@ mod inbox;
 mod library;
 mod package;
 mod panel;
+mod saved;
 mod snapshot;
 mod sync;
 #[cfg(test)]
@@ -12,6 +13,7 @@ mod updates;
 pub use inbox::*;
 pub use library::*;
 pub use panel::*;
+pub use saved::*;
 pub use snapshot::{Device, Home, PairPrompt};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 pub use sync::SyncOffer;
@@ -38,7 +40,9 @@ pub enum MobileError {
     Unavailable,
     #[error("package could not be read or verified")]
     Package,
-    #[error("package is too large")]
+    #[error("attachment could not be read or saved")]
+    Attachment,
+    #[error("input is too large")]
     TooLarge,
     #[error("package delivery was not confirmed")]
     Delivery,
@@ -59,6 +63,7 @@ pub enum DeviceAction {
 
 #[derive(uniffi::Object)]
 pub struct MobileHost {
+    directory: PathBuf,
     imports: package::Imports,
     outbound: parking_lot::Mutex<Option<sync::PendingSync>>,
     host: Host,
@@ -77,7 +82,7 @@ impl MobileHost {
     fn start(directory: PathBuf, network: Network) -> Result<Arc<Self>, MobileError> {
         let imports = package::Imports::new(directory.join("mobile-imports"));
         let mut profile = Profile::claim(HostConfig {
-            directory,
+            directory: directory.clone(),
             network,
             display_name: None,
         })
@@ -87,6 +92,7 @@ impl MobileHost {
         let host = profile.start().map_err(|_| MobileError::Start)?;
         Ok(Arc::new(Self {
             host,
+            directory,
             imports,
             outbound: Default::default(),
         }))

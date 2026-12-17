@@ -14,8 +14,8 @@ pub use live::plugins::{
 };
 pub use live::plugins::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
 pub use live::{
-    Host, HostConfig, Network, PairingAction, PluginSyncPlan, Profile, Snapshot, Subscription,
-    Transfer, TransferAction, TransferState,
+    Host, HostConfig, Network, PairingAction, PluginSyncPlan, Profile, SavedFile, Snapshot,
+    Subscription, Transfer, TransferAction, TransferState,
 };
 pub use session::{Activation, PublicationError, ReadTicket, ViewSession};
 pub use synra_core::pairing::Pending as Pairing;

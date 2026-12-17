@@ -58,7 +58,11 @@ private fun RenderNode(
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
         ) { Text(node.label) }
         is ControlKind.Field -> Editor(node, enabled) { submit(id, it) }
-        ControlKind.File -> Text("此版本暂不支持向插件提供文件。")
+        ControlKind.File -> OutlinedButton(
+            onClick = { submit(id, null) },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("选择文件…") }
     }
 }
 

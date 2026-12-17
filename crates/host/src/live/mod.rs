@@ -35,7 +35,7 @@ pub use profile::Profile;
 use projection::Hub;
 pub use projection::{Snapshot, Subscription};
 pub use sync::PluginSyncPlan;
-pub use transfers::{Transfer, TransferAction, TransferState};
+pub use transfers::{SavedFile, Transfer, TransferAction, TransferState};
 use workers::Workers;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

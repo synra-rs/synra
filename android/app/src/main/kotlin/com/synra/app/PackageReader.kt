@@ -20,12 +20,16 @@ internal suspend fun MobileHost.reviewDocument(resolver: ContentResolver, uri: U
 }
 
 internal suspend fun MobileHost.readPackage(token: String, source: InputStream) {
+    source.forEachChunk { appendPackage(token, it) }
+}
+
+internal suspend inline fun InputStream.forEachChunk(write: (ByteArray) -> Unit) {
     val buffer = ByteArray(64 * 1024)
     while (true) {
         currentCoroutineContext().ensureActive()
-        val size = source.read(buffer)
+        val size = read(buffer)
         if (size < 0) return
         check(size > 0)
-        appendPackage(token, if (size == buffer.size) buffer else buffer.copyOf(size))
+        write(if (size == buffer.size) buffer else buffer.copyOf(size))
     }
 }

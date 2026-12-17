@@ -7,7 +7,8 @@ pub struct Home {
     pub local_id: String,
     pub local_name: String,
     pub devices: Vec<Device>,
-    pub packages: Vec<crate::IncomingPackage>,
+    pub packages: Vec<crate::IncomingTransfer>,
+    pub files: Vec<crate::IncomingTransfer>,
     pub pairing: Option<PairPrompt>,
     pub installed_plugins: u32,
     pub library_revision: u64,
@@ -56,6 +57,12 @@ impl From<&Snapshot> for Home {
             revision: value.revision,
             local_id: value.local_id.to_string(),
             local_name: value.local_name.clone(),
+            files: value
+                .transfers
+                .iter()
+                .filter(|t| !t.is_plugin())
+                .map(Into::into)
+                .collect(),
             packages: value
                 .transfers
                 .iter()

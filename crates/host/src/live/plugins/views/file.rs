@@ -91,6 +91,19 @@ impl FileRequest {
 }
 
 impl FileDialog {
+    pub fn remaining(&self) -> std::time::Duration {
+        self.recipient.remaining()
+    }
+
+    /// The trusted mobile adapter supplies an anonymous file, never a provider path.
+    pub fn choose_open(self, file: std::fs::File, name: &str) -> Result<FileChoice> {
+        ensure!(self.click.ticket.upgrade().is_some(), "文件选择已失效");
+        Ok(FileChoice {
+            selection: self.recipient.choose_open(file, name)?,
+            click: self.click,
+        })
+    }
+
     /// Use the trusted picker's single result off the UI thread.
     pub fn choose(self, path: &Path) -> Result<FileChoice> {
         ensure!(self.click.ticket.upgrade().is_some(), "文件选择已失效");

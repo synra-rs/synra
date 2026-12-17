@@ -40,6 +40,11 @@ try {
     $installed = $true
     $clock = [Diagnostics.Stopwatch]::StartNew()
     while (!$process.HasExited -and $clock.Elapsed.TotalSeconds -lt $Seconds) {
+        # A peer may exit after the loop condition while this socket waits.
+        if (!$udp.Client.Poll(5500000, [Net.Sockets.SelectMode]::SelectRead)) {
+            if ($process.HasExited) { break }
+            throw 'Discovery query timed out'
+        }
         $query = $udp.Receive([ref]$sender)
         if ($process.HasExited) { break }
         if (!$sender.Address.Equals($ip) -or $sender.Port -notin $ports -or $query.Length -gt 2048) {

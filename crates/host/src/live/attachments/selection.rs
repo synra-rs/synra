@@ -143,7 +143,26 @@ impl Recipient {
         })
     }
 
+    pub fn remaining(&self) -> Duration {
+        self.expires.saturating_duration_since(Instant::now())
+    }
+
     pub fn choose(self, path: &Path) -> Result<Selection> {
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .context("文件名无效")?;
+        self.select(name, || {
+            ensure!(path.symlink_metadata()?.is_file(), "只允许选择普通文件");
+            Ok(File::open(path)?)
+        })
+    }
+
+    pub fn choose_open(self, file: File, label: &str) -> Result<Selection> {
+        self.select(label, || Ok(file))
+    }
+
+    fn select(self, label: &str, open: impl FnOnce() -> Result<File>) -> Result<Selection> {
         let state = self.state.upgrade().context("宿主已停止")?;
         ensure!(
             Instant::now() < self.expires
@@ -151,13 +170,8 @@ impl Recipient {
                 && self.binding.online(&state),
             "发送条件已变化"
         );
-        let name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .and_then(file_name)
-            .context("请选择名称有效的普通文件")?;
-        ensure!(path.symlink_metadata()?.is_file(), "只允许选择普通文件");
-        let file = File::open(path)?;
+        let name = file_name(label).context("请选择名称有效的普通文件")?;
+        let file = open()?;
         let meta = file.metadata()?;
         ensure!(
             meta.is_file() && meta.len() <= MAX_BLOCKS * u64::from(DEFAULT_CHUNK_SIZE),

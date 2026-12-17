@@ -18,6 +18,8 @@ data class PluginState(
     val error: String? = null,
     val notice: String? = null,
     val offer: SyncOffer? = null,
+    val picker: FilePicker? = null,
+    val attachment: FileOffer? = null,
     val opened: ExtensionKey? = null,
     val tree: PanelTree? = null,
 )
@@ -43,7 +45,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
         command(message) { manage(plugin.key, action) }
     }
 
-    fun receive(epoch: String, row: IncomingPackage, action: PackageAction) = command {
+    fun receive(epoch: String, row: IncomingTransfer, action: ReceiveAction) = command {
         incomingPackage(epoch, row.token, action)
     }
 
@@ -92,6 +94,14 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
 
     fun submit(token: String, node: UInt, value: String?) {
         page?.submit(token, node, value)
+    }
+
+    fun selected(picker: FilePicker, uri: Uri?) {
+        page?.selected(picker, uri, owner.contentResolver)
+    }
+
+    fun decideFile(offer: FileOffer, send: Boolean) {
+        if (foreground) page?.decideFile(offer, send)
     }
 
     fun hide() {

@@ -1,0 +1,119 @@
+//! Persist verified attachments independently of the transient transfer ledger.
+//! Only host-generated request IDs select directories. Never accept a UI path.
+use super::{Host, RequestId, file_name};
+use anyhow::{Context, Result, ensure};
+use std::{
+    collections::BTreeMap,
+    fs::{self, File},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use synra_core::inbound::INBOX_DIR;
+
+const PREFIX: &str = "received-";
+const PAGE: usize = 50;
+
+pub struct SavedFile {
+    pub id: RequestId,
+    pub name: Arc<str>,
+    pub size: u64,
+}
+
+pub(super) fn folder(root: &Path, id: RequestId) -> PathBuf {
+    root.join(format!("{PREFIX}{id}"))
+}
+
+fn entry(root: &Path, id: RequestId) -> Result<(SavedFile, PathBuf)> {
+    let dir = folder(root, id);
+    ensure!(
+        dir.symlink_metadata()?.is_dir(),
+        "invalid attachment folder"
+    );
+    let mut files = fs::read_dir(&dir)?;
+    let item = files.next().context("empty folder")??;
+    ensure!(files.next().is_none(), "unexpected extra files");
+    let name = item
+        .file_name()
+        .to_str()
+        .and_then(|n| n.strip_prefix("file-"))
+        .and_then(file_name)
+        .context("invalid attachment name")?;
+    let meta = item.path().symlink_metadata()?;
+    ensure!(meta.is_file(), "unexpected file type");
+    Ok((
+        SavedFile {
+            id,
+            name,
+            size: meta.len(),
+        },
+        item.path(),
+    ))
+}
+
+impl Host {
+    fn inbox_root(&self) -> Result<PathBuf> {
+        let root = self
+            .running
+            .lock()
+            .as_ref()
+            .context("host stopped")?
+            .state
+            .directory
+            .join(INBOX_DIR);
+        if let Ok(meta) = root.symlink_metadata() {
+            ensure!(meta.is_dir(), "invalid inbox");
+        }
+        Ok(root)
+    }
+
+    /// Explicit user navigation only. Bound the working set and FFI response.
+    pub fn saved_files(&self, before: Option<RequestId>) -> Result<Vec<SavedFile>> {
+        let root = self.inbox_root()?;
+        if !root.try_exists()? {
+            return Ok(Vec::new());
+        }
+        let mut recent = BTreeMap::new();
+        for item in fs::read_dir(&root)? {
+            let item = item?;
+            let Some(id) = item
+                .file_name()
+                .to_str()
+                .and_then(|s| s.strip_prefix(PREFIX))
+                .and_then(|s| s.parse::<RequestId>().ok())
+            else {
+                continue;
+            };
+            if before.is_none_or(|cursor| id < cursor)
+                && (recent.len() < PAGE
+                    || recent
+                        .first_key_value()
+                        .is_some_and(|(&first, _)| first < id))
+                && item.file_type()?.is_dir()
+                && let Ok((info, _)) = entry(&root, id)
+            {
+                recent.insert(id, info);
+                if recent.len() > PAGE {
+                    recent.pop_first();
+                }
+            }
+        }
+        Ok(recent.into_values().rev().collect())
+    }
+
+    pub fn open_saved_file(&self, id: RequestId) -> Result<(File, u64)> {
+        let (info, path) = entry(&self.inbox_root()?, id)?;
+        let file = File::open(path)?;
+        let meta = file.metadata()?;
+        ensure!(meta.is_file() && meta.len() == info.size, "file changed");
+        Ok((file, meta.len()))
+    }
+
+    /// Explicit local removal. Never recursively delete the containing directory.
+    pub fn remove_saved_file(&self, id: RequestId) -> Result<()> {
+        let root = self.inbox_root()?;
+        let (_, path) = entry(&root, id)?;
+        fs::remove_file(path)?;
+        fs::remove_dir(folder(&root, id))?;
+        Ok(())
+    }
+}

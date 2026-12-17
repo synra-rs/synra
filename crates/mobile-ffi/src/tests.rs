@@ -1,3 +1,4 @@
+mod attachments;
 mod hotkey;
 mod packages;
 mod peers;

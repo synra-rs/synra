@@ -21,7 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.synra.app.bindings.DeviceAction
 import com.synra.app.bindings.Home
-import com.synra.app.bindings.PackageStatus
+import com.synra.app.bindings.TransferStatus
 
 private val palette = darkColorScheme(
     primary = Color(0xFFC8B9FF),
@@ -37,22 +37,26 @@ fun SynraScreen(
     state: ScreenState,
     allowed: Boolean,
     plugins: PluginViewModel,
+    inbox: InboxViewModel,
     send: (DeviceAction, String) -> Unit,
     retry: () -> Unit,
     requestPermission: () -> Unit,
 ) {
     var library by rememberSaveable { mutableStateOf(false) }
+    var files by rememberSaveable { mutableStateOf(false) }
     val pluginState by plugins.screen.collectAsStateWithLifecycle()
     val opened = pluginState.opened
     fun back() {
-        if (opened != null) {
+        if (files) {
+            files = false
+        } else if (opened != null) {
             plugins.closePanel()
         } else {
             plugins.leaveLibrary()
             library = false
         }
     }
-    BackHandler(library) { back() }
+    BackHandler(library || files) { back() }
     MaterialTheme(colorScheme = palette) {
         Surface(Modifier.fillMaxSize(), color = palette.background) {
             Column(
@@ -71,11 +75,11 @@ fun SynraScreen(
                     Text("Synra", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
                     if (state.home != null && allowed) {
-                        OutlinedButton({ if (library) back() else library = true }) {
+                        OutlinedButton({ if (library || files) back() else library = true }) {
                             Text(when {
                                 opened != null -> "返回插件"
-                                library -> "返回设备"
-                                state.home.packages.any { it.status == PackageStatus.PENDING } ->
+                                library || files -> "返回设备"
+                                state.home.packages.any { it.status == TransferStatus.PENDING } ->
                                     "插件 · 待接收"
                                 else -> "插件"
                             })
@@ -91,7 +95,8 @@ fun SynraScreen(
                         requestPermission,
                     )
                     library && state.catalog != null && home != null -> PluginScreen(home, state.catalog, pluginState, plugins)
-                    home != null -> Devices(home, state, send)
+                    files && home != null -> FileInbox(home, inbox)
+                    home != null -> Devices(home, state, send) { files = true }
                     state.error != null -> ActionMessage("无法连接", state.error, "重试", retry)
                     else -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -110,13 +115,24 @@ private fun ActionMessage(title: String, detail: String, action: String, onClick
 }
 
 @Composable
-private fun Devices(home: Home, state: ScreenState, send: (DeviceAction, String) -> Unit) {
+private fun Devices(home: Home, state: ScreenState, send: (DeviceAction, String) -> Unit, openFiles: () -> Unit) {
     val devices = home.devices.filter { it.nearby || it.paired || it.blocked }
     LazyColumn(
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "local") { LocalDevice(home) }
+        item(key = "files") {
+            val pending = home.files.count { it.status == TransferStatus.PENDING }
+            val receiving = home.files.count { it.status == TransferStatus.RECEIVING }
+            OutlinedButton(openFiles, modifier = Modifier.fillMaxWidth()) {
+                Text(when {
+                    pending > 0 -> "收件箱 · $pending 个文件待接收"
+                    receiving > 0 -> "收件箱 · 正在接收 $receiving 个文件"
+                    else -> "文件收件箱"
+                })
+            }
+        }
         item(key = "heading") {
             Text(
                 "设备",
