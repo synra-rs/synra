@@ -91,26 +91,39 @@ impl Host {
             .context("宿主已停止")?
             .state
             .clone();
-        let name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .and_then(file_name)
-            .context("请选择名称有效的普通文件")?;
+        Recipient::new(&state, key, peer)?.choose(path)?.approve()
+    }
+}
+
+/// Capture the host, pairing and route before opening any native dialog.
+pub(in crate::live) struct Recipient {
+    state: Weak<State>,
+    binding: Binding,
+    name: String,
+    expires: Instant,
+}
+
+impl Recipient {
+    pub fn new(state: &Arc<State>, key: PluginKey, peer: DeviceId) -> Result<Self> {
         let (owner, grants) = state
             .attachment_owner(&key.id, "file:transfer:send")
             .map_err(|_| anyhow::anyhow!("插件没有发送文件的权限"))?;
         let target = synra_capability::Capability::parse(&format!("device:send:{peer}"))?;
         ensure!(
-            owner == key && super::permits(&grants, &target),
+            owner == key
+                && super::permits(&grants, &target)
+                && super::permits(
+                    &grants,
+                    &synra_capability::Capability::parse("device:list")?
+                ),
             "插件或目标授权已变化"
         );
-        let paired_at = state
+        let paired = state
             .db
             .lock()
             .paired_device(&peer.to_string())?
             .filter(|row| !row.blocked)
-            .context("目标设备未配对或已屏蔽")?
-            .paired_at_ms;
+            .context("目标设备未配对或已屏蔽")?;
         let address = state
             .kernel
             .lock()
@@ -120,8 +133,29 @@ impl Host {
             key,
             peer,
             address,
-            paired_at,
+            paired_at: paired.paired_at_ms,
         };
+        Ok(Self {
+            state: Arc::downgrade(state),
+            binding,
+            name: paired.display_name,
+            expires: Instant::now() + Duration::from_secs(120),
+        })
+    }
+
+    pub fn choose(self, path: &Path) -> Result<Selection> {
+        let state = self.state.upgrade().context("宿主已停止")?;
+        ensure!(
+            Instant::now() < self.expires
+                && self.binding.current(&state)
+                && self.binding.online(&state),
+            "发送条件已变化"
+        );
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(file_name)
+            .context("请选择名称有效的普通文件")?;
         ensure!(path.symlink_metadata()?.is_file(), "只允许选择普通文件");
         let file = File::open(path)?;
         let meta = file.metadata()?;
@@ -130,13 +164,47 @@ impl Host {
             "文件类型或大小超出传输限制"
         );
         let pick = Pick {
-            binding,
+            binding: self.binding,
             file,
             name,
             len: meta.len(),
             modified: meta.modified()?,
-            expires: Instant::now() + Duration::from_secs(120),
+            expires: self.expires,
         };
+        Ok(Selection {
+            state: self.state,
+            recipient: self.name,
+            pick,
+        })
+    }
+}
+
+/// Holds the descriptor privately until confirmation, outside the guest's handle registry.
+pub(in crate::live) struct Selection {
+    state: Weak<State>,
+    pub recipient: String,
+    pick: Pick,
+}
+
+impl Selection {
+    pub fn remaining(&self) -> Duration {
+        self.pick.expires.saturating_duration_since(Instant::now())
+    }
+
+    pub fn peer(&self) -> DeviceId {
+        self.pick.binding.peer
+    }
+    pub fn file_name(&self) -> &str {
+        &self.pick.name
+    }
+    pub fn size(&self) -> u64 {
+        self.pick.len
+    }
+
+    pub fn approve(self) -> Result<ApprovedFile> {
+        let state = self.state.upgrade().context("宿主已停止")?;
+        let pick = self.pick;
+        ensure!(pick.expires > Instant::now(), "文件选择已过期");
         ensure!(
             pick.binding.current(&state) && pick.binding.online(&state),
             "发送条件已变化"

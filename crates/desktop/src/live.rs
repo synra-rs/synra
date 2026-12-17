@@ -69,6 +69,16 @@ impl Workspace {
                             controls.signals.prompt();
                         }
                         this.replace_devices(snapshot.devices.clone());
+                        if let Some(page) = &this.plugins.surface
+                            && (page.session().is_none()
+                                || !snapshot
+                                    .plugins
+                                    .installed
+                                    .iter()
+                                    .any(|card| card.active && &card.key == page.key()))
+                        {
+                            this.plugins.clear_draft();
+                        }
                         this.live.snapshot = Some(snapshot);
                         cx.notify();
                     })

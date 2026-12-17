@@ -25,6 +25,7 @@ use super::{
 };
 pub use selection::ApprovedFile;
 use selection::{Binding, Pick};
+pub(super) use selection::{Recipient, Selection};
 
 const ACTIVE: usize = 4;
 const HISTORY: usize = 64;

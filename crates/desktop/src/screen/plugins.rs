@@ -1,6 +1,7 @@
 //! Trusted package management, separate from any guest-rendered view.
 mod decisions;
 mod detail;
+mod file;
 mod permissions;
 mod surface;
 mod sync;
@@ -91,7 +92,11 @@ impl Workspace {
                 && card.active
                 && let Some(session) = page.session()
             {
-                area = area.child(self.surface(card, session, cx));
+                area = area.child(if let Some(choice) = &self.plugins.file {
+                    file::confirmation(card, choice, cx)
+                } else {
+                    self.surface(card, session, cx)
+                });
             } else {
                 area = area.child(self.plugin_detail(card, cx));
             }

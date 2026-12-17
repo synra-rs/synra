@@ -3,7 +3,7 @@ use synra_host::{Transfer, TransferAction as Action, TransferState::*};
 
 use super::*;
 
-fn bytes(value: u64) -> String {
+pub(super) fn bytes(value: u64) -> String {
     match value {
         0..1024 => format!("{value} B"),
         1024..1048576 => format!("{:.1} KiB", value as f64 / 1024.),

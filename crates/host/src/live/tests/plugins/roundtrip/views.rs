@@ -2,6 +2,25 @@ use super::*;
 use crate::{PluginPage, view::Component};
 use smol::block_on;
 
+#[test]
+#[ignore = "requires scripts/roundtrip.ps1"]
+fn a_guest_trap_closes_the_view_and_invalidates_all_old_controls() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "fault"))?;
+    let package = package_guest(dir.path(), &MANIFEST.replace("counter", "trap"))?;
+    let key = run(&host, install(&host, &package)?, "none")?.key;
+    let mut page = block_on(host.open_plugin_page(key.clone()))?;
+    let click = page.session().unwrap().activation(4).unwrap();
+    let update = block_on(page.activate(&click)?);
+    assert!(page.apply(update).is_err());
+    assert!(page.session().is_none());
+    assert!(page.refresh().is_err());
+    let mut fresh = block_on(host.open_plugin_page(key))?;
+    assert!(fresh.activate(&click).is_err());
+    check(&fresh, 0);
+    Ok(())
+}
+
 fn check(page: &PluginPage, n: u32) {
     let view = page.session().unwrap().view().unwrap();
     assert_eq!(view.activation(4), Some("increment"));

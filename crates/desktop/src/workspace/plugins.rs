@@ -4,12 +4,17 @@ use gpui::{Context, PathPromptOptions, Task, Window};
 use synra_host::{PluginAction, PluginCard, PluginKey, PluginLibrary};
 
 use super::{Source, Workspace};
+mod file;
 mod surface;
 mod sync;
 
 #[derive(Default)]
 pub(crate) struct Panel {
     pub surface: Option<synra_host::PluginPage>,
+    pub file: Option<synra_host::FileChoice>,
+    file_expiry: Option<Task<()>>,
+    #[cfg(feature = "smoke")]
+    pub smoke_selection: Option<PathBuf>,
     page_request: Option<Task<()>>,
     pub selected: Option<String>,
     pub draft: Option<(PluginKey, BTreeSet<String>)>,
@@ -26,6 +31,8 @@ pub(crate) struct Panel {
 impl Panel {
     pub fn clear_draft(&mut self) {
         self.page_request = None;
+        self.file = None;
+        self.file_expiry = None;
         self.surface = None;
         self.draft = None;
         self.confirm = None;

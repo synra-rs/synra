@@ -1,10 +1,12 @@
 //! Drive a real installed SDK guest through the same keyboard path as any other plugin.
 use super::*;
 use synra_host::{PluginAction, view::Component};
+mod file;
 
 pub(super) async fn run(
     view: WindowHandle<Workspace>,
     package: std::path::PathBuf,
+    peer: &synra_host::Host,
     cx: &mut AsyncApp,
     draw: impl Fn(&mut AsyncApp, &str) -> Result<()>,
     click: impl Fn(&mut AsyncApp, usize) -> Result<()>,
@@ -80,6 +82,8 @@ pub(super) async fn run(
             ready(view, cx, "activate view button", |_| true).await?;
             check(cx, 1)?;
             draw(cx, "view-clicked.png")?;
+            file::run(view, peer, cx, &draw, &click, &key).await?;
+            check(cx, 1)?;
         }
         key(cx, "escape")?;
         ensure!(view.read_with(cx, |v, _| v.plugins.surface.is_none())?);

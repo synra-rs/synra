@@ -39,14 +39,20 @@ fn render_node(
         Component::Status(label) => status(label.clone(), Tone::Neutral)
             .id(id)
             .into_any_element(),
-        Component::Button { label, .. } => match session.activation(node) {
-            Some(event) => {
+        control @ (Component::Button { .. } | Component::SelectFile { .. }) => {
+            let label = if let Component::Button { label, .. } = control {
+                label.clone()
+            } else {
+                "选择文件…".into()
+            };
+            if let Some(event) = session.activation(node) {
                 let dispatch = dispatch.clone();
-                button(id, label.clone(), ButtonStyle::Primary)
+                button(id, label, ButtonStyle::Primary)
                     .on_click(move |_, w, cx| dispatch(event.clone(), w, cx))
                     .into_any_element()
+            } else {
+                button(id, label, ButtonStyle::Disabled).into_any_element()
             }
-            None => button(id, label.clone(), ButtonStyle::Disabled).into_any_element(),
-        },
+        }
     })
 }

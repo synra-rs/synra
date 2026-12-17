@@ -1,11 +1,14 @@
 //! Application-level fixture exercising a stateful guest independently of its device actions.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use synra_plugin_sdk::views::{
     Guest, Interaction, ViewContext, ViewEffect, ViewError, ViewNode, ViewTree,
 };
+use synra_plugin_sdk::{Outcome, host};
 
 thread_local! {
     static STATE: Cell<Option<(u64, u32)>> = const { Cell::new(None) };
+    static TRAP: Cell<bool> = const { Cell::new(false) };
+    static TRANSFER: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 fn count(id: u64) -> Result<u32, ViewError> {
@@ -18,37 +21,85 @@ fn count(id: u64) -> Result<u32, ViewError> {
 
 impl Guest for super::Guest {
     fn open(context: ViewContext) -> Result<ViewTree, ViewError> {
-        if context.entry != "counter" || STATE.get().is_some() {
+        if !matches!(context.entry.as_str(), "counter" | "trap") || STATE.get().is_some() {
             return Err(ViewError::Unavailable);
         }
+        TRAP.set(context.entry == "trap");
         STATE.set(Some((context.id, 0)));
         Self::read(context.id)
     }
 
     fn read(id: u64) -> Result<ViewTree, ViewError> {
         let n = count(id)?;
-        Ok(ViewTree {
-            root: 1,
-            nodes: vec![
-                ViewNode::column(1, [2, 3, 4]),
-                ViewNode::text(2, "组件计数器"),
-                ViewNode::status(3, format!("已点击 {n} 次")),
-                ViewNode::button(4, "增加一次", "increment", true),
-            ],
-        })
+        let mut nodes = vec![
+            ViewNode::text(2, "组件计数器"),
+            ViewNode::status(3, format!("已点击 {n} 次")),
+            ViewNode::button(4, "增加一次", "increment", true),
+        ];
+        if let Ok(peers) = host::device_list() {
+            for (index, peer) in peers.into_iter().filter(|p| p.online).take(8).enumerate() {
+                let base = 5 + index as u32 * 2;
+                nodes.push(ViewNode::text(base, peer.name));
+                nodes.push(ViewNode::select_file(base + 1, peer.id, "attach"));
+            }
+        }
+        if let Some(status) = transfer_status() {
+            nodes.push(ViewNode::status(30, status));
+        }
+        nodes.push(ViewNode::column(
+            1,
+            nodes.iter().map(|node| node.id).collect::<Vec<_>>(),
+        ));
+        Ok(ViewTree { root: 1, nodes })
     }
 
     fn interact(event: Interaction) -> Result<ViewEffect, ViewError> {
-        if event.node != 4 || event.binding != "increment" || event.request == 0 {
+        let n = count(event.id)?;
+        if TRAP.get() {
+            core::arch::wasm32::unreachable();
+        }
+        if event.binding == "attach" {
+            let handle = event.attachment.ok_or(ViewError::Rejected)?;
+            let Outcome::Ok(id) = host::transfer_send(&handle) else {
+                return Err(ViewError::Rejected);
+            };
+            TRANSFER.replace(Some(id));
+            return Ok(ViewEffect::Refresh);
+        }
+        if event.node != 4
+            || event.binding != "increment"
+            || event.request == 0
+            || event.attachment.is_some()
+        {
             return Err(ViewError::Rejected);
         }
-        STATE.set(Some((event.id, count(event.id)?.saturating_add(1))));
+        STATE.set(Some((event.id, n.saturating_add(1))));
         Ok(ViewEffect::Refresh)
     }
 
     fn close(id: u64) {
         if count(id).is_ok() {
             STATE.set(None);
+            TRANSFER.replace(None);
         }
     }
+}
+
+fn transfer_status() -> Option<String> {
+    TRANSFER.with_borrow(|id| {
+        let Outcome::Ok(json) = host::transfer_status(id.as_deref()?) else {
+            return Some("已提交，进度不可用".into());
+        };
+        let value: serde_json::Value = serde_json::from_str(&json).ok()?;
+        let label = match value["state"].as_str()? {
+            "completed" => "已送达",
+            "failed" => "发送失败",
+            "cancelled" => "已取消",
+            _ => "等待接收或传输中",
+        };
+        Some(format!(
+            "{label} · {} / {} 字节",
+            value["acknowledged"], value["total"]
+        ))
+    })
 }

@@ -10,8 +10,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Div {
         let weak = cx.weak_entity();
-        let guest = crate::renderer::content(session, move |event, _, cx| {
-            let _ = weak.update(cx, |this, cx| this.activate_surface(&event, cx));
+        let guest = crate::renderer::content(session, move |event, window, cx| {
+            let _ = weak.update(cx, |this, cx| {
+                this.focus_page(window, cx);
+                this.activate_surface(&event, cx);
+            });
         });
         column()
             .flex_1()
@@ -29,10 +32,12 @@ impl Workspace {
                             .child(caption(card.key.id.to_string()).truncate()),
                     )
                     .when(!self.plugins.busy(), |el| {
-                        el.child(
-                            button("refresh-view", "刷新", ButtonStyle::Quiet)
-                                .on_click(cx.listener(|this, _, _, cx| this.refresh_surface(cx))),
-                        )
+                        el.child(button("refresh-view", "刷新", ButtonStyle::Quiet).on_click(
+                            cx.listener(|this, _, window, cx| {
+                                this.focus_page(window, cx);
+                                this.refresh_surface(cx);
+                            }),
+                        ))
                     })
                     .child(
                         button("close-view", "返回详情", ButtonStyle::Selected).on_click(

@@ -28,7 +28,7 @@ pub use catalog::{
 pub(super) use events::send_events;
 pub use events::{SendDecision, SendReport};
 pub use publishers::{KeyDecision, SigningKey};
-pub use views::{PageUpdate, PluginPage};
+pub use views::{FileChoice, FileDialog, FileRequest, PageUpdate, PluginPage};
 
 #[derive(Clone, Debug)]
 pub enum PluginAction {

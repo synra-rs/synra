@@ -7,7 +7,7 @@ use synra_protocol::PluginId;
 
 use super::super::{Manager, PluginKey};
 use super::{Frame, Lease, Operation, Request};
-use crate::view::{Tree, View};
+use crate::view::{Component, Tree, View};
 
 pub(crate) struct Page {
     id: u64,
@@ -16,6 +16,7 @@ pub(crate) struct Page {
     bindings: Vec<String>,
     revision: u64,
     tree: Option<Arc<View>>,
+    faulted: bool,
 }
 
 impl Drop for Page {
@@ -25,12 +26,12 @@ impl Drop for Page {
 }
 
 impl Manager {
-    pub(in crate::live::plugins) fn handle_view(&mut self, request: Request) {
-        let result = self.view_operation(&request);
+    pub(in crate::live::plugins) fn handle_view(&mut self, mut request: Request) {
+        let result = self.view_operation(&mut request);
         let _ = request.reply.try_send(result);
     }
 
-    fn view_operation(&mut self, request: &Request) -> Result<Frame> {
+    fn view_operation(&mut self, request: &mut Request) -> Result<Frame> {
         let (id, approved, enabled) = self.current(request.key.clone())?;
         ensure!(
             approved && enabled && request.lease.load(Ordering::Acquire),
@@ -45,8 +46,10 @@ impl Manager {
             "页面已重开"
         );
         let mut page = self.pages.remove(&id).context("页面已关闭")?;
-        let result = page.update(self, &request.operation);
-        self.pages.insert(id, page);
+        let result = page.update(self, &mut request.operation);
+        if !page.faulted {
+            self.pages.insert(id, page);
+        }
         result
     }
 
@@ -65,6 +68,7 @@ impl Manager {
             bindings: entry.bindings,
             revision: 0,
             tree: None,
+            faulted: false,
         };
         let call = ViewCall::Open {
             id: page.id,
@@ -107,11 +111,25 @@ impl Manager {
 }
 
 impl Page {
-    fn update(&mut self, manager: &Manager, operation: &Operation) -> Result<Frame> {
-        if let Operation::Activate { revision, node } = operation {
+    fn update(&mut self, manager: &Manager, operation: &mut Operation) -> Result<Frame> {
+        if let Operation::Activate {
+            revision,
+            node,
+            file,
+        } = operation
+        {
             ensure!(self.revision == *revision, "按钮已过期");
             let tree = self.tree.take().context("请重新读取页面")?;
             let binding = tree.activation(*node).context("按钮不可用")?;
+            let approved = match (tree.component(*node), file.take()) {
+                (Some(Component::Button { .. }), None) => None,
+                (Some(Component::SelectFile { target, .. }), Some(file))
+                    if file.peer() == *target =>
+                {
+                    Some(file.approve()?)
+                }
+                _ => bail!("文件选择与当前按钮不匹配"),
+            };
             let outcome = self.call(
                 manager,
                 ViewCall::Interact {
@@ -119,8 +137,10 @@ impl Page {
                     node: *node,
                     binding: binding.into(),
                     request: *revision,
+                    attachment: approved.as_ref().map(crate::ApprovedFile::handle),
                 },
             )?;
+            drop(approved);
             match outcome {
                 CallOutcome::Effect(ViewEffect::Unchanged) => return self.publish(tree),
                 CallOutcome::Effect(ViewEffect::Refresh) => {}
@@ -131,9 +151,15 @@ impl Page {
         self.read(manager, ViewCall::Read(self.id))
     }
 
-    fn call(&self, manager: &Manager, call: ViewCall) -> Result<CallOutcome> {
+    fn call(&mut self, manager: &Manager, call: ViewCall) -> Result<CallOutcome> {
         ensure!(self.lease.load(Ordering::Acquire), "插件页面已关闭");
-        manager.call_guest(&self.key.id, &Work::View(call))
+        let outcome = manager.call_guest(&self.key.id, &Work::View(call))?;
+        // Core discards the instance. Never send close or another event to a replacement.
+        if outcome.is_misbehaviour() {
+            self.faulted = true;
+            bail!("插件运行异常，页面已关闭");
+        }
+        Ok(outcome)
     }
 
     fn read(&mut self, manager: &Manager, call: ViewCall) -> Result<Frame> {
@@ -158,6 +184,8 @@ impl Page {
     }
 
     fn close(&self, manager: &Manager) {
-        let _ = manager.call_guest(&self.key.id, &Work::View(ViewCall::Close(self.id)));
+        if !self.faulted {
+            let _ = manager.call_guest(&self.key.id, &Work::View(ViewCall::Close(self.id)));
+        }
     }
 }

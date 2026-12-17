@@ -1,4 +1,5 @@
 //! The UI owns the lease. The worker owns the guest, the current tree and event ordering.
+mod file;
 mod worker;
 
 use std::sync::{
@@ -12,6 +13,7 @@ use async_channel::{Sender, WeakSender};
 use super::{Command, Host, PluginKey};
 use crate::{Activation, ReadTicket, ViewSession, view::View};
 
+pub use file::{FileChoice, FileDialog, FileRequest};
 pub(crate) use worker::Page;
 
 type Lease = Arc<AtomicBool>;
@@ -24,7 +26,11 @@ struct Frame {
 enum Operation {
     Open,
     Read,
-    Activate { revision: u64, node: u32 },
+    Activate {
+        revision: u64,
+        node: u32,
+        file: Option<Box<crate::live::attachments::Selection>>,
+    },
 }
 
 pub(crate) struct Request {
@@ -36,6 +42,8 @@ pub(crate) struct Request {
 
 /// One foreground surface. Dropping it immediately cancels queued work.
 pub struct PluginPage {
+    state: std::sync::Weak<super::State>,
+    picking: Option<Arc<()>>,
     key: PluginKey,
     lease: Lease,
     commands: WeakSender<Command>,
@@ -51,11 +59,14 @@ pub struct PageUpdate {
 
 impl Host {
     pub async fn open_plugin_page(&self, key: PluginKey) -> Result<PluginPage> {
-        let commands = {
+        let (commands, state) = {
             let running = self.running.lock();
-            running.as_ref().context("宿主已停止")?.commands.downgrade()
+            let live = running.as_ref().context("宿主已停止")?;
+            (live.commands.downgrade(), Arc::downgrade(&live.state))
         };
         let mut page = PluginPage {
+            state,
+            picking: None,
             key,
             lease: Arc::new(AtomicBool::new(true)),
             commands,
@@ -82,10 +93,12 @@ impl PluginPage {
         &mut self,
         event: &Activation,
     ) -> Result<impl Future<Output = PageUpdate> + use<>> {
+        ensure!(self.file_target(event).is_none(), "请先选择文件");
         self.session.take_activation(event).context("按钮已失效")?;
         self.submit(Operation::Activate {
             revision: self.revision,
             node: event.node(),
+            file: None,
         })
     }
 
@@ -95,6 +108,7 @@ impl PluginPage {
 
     fn submit(&mut self, operation: Operation) -> Result<impl Future<Output = PageUpdate> + use<>> {
         ensure!(self.session().is_some(), "插件页面已失效");
+        self.picking = None;
         let (reply, wait) = async_channel::bounded(1);
         let ticket = self.session.begin_read();
         self.commands

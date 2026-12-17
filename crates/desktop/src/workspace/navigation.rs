@@ -54,6 +54,10 @@ impl Workspace {
                 self.live.confirm = None;
                 cx.notify();
             }
+            "escape" if self.page == Page::Plugins && self.plugins.file.is_some() => {
+                self.focus_page(window, cx);
+                self.resolve_file(false, cx);
+            }
             "escape" if self.page == Page::Plugins => {
                 if self.plugins.surface.is_some() {
                     self.plugins.error = None;

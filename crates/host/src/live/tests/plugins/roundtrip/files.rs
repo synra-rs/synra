@@ -1,4 +1,5 @@
 //! Real Wasm, independent grants, the foreground's file choice and two loopback hosts.
+mod views;
 use super::*;
 use crate::{PluginKey, TransferState::*};
 

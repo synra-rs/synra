@@ -136,7 +136,7 @@ pub(super) async fn run(
             .background_executor()
             .spawn(async move { synra_host::view_fixture(&root, std::path::Path::new(&component)) })
             .await?;
-        surface::run(view, package, cx, &draw, &click, &key).await?;
+        surface::run(view, package, peer, cx, &draw, &click, &key).await?;
     }
     Ok(())
 }

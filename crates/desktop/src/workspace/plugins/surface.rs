@@ -36,8 +36,17 @@ impl Workspace {
             return;
         }
         if let Some(page) = &mut self.plugins.surface {
-            let request = page.activate(event);
-            self.await_surface(request, cx);
+            match page.begin_file(event) {
+                Ok(Some(request)) => self.choose_attachment(request, cx),
+                Ok(None) => {
+                    let request = page.activate(event);
+                    self.await_surface(request, cx);
+                }
+                Err(error) => {
+                    self.plugins.error = Some(error.to_string());
+                    cx.notify();
+                }
+            }
         }
     }
 
@@ -51,7 +60,7 @@ impl Workspace {
         }
     }
 
-    fn await_surface(
+    pub(super) fn await_surface(
         &mut self,
         request: anyhow::Result<impl Future<Output = PageUpdate> + 'static>,
         cx: &mut Context<Self>,

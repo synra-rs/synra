@@ -12,7 +12,7 @@ pub use live::plugins::{
     Capability, KeyDecision, PackageReview, PluginAction, PluginCard, PluginKey, PluginLibrary,
     SendDecision, SendReport, SigningKey,
 };
-pub use live::plugins::{PageUpdate, PluginPage};
+pub use live::plugins::{FileChoice, FileDialog, FileRequest, PageUpdate, PluginPage};
 pub use live::{
     Host, HostConfig, Network, PairingAction, PluginSyncPlan, Profile, Snapshot, Subscription,
     Transfer, TransferAction, TransferState,
