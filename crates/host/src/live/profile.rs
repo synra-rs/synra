@@ -3,8 +3,9 @@ use std::{
     sync::Arc,
 };
 
-use super::{DB_FILE_NAME, Host, HostConfig};
+use super::{Host, HostConfig};
 use anyhow::{Context, Result, ensure};
+use synra_store::DB_FILE_NAME;
 
 /// Reserves a profile before any windows, database or sockets are opened.
 /// Keep this guard in the application so startup retries retain single ownership.

@@ -1,75 +1,20 @@
 //! The native handles stay on the thread running GPUI's Win32 message loop.
+mod callbacks;
+
 use std::{cell::RefCell, sync::Arc};
 
 use anyhow::Result;
 use global_hotkey::{
-    GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
+    GlobalHotKeyManager,
     hotkey::{Code, HotKey, Modifiers},
 };
-use parking_lot::Mutex;
 use tray_icon::{
-    Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent, TrayIconId,
-    menu::{Menu, MenuEvent, MenuId, MenuItem},
+    Icon, TrayIcon, TrayIconBuilder,
+    menu::{Menu, MenuItem},
 };
 
 use super::Signals;
-
-#[derive(Clone)]
-struct Routes {
-    icon: TrayIconId,
-    show: MenuId,
-    quit: MenuId,
-}
-
-struct Callbacks {
-    signals: Signals,
-    routes: Mutex<Option<Routes>>,
-}
-
-impl Callbacks {
-    fn menu(&self, id: &MenuId) {
-        let routes = self.routes.lock();
-        let Some(route) = routes.as_ref() else { return };
-        if id == &route.quit {
-            self.signals.quit();
-        } else if id == &route.show {
-            self.signals.show();
-        }
-    }
-
-    fn install(self: &Arc<Self>, key: HotKey) {
-        // These are process-wide OnceCells. They must not retain a menu or the app.
-        let target = Arc::downgrade(self);
-        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
-            if let Some(target) = target.upgrade() {
-                target.menu(&event.id);
-            }
-        }));
-        let target = Arc::downgrade(self);
-        TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
-            if let TrayIconEvent::Click {
-                id,
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-                && let Some(target) = target.upgrade()
-                && target.routes.lock().as_ref().is_some_and(|r| r.icon == id)
-            {
-                target.signals.show();
-            }
-        }));
-        let target = Arc::downgrade(self);
-        GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
-            if event.id == key.id()
-                && event.state == HotKeyState::Pressed
-                && let Some(target) = target.upgrade()
-            {
-                target.signals.show();
-            }
-        }));
-    }
-}
+use callbacks::{Callbacks, Routes};
 
 pub struct Integrations {
     callbacks: Arc<Callbacks>,
@@ -79,12 +24,8 @@ pub struct Integrations {
 
 impl Integrations {
     pub fn new(signals: Signals) -> Self {
-        let callbacks = Arc::new(Callbacks {
-            signals,
-            routes: Mutex::default(),
-        });
         let key = shortcut();
-        callbacks.install(key);
+        let callbacks = Callbacks::new(signals, key);
         let shortcut = GlobalHotKeyManager::new().and_then(|manager| {
             manager.register(key)?;
             Ok((manager, key))
@@ -124,7 +65,7 @@ impl Integrations {
         // Confirm the shell actually knows us before enabling close-to-tray.
         verify(&tray)?;
         *self.tray.borrow_mut() = Some(tray);
-        *self.callbacks.routes.lock() = Some(routes);
+        self.callbacks.bind(Some(routes));
         Ok(())
     }
 
@@ -136,7 +77,7 @@ impl Integrations {
     }
 
     pub fn clear(&self) {
-        self.callbacks.routes.lock().take();
+        self.callbacks.bind(None);
         self.tray.borrow_mut().take();
     }
 }
@@ -180,36 +121,4 @@ fn icon() -> Result<Icon> {
         }
     }
     Ok(Icon::from_rgba(pixels, 34, 34)?)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn route() -> Routes {
-        Routes {
-            icon: TrayIconBuilder::new().id().clone(),
-            show: MenuItem::new("show", true, None).id().clone(),
-            quit: MenuItem::new("quit", true, None).id().clone(),
-        }
-    }
-
-    #[test]
-    fn stale_menu_ids_are_inert_and_accepted_quit_survives_rebuild() {
-        let (signals, queue) = Signals::new();
-        let old = route();
-        let new = route();
-        let callbacks = Callbacks {
-            signals,
-            routes: Mutex::new(Some(new.clone())),
-        };
-        callbacks.menu(&old.show);
-        callbacks.menu(&old.quit);
-        assert!(queue.is_empty() && !queue.is_closed());
-        callbacks.menu(&new.show);
-        assert!(queue.is_full());
-        callbacks.menu(&new.quit);
-        *callbacks.routes.lock() = Some(route());
-        assert!(queue.is_closed());
-    }
 }

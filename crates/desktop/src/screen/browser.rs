@@ -1,0 +1,154 @@
+use gpui::{Role, uniform_list};
+
+use super::*;
+use crate::model::Filter;
+
+impl Workspace {
+    fn filters(&self, cx: &mut Context<Self>) -> Div {
+        let filters = [
+            (Filter::All, "全部"),
+            (Filter::Paired, "已配对"),
+            (Filter::Seen, "未配对"),
+            (Filter::Blocked, "已屏蔽"),
+        ];
+        row().gap(px(4.)).children(filters.map(|(filter, label)| {
+            button(label, label, option(self.devices.filter == filter)).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.devices.set_filter(filter);
+                    this.show_selection();
+                    cx.notify();
+                },
+            ))
+        }))
+    }
+
+    fn device_row(&self, device: &DeviceCard, cx: &mut Context<Self>) -> Div {
+        let id = device.device_id;
+        let selected = self.devices.is_selected(id);
+        let (label, tone) = trust(device);
+        let name = device.display_name.clone();
+        div().h(px(ROW_HEIGHT)).px(px(10.)).pb(px(6.)).child(
+            row()
+                .id(format!("device-{id}"))
+                .role(Role::ListBoxOption)
+                .aria_label(format!("{name} · {} · {label}", device.platform))
+                .aria_selected(selected)
+                .size_full()
+                .cursor_pointer()
+                .rounded(px(10.))
+                .border_1()
+                .border_color(rgb(SURFACE))
+                .px(px(12.))
+                .gap(px(12.))
+                .when(selected, |el| {
+                    el.bg(rgb(0x221a38))
+                        .border_color(rgb(0x574486))
+                        .aria_active_descendant()
+                })
+                .when(!selected, |el| el.hover(|s| s.bg(rgb(RAISED))))
+                .on_click(cx.listener(move |this, _, w, cx| {
+                    this.devices.select(id);
+                    this.copied = None;
+                    this.list_focus.focus(w, cx);
+                    cx.notify();
+                }))
+                .child(art::thumbnail(&device.platform))
+                .child(
+                    column()
+                        .min_w_0()
+                        .flex_1()
+                        .gap(px(3.))
+                        .child(text(name).truncate().font_weight(FontWeight::MEDIUM))
+                        .child(caption(device.platform.clone()).truncate()),
+                )
+                .child(status(label, tone)),
+        )
+    }
+
+    pub(super) fn browser(&self, cx: &mut Context<Self>) -> Div {
+        let list = uniform_list(
+            "device-rows",
+            self.devices.len(),
+            cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
+                range
+                    .filter_map(|i| this.devices.at(i).map(|card| this.device_row(card, cx)))
+                    .collect()
+            }),
+        )
+        .track_scroll(&self.scroll)
+        .size_full();
+        let count = self.devices.len();
+        let mut content = panel().flex_1().min_w_0().child(
+            column()
+                .p(px(20.))
+                .gap(px(14.))
+                .child(
+                    row()
+                        .gap(px(10.))
+                        .child(title("设备"))
+                        .child(caption(if count == self.devices.total() {
+                            format!("{count} 台")
+                        } else {
+                            format!("{count} / {} 台", self.devices.total())
+                        }))
+                        .child(div().flex_1())
+                        .child(
+                            button(
+                                "refresh",
+                                if self.live.starting {
+                                    "启动中"
+                                } else if self.live.snapshot.is_some() {
+                                    "扫描设备"
+                                } else if self.loading() {
+                                    "取消读取"
+                                } else {
+                                    "刷新"
+                                },
+                                ButtonStyle::Primary,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
+                        ),
+                )
+                .child(self.field.clone())
+                .child(self.filters(cx)),
+        );
+        if let Some(error) = &self.error {
+            content = content.child(
+                text(error.clone())
+                    .text_color(rgb(DANGER))
+                    .px(px(18.))
+                    .truncate(),
+            );
+        }
+        if count == 0 {
+            let message = if self.loading() {
+                "正在读取设备…"
+            } else if self.error.is_some() {
+                "请检查错误信息后重试"
+            } else if self.live.snapshot.is_some() && self.devices.total() == 0 {
+                "请在同一局域网的另一台设备上打开 Synra"
+            } else if self.devices.total() == 0 {
+                "暂无设备记录"
+            } else {
+                "没有符合条件的设备"
+            };
+            return content.child(row().flex_1().justify_center().child(caption(message)));
+        }
+        content.child(
+            div()
+                .id("devices-list")
+                .role(Role::ListBox)
+                .aria_label("设备列表")
+                .track_focus(&self.list_focus)
+                .flex_1()
+                .min_h_0()
+                .border_1()
+                .border_color(rgb(SURFACE))
+                .focus_visible(|s| s.border_color(rgb(PRIMARY)))
+                .rounded(px(10.))
+                .overflow_hidden()
+                .mb(px(6.))
+                .child(list),
+        )
+    }
+}

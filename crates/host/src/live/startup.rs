@@ -1,0 +1,99 @@
+//! Open the profile and bring up all workers as a single operation.
+use std::net::Ipv4Addr;
+
+use anyhow::Context;
+use synra_core::{Identity, LocalPeer, listener::Incoming, platform_of_os, shared};
+use synra_store::{DB_FILE_NAME, sqlite::now_ms};
+
+use super::*;
+
+impl Host {
+    /// Start off the UI thread. The caller owns the returned host, workers only own its state.
+    pub fn start(config: HostConfig) -> Result<Self> {
+        Profile::claim(config)?
+            .context("该资料目录已经在使用中")?
+            .start()
+    }
+
+    pub(super) fn open(config: HostConfig, lease: Arc<File>) -> Result<Self> {
+        let HostConfig {
+            directory,
+            network,
+            display_name,
+        } = config;
+        let db_path = directory.join(DB_FILE_NAME);
+        let mut db = SynraDb::open(&db_path)?;
+        db.migrate()?;
+        let os = std::env::consts::OS;
+        let mut identity = Identity::load(&db, os, now_ms())?;
+        let display_name = display_name.or_else(|| {
+            (identity.display_name == synra_core::identity::DEFAULT_DISPLAY_NAME).then(|| {
+                format!(
+                    "Synra · {}",
+                    identity
+                        .device_id
+                        .to_string()
+                        .chars()
+                        .take(6)
+                        .collect::<String>()
+                )
+            })
+        });
+        if let Some(name) = display_name {
+            identity.rename(&db, &name, now_ms())?;
+        }
+        let local = LocalPeer::new(
+            identity.device_id,
+            identity.display_name.clone(),
+            platform_of_os(os),
+            env!("CARGO_PKG_VERSION"),
+        );
+        let mut kernel = synra_core::Host::new(identity, local);
+        let ip = match network {
+            Network::Lan => Ipv4Addr::UNSPECIFIED,
+            Network::Loopback => Ipv4Addr::LOCALHOST,
+        };
+        let tcp = kernel.listen_on((ip, 0).into())?;
+        let stop = Cancellation::new();
+        let incoming = Incoming::new(&kernel, &stop)?;
+        let announcement = kernel.local_peer().announcement(tcp.port());
+        let discovery = match network {
+            Network::Lan => DiscoveryService::bind(announcement),
+            Network::Loopback => DiscoveryService::bind_loopback(announcement),
+        }
+        .context("无法启动设备发现")?;
+
+        let (dirty, changes) = async_channel::bounded(1);
+        let wake = dirty.clone();
+        kernel.pairing().set_sink(Arc::new(move || {
+            let _ = wake.try_send(());
+        }));
+        let state = Arc::new(State {
+            kernel: shared(kernel),
+            db: Mutex::new(db),
+            directory,
+            discovery: Arc::new(Mutex::new(discovery)),
+            deadline: Arc::new(AtomicI64::new(0)),
+            stop,
+            dirty,
+            notice: Mutex::new(None),
+            _lease: lease,
+        });
+
+        let hub = Arc::new(Mutex::new(Hub::new(&state)?));
+        let mut running = Running {
+            state,
+            workers: Workers::default(),
+        };
+        let publisher = Arc::clone(&hub);
+        running.spawn("projection", move |state| {
+            projection::run(&state, &changes, &publisher)
+        })?;
+        running.spawn("listener", move |state| network::listen(&state, incoming))?;
+        running.spawn("discovery", network::discover)?;
+        Ok(Self {
+            running: Mutex::new(Some(running)),
+            hub,
+        })
+    }
+}
