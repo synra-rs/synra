@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [Core e9c2910](https://github.com/synra-rs/synra-core/commit/e9c2910b16e0012602772bd0df7477dd41b34c70) 放在相邻的 `../synra-core`。三个独立插件的 SDK 和 CLI 固定到这一版。新模板使用 [SDK e598589](https://github.com/synra-rs/synra-core/commit/e59858961d221b0bb60b8217f1abdf8bc4d5b48a)，两版 WIT 相同。早于同步请求协议的组件需重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core bc5c46b](https://github.com/synra-rs/synra-core/commit/bc5c46b87a19c4d15e763906828cc159efff4100) 放在相邻的 `../synra-core`。Starter 的 SDK 和 CLI 固定到这一版。Hotkey、Touchpad 使用 [e9c2910](https://github.com/synra-rs/synra-core/commit/e9c2910b16e0012602772bd0df7477dd41b34c70)，新模板使用 [SDK e598589](https://github.com/synra-rs/synra-core/commit/e59858961d221b0bb60b8217f1abdf8bc4d5b48a)。这三版 WIT 相同。早于同步请求协议的组件需重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -64,6 +64,14 @@ synra-plugin pack --dir dist --out plugin.synra
 只有清单中显式声明 `"optional": true` 的能力允许组件在缺少该授权时导入对应接口。宿主仍逐次校验实际权限。插件用 `host::env_can` 检查当前授权，并处理查询时可能发生的拒绝。未授权的必需导入仍会阻止启动。
 
 在应用仓库运行 `.\scripts\native-template.ps1`，从空目录重建签名示例并在隔离的 GPUI 回环资料中检查两种授权状态、计数、刷新、撤权和卸载。脚本会清理项目与一次性密钥，截图保存在 `target/render-template`。不要把示例签名作为发布者身份证明。
+
+### 独立 Starter 插件
+
+将 [Starter](https://github.com/synra-rs/synra-plugin-starter) 检出到 `../synra-plugin-starter`。在本仓库用 PowerShell 7 运行 `.\scripts\starter.ps1`，或传入 `-Plugin` 指定其路径。CLI 和 SDK 使用相同的 Core 修订。脚本生成未签名的 `dist/starter.synra`，用两个隔离资料进行安装、授权、配对和回执验证。`-HostOnly` 可跳过实窗。只使用你已检查的源码和依赖。
+
+前台从已配对电脑中明确选择目标，后台可在没有打开页面时响应诊断。GPUI 用例通过键盘检查版本、等待回执自动刷新、查看系统能力拒绝提示、更换电脑和卸载。截图保存在 `target/render-starter`。真实系统操作尚未开放，链接和文本使用预设示例。
+
+全量运行忽略的测试时，将 `SYNRA_STARTER_PACKAGE` 指向构建出的 `starter.synra`，并将 `SYNRA_ROUNDTRIP_WASM` 指向 `.\scripts\roundtrip.ps1 -GuestOnly` 生成的 `fixtures/roundtrip/dist/plugin.wasm`。普通构建与常规测试均无需独立插件仓库。
 
 ### 原生插件页面
 

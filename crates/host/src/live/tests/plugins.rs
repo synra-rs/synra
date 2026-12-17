@@ -15,7 +15,7 @@ fn review(host: &Host, path: &Path) -> Result<RequestId> {
     Ok(snapshot.plugins.review.as_ref().unwrap().request)
 }
 
-fn card(host: &Host, predicate: impl Fn(&PluginCard) -> bool) -> PluginCard {
+pub(super) fn card(host: &Host, predicate: impl Fn(&PluginCard) -> bool) -> PluginCard {
     let snapshot = wait(host, |s| s.plugins.installed.iter().any(&predicate));
     snapshot
         .plugins
@@ -26,7 +26,7 @@ fn card(host: &Host, predicate: impl Fn(&PluginCard) -> bool) -> PluginCard {
         .clone()
 }
 
-fn install(host: &Host, path: &Path) -> Result<PluginCard> {
+pub(super) fn install(host: &Host, path: &Path) -> Result<PluginCard> {
     let token = review(host, path)?;
     host.manage_plugin(Install(token))?;
     let snapshot = wait(host, |s| {
