@@ -1,4 +1,5 @@
 mod navigation;
+mod plugins;
 
 pub(crate) use navigation::Page;
 
@@ -30,6 +31,8 @@ impl Drop for Pending {
 pub struct Workspace {
     pub(super) page: Page,
     pub(super) home_focus: FocusHandle,
+    pub(super) plugin_focus: FocusHandle,
+    pub(super) plugins: plugins::Panel,
     #[cfg(windows)]
     pub(super) controls: Option<crate::resident::Controls>,
     pub(super) source: Source,
@@ -64,6 +67,8 @@ impl Workspace {
             controls: None,
             page,
             home_focus: cx.focus_handle().tab_stop(true),
+            plugin_focus: cx.focus_handle().tab_stop(true),
+            plugins: plugins::Panel::default(),
             source,
             live: Live::default(),
             devices: Devices::default(),

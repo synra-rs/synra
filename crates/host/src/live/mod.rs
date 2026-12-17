@@ -1,8 +1,9 @@
 //! One profile, one kernel and one set of workers per application.
 mod actions;
 #[cfg(any(test, feature = "test-peer"))]
-mod fixture;
+pub(crate) mod fixture;
 mod network;
+pub(crate) mod plugins;
 mod profile;
 mod projection;
 mod startup;
@@ -53,6 +54,7 @@ pub struct Host {
 struct Running {
     state: Arc<State>,
     workers: Workers,
+    commands: async_channel::Sender<plugins::Command>,
 }
 
 struct State {
@@ -65,6 +67,7 @@ struct State {
     dirty: async_channel::Sender<()>,
     devices_dirty: Arc<AtomicBool>,
     transfers: transfers::Desk,
+    library: Mutex<Arc<plugins::PluginLibrary>>,
     notice: Mutex<Option<String>>,
     // Kept as long as any worker can still use this profile.
     _lease: Arc<File>,
@@ -126,6 +129,7 @@ impl Running {
 
     fn stop(&self) {
         self.state.stop.cancel();
+        self.commands.close();
         self.state.transfers.interrupt(None);
         self.state.dirty.close();
         let desk = self.state.kernel.lock().pairing();

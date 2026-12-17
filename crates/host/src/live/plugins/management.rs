@@ -1,0 +1,103 @@
+use std::sync::Arc;
+
+use anyhow::{Context, Result, ensure};
+use synra_core::consent;
+use synra_protocol::PluginId;
+use synra_store::sqlite::now_ms;
+
+use super::{Manager, PluginAction, PluginKey, State};
+
+impl Manager {
+    pub(super) fn apply(&mut self, state: &Arc<State>, action: PluginAction) -> Result<()> {
+        use PluginAction::*;
+        match action {
+            Review(path) => self.review(state, path),
+            Discard(token) => self.resolve(token, false),
+            Install(token) => self.resolve(token, true),
+            Refresh => Ok(()),
+            Publisher(key, signer, decision) => {
+                let (id, _, _) = self.current(key)?;
+                self.publisher(&id, &signer, decision)
+            }
+            Consent(key, grants) => {
+                let (id, _, enabled) = self.current(key)?;
+                ensure!(!enabled, "请先停用插件，再调整授权");
+                self.consent(&id, &grants, true)
+            }
+            Revoke(key) => {
+                let (id, _, _) = self.current(key)?;
+                self.disable(&id, false)?;
+                self.consent(&id, &[], false)
+            }
+            Enable(key) => {
+                let (id, approved, enabled) = self.current(key)?;
+                ensure!(approved && !enabled, "请先审核并允许运行");
+                self.db.set_plugin_enabled(id.as_str(), true, now_ms())?;
+                if let Err(error) = self.activate(state, &id) {
+                    self.failures.insert(id.clone(), error.to_string());
+                    self.db.set_plugin_enabled(id.as_str(), false, now_ms())?;
+                    return Err(error);
+                }
+                self.failures.remove(&id);
+                Ok(())
+            }
+            Disable(key) => {
+                let (id, _, _) = self.current(key)?;
+                self.disable(&id, true)
+            }
+            Remove(key) => {
+                let (id, _, enabled) = self.current(key)?;
+                ensure!(!enabled, "请先停用再卸载");
+                self.remove(&id)
+            }
+        }
+    }
+
+    fn current(&self, key: PluginKey) -> Result<(PluginId, bool, bool)> {
+        let auth = self
+            .db
+            .plugin_authority(key.id.as_str())?
+            .context("插件未安装")?;
+        ensure!(key.revision == auth.revision, "插件状态已变化，请重新审核");
+        Ok((key.id, auth.trusted, auth.enabled))
+    }
+
+    fn consent(&mut self, id: &PluginId, grants: &[String], allow: bool) -> Result<()> {
+        let version = self
+            .db
+            .active_plugin(id.as_str())?
+            .context("没有可用的安装版本")?;
+        let (manifest, text) = self.manifest(id, &version.version)?;
+        let decision = consent::decide(&manifest, &text, grants)?;
+        ensure!(
+            grants
+                .iter()
+                .all(|name| super::CapabilityKind::for_name(name)
+                    != super::CapabilityKind::Unavailable),
+            "此版本的宿主尚未实现所选能力"
+        );
+        // The user explicitly decides whether code may run, even for a component
+        // that declares no capabilities. Enabling it remains a separate action.
+        ensure!(
+            self.db.record_plugin_consent(
+                id.as_str(),
+                &decision.pairs(),
+                allow,
+                now_ms(),
+                decision.digest()
+            )?,
+            "插件已卸载"
+        );
+        self.retire(id, false);
+        Ok(())
+    }
+
+    pub(super) fn disable(&mut self, id: &PluginId, graceful: bool) -> Result<()> {
+        ensure!(
+            self.db.set_plugin_enabled(id.as_str(), false, now_ms())?,
+            "插件已卸载"
+        );
+        self.retire(id, graceful);
+        Ok(())
+    }
+}

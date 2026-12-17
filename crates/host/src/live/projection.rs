@@ -21,6 +21,7 @@ pub struct Snapshot {
     /// A recent endpoint is a dial hint, not proof of a connection or trust.
     pub nearby: Arc<HashSet<DeviceId>>,
     pub transfers: Arc<[Transfer]>,
+    pub plugins: Arc<super::plugins::PluginLibrary>,
     pub pairing: Option<Pairing>,
     pub notice: Option<String>,
 }
@@ -55,6 +56,7 @@ impl Snapshot {
             devices: devices.into(),
             nearby: Arc::new(nearby),
             transfers: state.transfers.snapshot(),
+            plugins: state.library.lock().clone(),
             pairing: desk.pending(),
             notice: state.notice.lock().clone(),
         })
@@ -110,6 +112,7 @@ impl Hub {
             revision: self.current.revision + 1,
             pairing: None,
             transfers,
+            plugins: Arc::default(),
             nearby: Arc::default(),
             ..(*self.current).clone()
         });
@@ -130,6 +133,7 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             hub.lock().publish(Snapshot {
                 revision,
                 transfers,
+                plugins: state.library.lock().clone(),
                 ..(*previous).clone()
             });
             continue;
@@ -140,6 +144,7 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             paired_count: 0,
             nearby: Arc::default(),
             transfers: state.transfers.snapshot(),
+            plugins: state.library.lock().clone(),
             pairing: None,
             notice: Some(format!("无法读取设备资料 · {e}")),
             ..(*previous).clone()

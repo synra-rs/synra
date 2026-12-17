@@ -1,0 +1,128 @@
+//! Drive the same review and authorization controls used by a local install.
+//! Only the operating-system picker is bypassed, with an isolated package.
+use anyhow::{Result, ensure};
+use gpui::{AsyncApp, WindowHandle};
+use synra_host::{PluginLibrary, storage_fixture};
+
+use super::{Workspace, pairing::until};
+use crate::workspace::Page;
+
+async fn ready(
+    view: WindowHandle<Workspace>,
+    cx: &mut AsyncApp,
+    name: &str,
+    condition: impl Fn(&PluginLibrary) -> bool,
+) -> Result<()> {
+    until(view, cx, name, |v| {
+        v.plugins.error.is_some()
+            || (!v.plugins.busy()
+                && v.live
+                    .snapshot
+                    .as_ref()
+                    .is_some_and(|s| condition(&s.plugins)))
+    })
+    .await?;
+    let error = view.read_with(cx, |v, _| v.plugins.error.clone())?;
+    ensure!(error.is_none(), "{name}: {error:?}");
+    Ok(())
+}
+
+pub(super) async fn run(
+    view: WindowHandle<Workspace>,
+    dir: &tempfile::TempDir,
+    output: &std::path::Path,
+    cx: &mut AsyncApp,
+    draw: impl Fn(&mut AsyncApp, &str) -> Result<()>,
+    key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
+) -> Result<()> {
+    let click = |cx: &mut AsyncApp, tabs: usize| -> Result<()> {
+        for _ in 0..tabs {
+            key(cx, "tab")?;
+        }
+        key(cx, "enter")
+    };
+    key(cx, "ctrl-3")?;
+    ensure!(
+        view.read_with(cx, |v, _| v.page == Page::Plugins)?,
+        "plugin shortcut"
+    );
+    ready(view, cx, "empty profile", |p| {
+        p.ready && p.installed.is_empty()
+    })
+    .await?;
+    draw(cx, "plugins.png")?;
+    let root = dir.path().to_owned();
+    let file = cx
+        .background_executor()
+        .spawn(async move { storage_fixture(&root, "@acme/activation-check") })
+        .await?;
+    let artifact = std::fs::read(&file)?;
+    view.update(cx, |v, _, cx| v.review_plugin(file, cx))?;
+    ready(view, cx, "package review", |p| p.review.is_some()).await?;
+    draw(cx, "review.png")?;
+    key(cx, "enter")?;
+    ensure!(view.read_with(cx, |v, _| {
+        !v.plugins.busy()
+            && v.live
+                .snapshot
+                .as_ref()
+                .unwrap()
+                .plugins
+                .installed
+                .is_empty()
+    })?);
+    click(cx, 2)?;
+    ready(view, cx, "installed without consent", |p| {
+        p.review.is_none()
+            && p.installed
+                .first()
+                .is_some_and(|c| !c.approved && !c.enabled)
+    })
+    .await?;
+    draw(cx, "installed.png")?;
+    click(cx, 4)?;
+    ensure!(
+        view.read_with(cx, |v, _| v.plugins.draft.is_some())?,
+        "open consent editor"
+    );
+    click(cx, 3)?;
+    ensure!(
+        view.read_with(cx, |v, _| v
+            .plugins
+            .draft
+            .as_ref()
+            .is_some_and(|(_, g)| g.contains("storage:local:write")))?,
+        "toggle"
+    );
+    draw(cx, "consent.png")?;
+    click(cx, 2)?;
+    ready(view, cx, "save consent", |p| {
+        p.installed
+            .first()
+            .is_some_and(|c| c.approved && !c.enabled && c.capabilities[0].granted)
+    })
+    .await?;
+    draw(cx, "approved.png")?;
+    click(cx, 6)?;
+    ready(view, cx, "Wasm activation", |p| {
+        p.installed.first().is_some_and(|c| c.active)
+    })
+    .await?;
+    draw(cx, "active.png")?;
+    click(cx, 3)?;
+    ensure!(
+        view.read_with(cx, |v, _| v.plugins.confirm.is_some())?,
+        "revoke prompt"
+    );
+    click(cx, 4)?;
+    ready(view, cx, "revocation", |p| {
+        p.installed
+            .first()
+            .is_some_and(|c| !c.approved && !c.active && !c.enabled)
+    })
+    .await?;
+    draw(cx, "revoked.png")?;
+    std::fs::write(output.join("activation-check.synra"), artifact)?;
+    println!("OK: package review, keyboard authorization, real Wasm activation and revocation");
+    Ok(())
+}

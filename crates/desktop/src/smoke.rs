@@ -1,5 +1,6 @@
 //! Opt-in native renderer checks. Live tests own both temporary profiles.
 mod pairing;
+mod plugins;
 mod transfer;
 use crate::workspace::Workspace;
 use anyhow::{Result, ensure};
@@ -71,7 +72,8 @@ pub async fn run(
         Ok(())
     };
     if let Some(dir) = fixture {
-        return pairing::run(handle, dir, cx, draw, key).await;
+        pairing::run(handle, dir, cx, &draw, &key).await?;
+        return plugins::run(handle, dir, &path, cx, draw, key).await;
     }
     let count = handle.read_with(cx, |view, _| view.devices.total())?;
     ensure!(count >= 8, "smoke check needs at least eight devices");

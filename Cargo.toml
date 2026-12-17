@@ -12,6 +12,11 @@ anyhow = "1"
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
 synra-core = { path = "../synra-core/crates/synra-core" }
+synra-capability = { path = "../synra-core/crates/synra-capability" }
+synra-plugin-api = { path = "../synra-core/crates/synra-plugin-api" }
+synra-plugin-host = { path = "../synra-core/crates/synra-plugin-host", features = ["wasm-runtime"] }
+synra-testkit = { path = "../synra-core/crates/synra-testkit", features = ["wasm-fixtures"] }
+serde_json = "1"
 parking_lot = "0.12"
 async-channel = "2"
 synra-ipc = { path = "../synra-core/crates/synra-ipc" }

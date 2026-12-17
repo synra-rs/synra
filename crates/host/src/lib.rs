@@ -4,6 +4,13 @@ mod live;
 mod session;
 
 pub use devices::Catalog;
+#[cfg(any(test, feature = "test-peer"))]
+pub use live::fixture::{plugin_fixture, storage_fixture};
+pub use live::plugins::CapabilityKind;
+pub use live::plugins::{
+    Capability, KeyDecision, PackageReview, PluginAction, PluginCard, PluginKey, PluginLibrary,
+    SigningKey,
+};
 pub use live::{
     Host, HostConfig, Network, PairingAction, Profile, Snapshot, Subscription, Transfer,
     TransferAction, TransferState,

@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。配对与附件接收使用 [Core 898d2fb](https://github.com/synra-rs/synra-core/commit/898d2fbe4c58db6d8a7087a7a5724dfb96e7d2d1) 的 `listener::receive_request`。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前验证使用 [Core 150481a](https://github.com/synra-rs/synra-core/commit/150481a62ae3b85829fc68d442e4fc9bd10de645) 的 `listener::receive_request`、`install::review_package` 和 `plugin::load_authorized`。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -32,20 +32,30 @@ cargo build --locked --release -p synra-desktop
 3. 选择“接收附件”后才创建独立目录，保存到 `<资料目录>/inbox/incoming-*/file-<原文件名>`。同名文件分开存放。取消、断线、解除配对和校验失败会清理未完成的文件。
 4. 首页显示进度和本次运行最近 32 条结束记录。重启后历史清空，已保存的文件仍在收件箱。宿主不自动打开文件。
 
-普通构建尚无发送入口。发送和打开文件的业务交互留给插件。可通过下方 `--smoke-pair` 验证回环发送，测试发送端仅在测试或显式启用 `test-peer` 时编译。外部打开包和分享链接、真实 Wasm 组件和移动端尚未接入。
+普通构建尚无发送入口。发送和打开文件的业务交互留给插件。可通过下方 `--smoke-pair` 验证回环发送，测试发送端仅在测试或显式启用 `test-peer` 时编译。外部打开包和分享链接、移动端尚未接入。
+
+## 本地 Wasm 插件
+
+使用默认启动方式或 `--profile`。仅接受声明无界面 Wasm 组件且未声明旧 Web UI 的 `.synra` 包。`--demo` 的计数器是独立的控件示例。
+
+1. 按 Ctrl+3，点击“选择插件包”。检查来源、插件 ID、版本、发布者和权限。未签名包无法验证作者身份，只在了解来源时继续。选择“确认安装”后插件仍处于停用状态。
+2. 点击“审核权限”，逐项选择能力，点击“保存并允许运行”。即使不请求能力也需明确同意。再点“启用”，只有组件激活成功才会显示运行状态。下次启动时宿主会尝试重新加载已启用的插件。
+3. 宿主当前提供插件私有的本地存储、已配对且未屏蔽的设备列表和日志元数据。没有接入的能力显示“暂不支持”。插件还不能发送消息、处理跨设备事件、调用系统动作或打开原生业务页面。
+4. 停用后可调整授权、卸载或选择更高版本的包升级。升级须保持发布者 ID 和签名指纹一致，未签名包也必须重新审核。升级后清空旧授权。撤销权限会停止运行，卸载还会删除插件文件及该插件的本地数据。
+5. 对已签名的包可单独信任或吊销密钥。信任密钥不会授予插件能力。吊销会停用使用这把密钥的全部插件。
 
 ## 实现边界
 
 | crate | 持有的职责 |
 | --- | --- |
-| `synra-host` | 管理资料和身份、发现、监听、配对、附件确认与存储、状态快照、取消与退出，校验和撤销视图会话。无窗口依赖 |
+| `synra-host` | 管理资料和身份、发现、监听、配对、附件确认与存储、状态快照、取消与退出。独立工作线程管理插件安装、授权和 Wasm 实例。校验和撤销视图会话。无窗口依赖 |
 | `synra-plugin-view` | 平台无关的受限组件描述和验证。无 GPUI 依赖 |
 | `synra-ui` | 统一主题、文本、按钮、状态标签、原生单行搜索框 |
-| `synra-desktop` | 窗口与 Windows 系统入口、键盘导航、首页与设备页、可取消的后台读取、插件节点到自建组件的映射 |
+| `synra-desktop` | 窗口与 Windows 系统入口、键盘导航、首页、设备页与插件管理、可取消的后台读取、插件节点到自建组件的映射 |
 
 插件只能表达开放的语义组件。首版为单列的 Text、Status、Button。宿主校验节点数量、唯一 ID、文本预算与按钮状态，桌面渲染器穷举映射到同一套 `synra-ui` 控件。没有自定义脚本、样式、绘制回调、任意宿主命令或可信授权弹层入口。
 
-`preview.rs` 使用本地计数示例演练交互。撤销后旧点击失效。这里的事件句柄只在宿主进程内使用。后续接入 WIT 和 Wasm 时还要在执行系统动作前复核身份、授权和预算。
+`preview.rs` 使用本地计数示例演练交互。撤销后旧点击失效。这里的事件句柄只在宿主进程内使用。视图尚未接入 Wasm 的 WIT 接口。后续执行系统动作前还要复核身份、授权和预算。
 
 ## 验证
 
@@ -57,7 +67,9 @@ cargo tree --locked -p synra-desktop -e normal,build
 cargo tree --locked -p synra-host -e normal
 ```
 
-在有 Windows 图形会话的机器上，用可选的 `smoke` 特性验证原生窗口和键盘交互。演示测试至少需要 8 条记录，生成 3 张截图。`--smoke-pair` 创建两份临时资料，仅通过回环地址收发 UDP 和 TCP 数据，核对配对码，用键盘确认配对，再拒绝和接收同名附件，逐字节核对内容，生成 7 张截图。测试结束自动退出。真实资料和快照不可用于截图测试。
+在有 Windows 图形会话的机器上，用可选的 `smoke` 特性验证原生窗口和键盘交互。演示测试至少需要 8 条记录，生成 3 张截图。`--smoke-pair` 创建两份临时资料，仅通过回环地址收发 UDP 和 TCP 数据，核对配对码，用键盘确认配对，再拒绝和接收同名附件，逐字节核对内容。随后注入本地包路径，跳过系统选取框，用键盘完成安装、授权、启用和撤权，共生成 14 张截图。测试结束自动退出。真实资料和快照不可用于截图测试。
+
+输出目录还包含未签名测试包 `activation-check.synra`。可用独立的 `--profile` 手动选择此包，授予“写入和删除此插件的本地数据”后启用。组件将激活配置写入自身 SQLite 存储的 `activation` 键。拒绝写入时激活失败，适合核对错误状态。
 
 ```powershell
 $previous = $env:SYNRA_SMOKE_DIR

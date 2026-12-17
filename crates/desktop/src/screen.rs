@@ -3,6 +3,7 @@ mod detail;
 mod footer;
 mod home;
 mod pairing;
+mod plugins;
 mod transfer;
 
 use crate::{
@@ -80,6 +81,15 @@ impl Workspace {
                 button("devices", "设备", option(self.page == Page::Devices))
                     .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Devices, w, cx))),
             )
+            .when(live, |el| {
+                el.child(
+                    button("plugins", "插件", option(self.page == Page::Plugins))
+                        .track_focus(&self.plugin_focus)
+                        .on_click(
+                            cx.listener(|this, _, w, cx| this.navigate(Page::Plugins, w, cx)),
+                        ),
+                )
+            })
             .when(sample, |el| {
                 el.child(
                     button("preview", "插件预览", option(self.page == Page::Preview))
@@ -131,6 +141,8 @@ impl Render for Workspace {
             .child(self.header(cx));
         if self.page == Page::Home {
             root = root.child(self.home(cx));
+        } else if self.page == Page::Plugins {
+            root = root.child(self.plugin_page(cx));
         } else if let Some(preview) = &self.preview {
             root = root.child(preview.render(cx));
         } else {

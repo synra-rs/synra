@@ -1,0 +1,109 @@
+use std::{collections::BTreeSet, path::PathBuf};
+
+use gpui::{Context, PathPromptOptions, Task, Window};
+use synra_host::{PluginAction, PluginCard, PluginKey, PluginLibrary};
+
+use super::{Source, Workspace};
+
+#[derive(Default)]
+pub(crate) struct Panel {
+    pub selected: Option<String>,
+    pub draft: Option<(PluginKey, BTreeSet<String>)>,
+    pub confirm: Option<PluginAction>,
+    pub error: Option<String>,
+    picker: Option<Task<()>>,
+    command: Option<Task<()>>,
+}
+
+impl Panel {
+    pub fn clear_draft(&mut self) {
+        self.draft = None;
+        self.confirm = None;
+    }
+
+    pub fn busy(&self) -> bool {
+        self.command.is_some() || self.picker.is_some()
+    }
+
+    pub fn current<'a>(&self, library: &'a PluginLibrary) -> Option<&'a PluginCard> {
+        library
+            .installed
+            .iter()
+            .find(|card| Some(card.key.id.as_str()) == self.selected.as_deref())
+            .or_else(|| library.installed.first())
+    }
+}
+
+impl Workspace {
+    pub(crate) fn choose_plugin(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.plugins.busy() {
+            return;
+        }
+        self.focus_page(window, cx);
+        self.plugins.clear_draft();
+        self.plugins.error = None;
+        let files = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("选择 .synra 插件包".into()),
+        });
+        self.plugins.picker = Some(cx.spawn(async move |weak, cx| {
+            let result = files.await;
+            let _ = weak.update(cx, |this, cx| {
+                this.plugins.picker = None;
+                match result {
+                    Ok(Ok(Some(mut files))) => {
+                        if let Some(file) = files.pop() {
+                            this.review_plugin(file, cx);
+                        }
+                    }
+                    Ok(Ok(None)) => {}
+                    _ => this.plugins.error = Some("无法打开文件选择器".into()),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    pub(crate) fn review_plugin(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.plugin_command(PluginAction::Review(path), cx);
+    }
+
+    pub(crate) fn plugin_command(&mut self, action: PluginAction, cx: &mut Context<Self>) {
+        let Source::Live(_, slot) = &self.source else {
+            return;
+        };
+        if self.plugins.busy() {
+            return;
+        }
+        if let PluginAction::Install(token) = action
+            && let Some(review) = self
+                .live
+                .snapshot
+                .as_ref()
+                .and_then(|s| s.plugins.review.as_ref())
+            && token == review.request
+        {
+            self.plugins.selected = Some(review.id.to_string());
+        }
+        self.plugins.clear_draft();
+        self.plugins.error = None;
+        let slot = slot.clone();
+        // Plugin compilation must not suppress pairing or transfer decisions.
+        let job = cx.background_executor().spawn(async move {
+            let host = slot.get().ok_or_else(|| anyhow::anyhow!("宿主尚未启动"))?;
+            host.manage_plugin(action)
+        });
+        self.plugins.command = Some(cx.spawn(async move |weak, cx| {
+            let result = job.await;
+            let _ = weak.update(cx, |this, cx| {
+                this.plugins.command = None;
+                this.plugins.error = result.err().map(|e| format!("{e:#}"));
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+}

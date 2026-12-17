@@ -121,6 +121,16 @@ fn standby(snapshot: &Snapshot) -> Div {
                 .text_size(px(18.)),
         )
         .child(caption(hint).text_center())
+        .when(
+            snapshot.paired_count > 0
+                && snapshot.plugins.ready
+                && snapshot.plugins.installed.is_empty(),
+            |el| {
+                el.child(
+                    caption("按 Ctrl + 3 选择本地插件包，添加设备之间可用的功能。").text_center(),
+                )
+            },
+        )
 }
 
 fn link() -> Div {

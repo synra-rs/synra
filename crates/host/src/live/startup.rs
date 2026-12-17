@@ -79,6 +79,7 @@ impl Host {
             deadline: Arc::new(AtomicI64::new(0)),
             stop,
             transfers: transfers::Desk::new(dirty.clone()),
+            library: Mutex::default(),
             devices_dirty,
             dirty,
             notice: Mutex::new(None),
@@ -86,9 +87,11 @@ impl Host {
         });
 
         let hub = Arc::new(Mutex::new(Hub::new(&state)?));
+        let (commands, requests) = async_channel::bounded(8);
         let mut running = Running {
             state,
             workers: Workers::default(),
+            commands,
         };
         let publisher = Arc::clone(&hub);
         running.spawn("projection", move |state| {
@@ -96,6 +99,7 @@ impl Host {
         })?;
         running.spawn("listener", move |state| network::listen(&state, incoming))?;
         running.spawn("discovery", network::discover)?;
+        running.spawn("plugins", move |state| plugins::run(&state, &requests))?;
         Ok(Self {
             running: Mutex::new(Some(running)),
             hub,

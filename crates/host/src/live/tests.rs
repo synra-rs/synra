@@ -1,4 +1,5 @@
 mod lifecycle;
+mod plugins;
 mod transfers;
 
 use super::*;

@@ -5,7 +5,9 @@ impl Workspace {
         let help = if self.preview.is_some() {
             "Esc  返回设备"
         } else if self.page == Page::Home {
-            "Ctrl + 2  查看设备      Ctrl + F  搜索"
+            "Ctrl + 2  查看设备      Ctrl + 3  管理插件"
+        } else if self.page == Page::Plugins {
+            "Ctrl + 1  首页      Esc  取消编辑"
         } else {
             "Ctrl + F  搜索      ↑ ↓  切换设备"
         };

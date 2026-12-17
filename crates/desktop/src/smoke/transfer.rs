@@ -53,6 +53,7 @@ pub(super) async fn run(
         }
         key(cx, "tab")?;
         key(cx, "tab")?;
+        key(cx, "tab")?;
         if accept {
             key(cx, "tab")?;
         }

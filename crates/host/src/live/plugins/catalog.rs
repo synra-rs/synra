@@ -1,0 +1,174 @@
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use synra_plugin_api::Manifest;
+use synra_protocol::{PluginId, RequestId};
+
+use super::Manager;
+
+#[derive(Debug, Clone, Default)]
+pub struct PluginLibrary {
+    pub ready: bool,
+    pub installed: Vec<PluginCard>,
+    pub review: Option<PackageReview>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginKey {
+    pub id: PluginId,
+    pub revision: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Capability {
+    pub name: String,
+    pub kind: CapabilityKind,
+    pub reason: Option<String>,
+    pub granted: bool,
+}
+
+/// The native handler set, independent of the guest's declared capabilities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CapabilityKind {
+    ReadLocal,
+    WriteLocal,
+    LocalStorage,
+    Devices,
+    Log,
+    Unavailable,
+}
+
+impl CapabilityKind {
+    pub(super) fn for_name(name: &str) -> Self {
+        match name {
+            "storage:local:read" => Self::ReadLocal,
+            "storage:local:write" => Self::WriteLocal,
+            "storage:local:*" => Self::LocalStorage,
+            "device:list" => Self::Devices,
+            name if name.starts_with("log:") => Self::Log,
+            _ => Self::Unavailable,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PluginCard {
+    pub key: PluginKey,
+    pub title: String,
+    pub version: String,
+    pub source: Option<String>,
+    pub directory: PathBuf,
+    pub signer: Option<super::SigningKey>,
+    pub publisher: String,
+    pub approved: bool,
+    pub enabled: bool,
+    pub active: bool,
+    pub capabilities: Vec<Capability>,
+    pub failure: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct PackageReview {
+    pub request: RequestId,
+    pub source: PathBuf,
+    pub id: PluginId,
+    pub title: String,
+    pub version: String,
+    pub previous: Option<String>,
+    pub publisher: String,
+    pub fingerprint: Option<String>,
+    pub capabilities: Vec<Capability>,
+    pub warnings: Vec<String>,
+}
+
+pub(super) fn requested(manifest: &Manifest) -> Vec<Capability> {
+    manifest
+        .capabilities
+        .iter()
+        .map(|cap| Capability {
+            name: cap.cap.clone(),
+            kind: CapabilityKind::for_name(&cap.cap),
+            reason: cap.reason.clone(),
+            granted: false,
+        })
+        .collect()
+}
+
+fn source(path: &Path) -> Option<String> {
+    let note = std::fs::read(path.join("source.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&note).ok()?;
+    value.get("path")?.as_str().map(str::to_owned)
+}
+
+impl Manager {
+    pub(super) fn manifest(&self, id: &PluginId, version: &str) -> Result<(Manifest, String)> {
+        let text = self
+            .db
+            .active_plugin_manifest(id.as_str(), version)?
+            .context("找不到安装清单")?;
+        let manifest = Manifest::from_json(&text)?;
+        anyhow::ensure!(
+            manifest.id == *id && manifest.version == version,
+            "插件与清单不一致"
+        );
+        Ok((manifest, text))
+    }
+
+    pub(super) fn catalog(&self) -> Result<PluginLibrary> {
+        let mut installed = Vec::new();
+        let publishers = self.db.publishers()?;
+        for row in self.db.plugins()? {
+            let id = PluginId::try_from(row.plugin_id.clone())?;
+            let auth = self
+                .db
+                .plugin_ui_snapshot(id.as_str())?
+                .context("插件记录已变化")?;
+            let version = self.db.active_plugin(id.as_str())?;
+            let directory = self.root.join(synra_store::sanitise_component(id.as_str()));
+            let mut card = PluginCard {
+                key: PluginKey {
+                    id: id.clone(),
+                    revision: auth.authority.revision,
+                },
+                title: row.plugin_id,
+                version: String::new(),
+                source: source(&directory),
+                directory,
+                signer: None,
+                publisher: String::new(),
+                approved: row.trusted,
+                enabled: row.enabled,
+                active: self.runtime.as_ref().is_some_and(|set| set.contains(&id)),
+                capabilities: Vec::new(),
+                failure: self.failures.get(&id).cloned(),
+            };
+            if let Some(version) = version {
+                card.signer = super::SigningKey::read(&publishers, &version);
+                card.version = version.version;
+            }
+            match self.manifest(&id, &card.version) {
+                Ok((manifest, text)) => {
+                    let digest = synra_plugin_api::manifest_digest(&text);
+                    card.capabilities = requested(&manifest);
+                    for cap in &mut card.capabilities {
+                        cap.granted = auth.grants.iter().any(|g| {
+                            g.granted && g.capability == cap.name && g.manifest_digest == digest
+                        });
+                    }
+                    card.title = manifest.title;
+                    card.publisher = manifest.publisher.id;
+                }
+                Err(error) => card.failure = Some(error.to_string()),
+            }
+            installed.push(card);
+        }
+        installed.sort_by(|a, b| a.key.id.as_str().cmp(b.key.id.as_str()));
+        Ok(PluginLibrary {
+            ready: true,
+            installed,
+            review: self.pending.as_ref().map(|(card, _)| card.clone()),
+            error: None,
+        })
+    }
+}
