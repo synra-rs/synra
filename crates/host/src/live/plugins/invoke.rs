@@ -2,8 +2,8 @@
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use synra_plugin_api::payload::{self, PayloadSchema};
-use synra_plugin_host::{CallBudget, Work};
-use synra_protocol::TraceId;
+use synra_plugin_host::{CallBudget, CallOutcome, Work};
+use synra_protocol::{PluginId, TraceId};
 use synra_store::sqlite::now_ms;
 
 use super::{Command, Host, Manager, PluginKey};
@@ -41,17 +41,7 @@ impl Manager {
             name: name.to_owned(),
             args_json: args.to_string(),
         };
-        let result = {
-            let mut set = self.runtime.as_ref().context("插件未启动")?.lock();
-            let quota = set.quota(&id).context("插件未激活")?;
-            set.call_traced(
-                &id,
-                &work,
-                CallBudget::from_quota(&quota),
-                synra_core::reading_millis(now_ms()),
-                Some(TraceId::new()),
-            )?
-        };
+        let result = self.call_guest(&id, &work)?;
         let output = result.into_result().map_err(|e| anyhow::anyhow!("{e}"))?;
         ensure!(
             output.len() <= payload::MAX_PAYLOAD_BYTES,
@@ -67,5 +57,17 @@ impl Manager {
             PayloadSchema::compile(schema)?.validate(&value)?;
         }
         Ok(value)
+    }
+
+    pub(super) fn call_guest(&self, id: &PluginId, work: &Work) -> Result<CallOutcome> {
+        let mut set = self.runtime.as_ref().context("插件未启动")?.lock();
+        let quota = set.quota(id).context("插件未激活")?;
+        Ok(set.call_traced(
+            id,
+            work,
+            CallBudget::from_quota(&quota),
+            synra_core::reading_millis(now_ms()),
+            Some(TraceId::new()),
+        )?)
     }
 }

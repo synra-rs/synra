@@ -1,0 +1,79 @@
+use gpui::Context;
+use synra_host::{Activation, PageUpdate, PluginKey};
+
+use super::{Source, Workspace};
+
+impl Workspace {
+    pub(crate) fn open_surface(&mut self, key: PluginKey, cx: &mut Context<Self>) {
+        let Source::Live(_, slot) = &self.source else {
+            return;
+        };
+        if self.plugins.busy() {
+            return;
+        }
+        let slot = slot.clone();
+        self.plugins.clear_draft();
+        self.plugins.error = None;
+        self.plugins.page_request = Some(cx.spawn(async move |weak, cx| {
+            let result = match slot.get() {
+                Some(host) => host.open_plugin_page(key).await,
+                None => Err(anyhow::anyhow!("宿主尚未启动")),
+            };
+            let _ = weak.update(cx, |this, cx| {
+                this.plugins.page_request = None;
+                match result {
+                    Ok(page) => this.plugins.surface = Some(page),
+                    Err(error) => this.plugins.error = Some(error.to_string()),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    pub(crate) fn activate_surface(&mut self, event: &Activation, cx: &mut Context<Self>) {
+        if self.plugins.busy() {
+            return;
+        }
+        if let Some(page) = &mut self.plugins.surface {
+            let request = page.activate(event);
+            self.await_surface(request, cx);
+        }
+    }
+
+    pub(crate) fn refresh_surface(&mut self, cx: &mut Context<Self>) {
+        if self.plugins.busy() {
+            return;
+        }
+        if let Some(page) = &mut self.plugins.surface {
+            let request = page.refresh();
+            self.await_surface(request, cx);
+        }
+    }
+
+    fn await_surface(
+        &mut self,
+        request: anyhow::Result<impl Future<Output = PageUpdate> + 'static>,
+        cx: &mut Context<Self>,
+    ) {
+        self.plugins.error = None;
+        match request {
+            Ok(request) => {
+                self.plugins.page_request = Some(cx.spawn(async move |weak, cx| {
+                    let update = request.await;
+                    let _ = weak.update(cx, |this, cx| {
+                        this.plugins.page_request = None;
+                        if let Some(page) = &mut this.plugins.surface
+                            && let Err(error) = page.apply(update)
+                        {
+                            this.plugins.error = Some(error.to_string());
+                        }
+                        cx.notify();
+                    });
+                }));
+            }
+            Err(error) => self.plugins.error = Some(error.to_string()),
+        }
+        cx.notify();
+    }
+}

@@ -1,0 +1,163 @@
+use std::sync::{Arc, atomic::Ordering};
+
+use anyhow::{Context, Result, bail, ensure};
+use synra_plugin_api::view::{ViewCall, ViewEffect};
+use synra_plugin_host::{CallOutcome, Work};
+use synra_protocol::PluginId;
+
+use super::super::{Manager, PluginKey};
+use super::{Frame, Lease, Operation, Request};
+use crate::view::{Tree, View};
+
+pub(crate) struct Page {
+    id: u64,
+    key: PluginKey,
+    lease: Lease,
+    bindings: Vec<String>,
+    revision: u64,
+    tree: Option<Arc<View>>,
+}
+
+impl Drop for Page {
+    fn drop(&mut self) {
+        self.lease.store(false, Ordering::Release);
+    }
+}
+
+impl Manager {
+    pub(in crate::live::plugins) fn handle_view(&mut self, request: Request) {
+        let result = self.view_operation(&request);
+        let _ = request.reply.try_send(result);
+    }
+
+    fn view_operation(&mut self, request: &Request) -> Result<Frame> {
+        let (id, approved, enabled) = self.current(request.key.clone())?;
+        ensure!(
+            approved && enabled && request.lease.load(Ordering::Acquire),
+            "插件页面已失效"
+        );
+        if matches!(request.operation, Operation::Open) {
+            return self.open_page(request);
+        }
+        let current = self.pages.get(&id).context("页面已关闭")?;
+        ensure!(
+            current.key == request.key && Arc::ptr_eq(&current.lease, &request.lease),
+            "页面已重开"
+        );
+        let mut page = self.pages.remove(&id).context("页面已关闭")?;
+        let result = page.update(self, &request.operation);
+        self.pages.insert(id, page);
+        result
+    }
+
+    fn open_page(&mut self, request: &Request) -> Result<Frame> {
+        let id = &request.key.id;
+        ensure!(!self.pages.contains_key(id), "插件页面已打开");
+        ensure!(self.pages.len() < 16, "打开的插件页面过多");
+        let version = self.db.active_plugin(id.as_str())?.context("未安装插件")?;
+        let (manifest, _) = self.manifest(id, &version.version)?;
+        let entry = manifest.runtime.view.context("插件没有原生页面")?;
+        self.next_page = self.next_page.checked_add(1).context("页面编号耗尽")?;
+        let mut page = Page {
+            id: self.next_page,
+            key: request.key.clone(),
+            lease: request.lease.clone(),
+            bindings: entry.bindings,
+            revision: 0,
+            tree: None,
+        };
+        let call = ViewCall::Open {
+            id: page.id,
+            entry: entry.entry,
+            language: "zh-CN".into(),
+            dark: true,
+        };
+        match page.read(self, call) {
+            Ok(frame) => {
+                self.pages.insert(id.clone(), page);
+                Ok(frame)
+            }
+            Err(error) => {
+                page.close(self);
+                Err(error)
+            }
+        }
+    }
+
+    pub(in crate::live::plugins) fn sweep_pages(&mut self) {
+        while let Some(id) = self
+            .pages
+            .iter()
+            .find_map(|(id, page)| (!page.lease.load(Ordering::Acquire)).then(|| id.clone()))
+        {
+            if let Some(page) = self.pages.remove(&id) {
+                page.close(self);
+            }
+        }
+    }
+
+    pub(in crate::live::plugins) fn invalidate_page(&mut self, id: &PluginId) {
+        // No further guest calls after revocation. Retiring the instance releases guest state.
+        self.pages.remove(id);
+    }
+
+    pub(in crate::live::plugins) fn invalidate_all_pages(&mut self) {
+        self.pages.clear();
+    }
+}
+
+impl Page {
+    fn update(&mut self, manager: &Manager, operation: &Operation) -> Result<Frame> {
+        if let Operation::Activate { revision, node } = operation {
+            ensure!(self.revision == *revision, "按钮已过期");
+            let tree = self.tree.take().context("请重新读取页面")?;
+            let binding = tree.activation(*node).context("按钮不可用")?;
+            let outcome = self.call(
+                manager,
+                ViewCall::Interact {
+                    id: self.id,
+                    node: *node,
+                    binding: binding.into(),
+                    request: *revision,
+                },
+            )?;
+            match outcome {
+                CallOutcome::Effect(ViewEffect::Unchanged) => return self.publish(tree),
+                CallOutcome::Effect(ViewEffect::Refresh) => {}
+                _ => bail!("插件未能处理操作，请刷新页面"),
+            }
+        }
+        self.tree = None;
+        self.read(manager, ViewCall::Read(self.id))
+    }
+
+    fn call(&self, manager: &Manager, call: ViewCall) -> Result<CallOutcome> {
+        ensure!(self.lease.load(Ordering::Acquire), "插件页面已关闭");
+        manager.call_guest(&self.key.id, &Work::View(call))
+    }
+
+    fn read(&mut self, manager: &Manager, call: ViewCall) -> Result<Frame> {
+        let CallOutcome::View { root, nodes } = self.call(manager, call)? else {
+            bail!("无法读取插件页面");
+        };
+        let bindings: Vec<_> = self.bindings.iter().map(String::as_str).collect();
+        let tree = Tree { root, nodes }
+            .validate(&bindings)
+            .context("页面校验失败")?;
+        self.publish(Arc::new(tree))
+    }
+
+    fn publish(&mut self, view: Arc<View>) -> Result<Frame> {
+        ensure!(self.lease.load(Ordering::Acquire), "插件页面已关闭");
+        self.revision = self.revision.checked_add(1).context("页面修订耗尽")?;
+        self.tree = Some(view.clone());
+        Ok(Frame {
+            revision: self.revision,
+            view,
+        })
+    }
+
+    fn close(&self, manager: &Manager) {
+        let _ = manager.call_guest(&self.key.id, &Work::View(ViewCall::Close(self.id)));
+    }
+}

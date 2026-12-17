@@ -2,6 +2,7 @@
 mod decisions;
 mod detail;
 mod permissions;
+mod surface;
 mod sync;
 
 use gpui::Stateful;
@@ -85,7 +86,15 @@ impl Workspace {
         } else if let Some(key) = &self.plugins.choosing {
             area = area.child(self.sync_panel(snapshot, key, cx));
         } else if let Some(card) = self.plugins.current(library) {
-            area = area.child(self.plugin_detail(card, cx));
+            if let Some(page) = &self.plugins.surface
+                && card.key == *page.key()
+                && card.active
+                && let Some(session) = page.session()
+            {
+                area = area.child(self.surface(card, session, cx));
+            } else {
+                area = area.child(self.plugin_detail(card, cx));
+            }
         } else {
             area = area.child(empty());
         }

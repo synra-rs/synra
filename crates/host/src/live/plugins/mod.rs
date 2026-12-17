@@ -10,6 +10,7 @@ mod packages;
 mod publishers;
 mod runtime;
 mod status;
+mod views;
 
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
@@ -27,6 +28,7 @@ pub use catalog::{
 pub(super) use events::send_events;
 pub use events::{SendDecision, SendReport};
 pub use publishers::{KeyDecision, SigningKey};
+pub use views::{PageUpdate, PluginPage};
 
 #[derive(Clone, Debug)]
 pub enum PluginAction {
@@ -44,6 +46,8 @@ pub enum PluginAction {
 }
 
 pub(crate) enum Command {
+    View(views::Request),
+    Sweep,
     Manage(PluginAction, Sender<Result<()>>),
     Invoke(
         PluginKey,
@@ -73,6 +77,8 @@ impl Host {
 }
 
 struct Manager {
+    pages: HashMap<PluginId, views::Page>,
+    next_page: u64,
     db: SynraDb,
     root: PathBuf,
     runtime: Option<Arc<parking_lot::Mutex<PluginSet>>>,
@@ -93,7 +99,10 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
         if state.stop.is_cancelled() {
             break;
         }
+        manager.sweep_pages();
         match command {
+            Command::View(request) => manager.handle_view(request),
+            Command::Sweep => {}
             Command::Manage(action, reply) => {
                 let outcome = manager.apply(state, action);
                 publish(state, manager.catalog());

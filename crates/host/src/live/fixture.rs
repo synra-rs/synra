@@ -27,6 +27,23 @@ pub fn storage_fixture(root: &Path, id: &str) -> Result<std::path::PathBuf> {
     package(root, id, "1.0.0", &["storage:local:write"], component)
 }
 
+/// Package the SDK fixture in an isolated smoke profile.
+pub fn view_fixture(root: &Path, component: &Path) -> Result<std::path::PathBuf> {
+    let source = tempfile::tempdir_in(root)?;
+    std::fs::write(
+        source.path().join("manifest.json"),
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../fixtures/roundtrip/manifest.json"
+        )),
+    )?;
+    std::fs::copy(component, source.path().join("plugin.wasm"))?;
+    let package = root.join("view.synra");
+    synra_core::install::package_directory(source.path(), &package)
+        .map_err(|error| anyhow::anyhow!("{}", error.reason))?;
+    Ok(package)
+}
+
 fn package(
     root: &Path,
     id: &str,

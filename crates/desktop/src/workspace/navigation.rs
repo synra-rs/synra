@@ -55,6 +55,9 @@ impl Workspace {
                 cx.notify();
             }
             "escape" if self.page == Page::Plugins => {
+                if self.plugins.surface.is_some() {
+                    self.plugins.error = None;
+                }
                 self.plugins.clear_draft();
                 self.focus_page(window, cx);
                 cx.notify();

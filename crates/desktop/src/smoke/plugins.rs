@@ -7,6 +7,7 @@ use synra_host::{PluginLibrary, storage_fixture};
 use super::{Workspace, pairing::until};
 use crate::workspace::Page;
 mod receive;
+mod surface;
 mod sync;
 
 async fn ready(
@@ -129,5 +130,13 @@ pub(super) async fn run(
     draw(cx, "revoked.png")?;
     std::fs::write(output.join("activation-check.synra"), artifact)?;
     println!("OK: package review, keyboard authorization, real Wasm activation and revocation");
+    if let Some(component) = std::env::var_os("SYNRA_ROUNDTRIP_WASM") {
+        let root = dir.path().to_owned();
+        let package = cx
+            .background_executor()
+            .spawn(async move { synra_host::view_fixture(&root, std::path::Path::new(&component)) })
+            .await?;
+        surface::run(view, package, cx, &draw, &click, &key).await?;
+    }
     Ok(())
 }

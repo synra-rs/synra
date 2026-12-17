@@ -163,4 +163,6 @@ impl exports::synra::plugin::share::Guest for Guest {
     }
 }
 
-synra_plugin_sdk::export!(Guest);
+mod view;
+
+synra_plugin_sdk::export!(Guest, views);

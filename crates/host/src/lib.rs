@@ -6,12 +6,13 @@ mod session;
 pub use devices::Catalog;
 pub use live::ApprovedFile;
 #[cfg(any(test, feature = "test-peer"))]
-pub use live::fixture::{plugin_fixture, storage_fixture};
+pub use live::fixture::{plugin_fixture, storage_fixture, view_fixture};
 pub use live::plugins::CapabilityKind;
 pub use live::plugins::{
     Capability, KeyDecision, PackageReview, PluginAction, PluginCard, PluginKey, PluginLibrary,
     SendDecision, SendReport, SigningKey,
 };
+pub use live::plugins::{PageUpdate, PluginPage};
 pub use live::{
     Host, HostConfig, Network, PairingAction, PluginSyncPlan, Profile, Snapshot, Subscription,
     Transfer, TransferAction, TransferState,

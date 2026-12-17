@@ -1,0 +1,65 @@
+use super::*;
+use crate::{PluginPage, view::Component};
+use smol::block_on;
+
+fn check(page: &PluginPage, n: u32) {
+    let view = page.session().unwrap().view().unwrap();
+    assert_eq!(view.activation(4), Some("increment"));
+    assert_eq!(
+        view.component(3),
+        Some(&Component::Status(format!("已点击 {n} 次").into()))
+    );
+}
+
+#[test]
+#[ignore = "requires scripts/roundtrip.ps1"]
+fn the_component_owns_state_and_a_click_can_only_target_its_current_frame() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "views"))?;
+    let package = prepare(dir.path())?;
+    let card = run(&host, install(&host, &package)?, "none")?;
+    assert!(card.has_view);
+    let open = || block_on(host.open_plugin_page(card.key.clone()));
+    let mut page = open()?;
+    assert!(open().is_err());
+    check(&page, 0);
+    let click = page.session().unwrap().activation(4).unwrap();
+    let change = page.activate(&click)?;
+    assert!(page.activate(&click).is_err());
+    page.apply(block_on(change))?;
+    check(&page, 1);
+    let late = page.refresh()?;
+    let latest = page.refresh()?;
+    page.apply(block_on(latest))?;
+    assert!(page.apply(block_on(late)).is_err());
+    check(&page, 1);
+    let before_close = page.session().unwrap().activation(4).unwrap();
+    let pending = page.refresh()?;
+    drop(page);
+    let mut next = open()?;
+    assert!(next.apply(block_on(pending)).is_err());
+    assert!(next.activate(&before_close).is_err());
+    check(&next, 0);
+    let pending = next.refresh()?;
+    host.manage_plugin(Revoke(card.key.clone()))?;
+    assert!(next.session().is_none());
+    assert!(next.apply(block_on(pending)).is_err());
+    assert!(open().is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires scripts/roundtrip.ps1"]
+fn an_undeclared_local_binding_refuses_the_first_frame_and_releases_the_guest() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "bindings"))?;
+    let package = package_guest(dir.path(), &MANIFEST.replace("increment", "different"))?;
+    let card = run(&host, install(&host, &package)?, "none")?;
+    for _ in 0..2 {
+        let error = block_on(host.open_plugin_page(card.key.clone()))
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains("页面校验失败"), "{error:#}");
+    }
+    Ok(())
+}

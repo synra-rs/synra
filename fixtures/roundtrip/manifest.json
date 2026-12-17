@@ -10,6 +10,10 @@
   },
   "wit": "synra:plugin@1.0.0",
   "runtime": {
+    "view": {
+      "entry": "counter",
+      "bindings": ["increment"]
+    },
     "headless": {
       "artifact": "plugin.wasm",
       "stateful": true

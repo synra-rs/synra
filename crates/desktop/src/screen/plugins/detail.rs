@@ -24,7 +24,7 @@ fn heading(name: &str, id: &str, version: &str) -> Div {
         .min_w_0()
         .gap(px(4.))
         .child(title(name.to_owned()).truncate())
-        .child(caption(format!("{id}  ·  v{version}  ·  无界面 Wasm 组件")))
+        .child(caption(format!("{id}  ·  v{version}  ·  Wasm 组件")))
 }
 
 fn section(id: String) -> Stateful<Div> {
@@ -118,6 +118,17 @@ impl Workspace {
             body = body.child(text(failure.clone()).text_color(rgb(DANGER)));
         }
         if card.active && !self.plugins.busy() && self.plugins.confirm.is_none() {
+            if card.has_view {
+                let key = card.key.clone();
+                body = body.child(row().child(
+                    button("open-plugin", "打开插件", ButtonStyle::Primary).on_click(cx.listener(
+                        move |this, _, window, cx| {
+                            this.focus_page(window, cx);
+                            this.open_surface(key.clone(), cx);
+                        },
+                    )),
+                ));
+            }
             let key = card.key.clone();
             body = body.child(row().child(
                 button("sync-plugin", "同步到设备", ButtonStyle::Quiet).on_click(cx.listener(

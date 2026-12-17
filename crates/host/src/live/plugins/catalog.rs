@@ -76,6 +76,7 @@ pub struct PluginCard {
     pub approved: bool,
     pub enabled: bool,
     pub active: bool,
+    pub has_view: bool,
     pub capabilities: Vec<Capability>,
     pub failure: Option<String>,
 }
@@ -152,6 +153,7 @@ impl Manager {
                 publisher: String::new(),
                 approved: row.trusted,
                 enabled: row.enabled,
+                has_view: false,
                 active: self
                     .runtime
                     .as_ref()
@@ -167,6 +169,7 @@ impl Manager {
                 Ok((manifest, text)) => {
                     let digest = synra_plugin_api::manifest_digest(&text);
                     card.capabilities = requested(&manifest);
+                    card.has_view = manifest.runtime.view.is_some();
                     for cap in &mut card.capabilities {
                         cap.granted = auth.grants.iter().any(|g| {
                             g.granted && g.capability == cap.name && g.manifest_digest == digest

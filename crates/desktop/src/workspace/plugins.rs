@@ -4,10 +4,13 @@ use gpui::{Context, PathPromptOptions, Task, Window};
 use synra_host::{PluginAction, PluginCard, PluginKey, PluginLibrary};
 
 use super::{Source, Workspace};
+mod surface;
 mod sync;
 
 #[derive(Default)]
 pub(crate) struct Panel {
+    pub surface: Option<synra_host::PluginPage>,
+    page_request: Option<Task<()>>,
     pub selected: Option<String>,
     pub draft: Option<(PluginKey, BTreeSet<String>)>,
     pub confirm: Option<PluginAction>,
@@ -22,6 +25,8 @@ pub(crate) struct Panel {
 
 impl Panel {
     pub fn clear_draft(&mut self) {
+        self.page_request = None;
+        self.surface = None;
         self.draft = None;
         self.confirm = None;
         self.choosing = None;
@@ -31,7 +36,10 @@ impl Panel {
     }
 
     pub fn busy(&self) -> bool {
-        self.command.is_some() || self.picker.is_some() || self.planning.is_some()
+        self.command.is_some()
+            || self.picker.is_some()
+            || self.planning.is_some()
+            || self.page_request.is_some()
     }
 
     pub fn current<'a>(&self, library: &'a PluginLibrary) -> Option<&'a PluginCard> {

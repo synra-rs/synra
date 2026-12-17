@@ -24,6 +24,8 @@ impl State {
 impl Manager {
     pub(super) fn open(state: &Arc<State>) -> Result<Self> {
         let mut manager = Self {
+            pages: Default::default(),
+            next_page: 0,
             db: SynraDb::open(&state.directory.join(DB_FILE_NAME))?,
             root: state.directory.join("plugins"),
             runtime: None,
@@ -71,6 +73,7 @@ impl Manager {
     }
 
     pub(super) fn retire(&mut self, id: &PluginId, graceful: bool) {
+        self.invalidate_page(id);
         if let Some(shared) = &self.runtime {
             let mut set = shared.lock();
             if graceful && set.contains(id) {
@@ -83,6 +86,7 @@ impl Manager {
     }
 
     pub(super) fn shutdown(&mut self) {
+        self.invalidate_all_pages();
         if let Some(shared) = &self.runtime {
             let mut set = shared.lock();
             for id in set.ids() {

@@ -15,6 +15,12 @@ pub struct Activation {
     node: u32,
 }
 
+impl Activation {
+    pub(crate) fn node(&self) -> u32 {
+        self.node
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum PublicationError {
     Superseded,
@@ -33,7 +39,7 @@ enum State {
 #[derive(Default)]
 pub struct ViewSession {
     state: State,
-    snapshot: Option<View>,
+    snapshot: Option<Arc<View>>,
 }
 
 impl ViewSession {
@@ -51,6 +57,14 @@ impl ViewSession {
         ticket: ReadTicket,
         result: Result<View, InvalidView>,
     ) -> Result<(), PublicationError> {
+        self.publish_shared(ticket, result.map(Arc::new))
+    }
+
+    pub(crate) fn publish_shared(
+        &mut self,
+        ticket: ReadTicket,
+        result: Result<Arc<View>, InvalidView>,
+    ) -> Result<(), PublicationError> {
         let State::Reading(request) = &self.state else {
             return Err(PublicationError::Superseded);
         };
@@ -66,7 +80,7 @@ impl ViewSession {
     }
 
     pub fn view(&self) -> Option<&View> {
-        self.snapshot.as_ref()
+        self.snapshot.as_deref()
     }
 
     pub fn activation(&self, node: u32) -> Option<Activation> {

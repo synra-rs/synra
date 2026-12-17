@@ -4,6 +4,7 @@ mod files;
 mod incoming;
 mod notifications;
 mod status;
+mod views;
 
 use serde_json::{Value, json};
 use std::time::Instant;

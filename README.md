@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前应用使用 [Core deaeb11](https://github.com/synra-rs/synra-core/commit/deaeb11c761cd41279a7f3e3ba810ec8fa2131d8)。这次只改了宿主侧的视图模型，三个独立插件的 SDK 和 CLI 仍统一锁定 [6e7cdf7](https://github.com/synra-rs/synra-core/commit/6e7cdf713364562f80884df0e8220215d34065d3)。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前应用及三个独立插件的 SDK 和 CLI 使用 [Core 684d08e](https://github.com/synra-rs/synra-core/commit/684d08e4eb20b254c867634dd766920e6db32228)。新版 WIT 增加 `views` 导出，所有插件都需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -36,13 +36,23 @@ cargo build --locked --release -p synra-desktop
 
 ## 本地 Wasm 插件
 
-使用默认启动方式或 `--profile`。仅接受声明无界面 Wasm 组件且未声明旧 Web UI 的 `.synra` 包。`--demo` 的计数器是独立的控件示例。
+使用默认启动方式或 `--profile`。接受含 Wasm 组件的 `.synra` 包，可以声明原生页面，不接收旧 Web UI。`--demo` 的计数器是独立的控件示例。
 
 1. 按 Ctrl+3，点击“选择插件包”。检查来源、插件 ID、版本、发布者和权限。未签名包无法验证作者身份，只在了解来源时继续。选择“确认安装”后插件仍处于停用状态。
 2. 点击“审核权限”，逐项选择能力，点击“保存并允许运行”。即使不请求能力也需明确同意。再点“启用”，只有组件激活成功才会显示运行状态。下次启动时宿主会尝试重新加载已启用的插件。
 3. 宿主提供插件私有存储、已配对且未屏蔽的设备列表、日志元数据、本机事件和定向设备消息。没有接入的能力显示“暂不支持”。插件还不能广播、调用系统动作或打开原生业务页面。
 4. 停用后可调整授权、卸载或选择更高版本的包升级。升级须保持发布者 ID 和签名指纹一致，未签名包也必须重新审核。升级后清空旧授权。撤销权限会停止运行，卸载还会删除插件文件及该插件的本地数据。
 5. 对已签名的包可单独信任或吊销密钥。信任密钥不会授予插件能力。吊销会停用使用这把密钥的全部插件。
+
+### 原生插件页面
+
+声明 `runtime.view` 并启用后，在详情页点击“打开插件”。使用 Tab 和 Enter 操作，Esc 返回详情。刷新会重读状态，关闭后重新打开会创建新会话。页面运行在当前插件的 Wasm 实例中，控件由宿主提供。见 `fixtures/roundtrip/src/view.rs`。
+
+```json
+{ "headless": { "artifact": "plugin.wasm", "stateful": true }, "view": { "entry": "counter", "bindings": ["increment"] } }
+```
+
+上面是清单的 `runtime` 字段。入口和本地事件名由插件声明。使用 `synra_plugin_sdk::export!(Guest, views)`，实现打开、读取、交互和关闭。无页面插件沿用 `export!(Guest)`，SDK 自动给出不可用的页面响应。只有交互可以调用产生外部效果的宿主能力，仍需相应权限。
 
 ## 无界面插件通讯
 
@@ -104,7 +114,9 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 
 视图只开放 Column、Text、Status、Button 四类组件。Core 校验树结构、嵌套深度、可见文本与本地事件绑定。桌面渲染器按列的子节点顺序映射到同一套 `synra-ui` 控件。没有自定义脚本、样式、绘制回调、任意宿主命令或可信授权弹层入口。
 
-`preview.rs` 用本地计数器演练 `increment` 事件。每次读取都冻结旧按钮，只有最新结果可发布。刷新失败保留只读画面，撤销会话则清空内容。事件句柄只在宿主进程内使用。视图尚未接入 Wasm 的 WIT 接口。后续执行系统动作前还要复核身份、授权和预算。
+`preview.rs` 和真实的 Wasm 页面共用渲染器。每次读取都冻结旧按钮，只有最新结果可发布。刷新失败保留只读画面，撤销会话则清空内容。事件句柄只在宿主进程内使用。打开真实插件时由工作线程调用 WIT，GPUI 只读取已校验的快照。
+
+在运行 `--smoke-pair` 前先用 `.\scripts\roundtrip.ps1 -GuestOnly` 构建测试组件，再将 `SYNRA_ROUNDTRIP_WASM` 指向 `fixtures/roundtrip/dist/plugin.wasm`，可额外验证真实插件的键盘激活、关闭和重开。该步骤会在隔离资料中自动授予测试组件声明的权限，仅使用本仓库构建的测试组件。
 
 ## 验证
 
