@@ -1,4 +1,6 @@
+mod hotkey;
 mod lifecycle;
+mod panel;
 mod plugins;
 mod starter;
 mod transfers;

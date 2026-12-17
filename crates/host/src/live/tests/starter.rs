@@ -1,9 +1,10 @@
 //! Black-box checks against the separately built Starter package. No linked guest code.
 use super::{
+    panel::{press, text},
     plugins::{card, install},
     *,
 };
-use crate::{PluginAction::*, PluginKey, PluginPage, view::Component};
+use crate::{PluginAction::*, PluginKey, PluginPage};
 use serde_json::json;
 use smol::block_on;
 
@@ -27,25 +28,6 @@ fn start(host: &Host, network: bool) -> Result<PluginKey> {
     let running = card(host, |c| c.active || c.failure.is_some());
     assert!(running.active, "{:?}", running.failure);
     Ok(running.key)
-}
-
-fn press(page: &mut PluginPage, node: u32) -> Result<()> {
-    let click = page
-        .session()
-        .unwrap()
-        .activation(node)
-        .ok_or_else(|| anyhow::anyhow!("inactive Starter control {node}"))?;
-    let update = block_on(page.activate(&click)?);
-    page.apply(update)?;
-    assert!(page.activate(&click).is_err());
-    Ok(())
-}
-
-fn text(page: &PluginPage, node: u32) -> String {
-    match page.session().unwrap().view().unwrap().component(node) {
-        Some(Component::Text(value) | Component::Status(value)) => value.to_string(),
-        _ => String::new(),
-    }
 }
 
 #[test]

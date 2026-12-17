@@ -75,6 +75,8 @@ impl Host {
         let events = synra_core::plugin_events::EventService::new(db.clone());
         let (outgoing, deliveries) = async_channel::bounded(16);
         let state = Arc::new(State {
+            #[cfg(any(test, feature = "test-peer"))]
+            simulation: (network == Network::Loopback).then(simulation::Simulation::default),
             kernel: shared(kernel),
             db,
             events,

@@ -69,6 +69,25 @@ impl State {
                 "设备暂时不可达",
             ));
         }
+        #[cfg(test)]
+        if let Some(sim) = &self.simulation
+            && let Some(messages) = sim.messages.lock().as_mut()
+        {
+            assert!(messages.len() < 64);
+            messages.push(Some((send, payload.to_owned())));
+            // Prepare a second envelope inside the original guest execution.
+            if sim
+                .duplicate_next
+                .swap(false, std::sync::atomic::Ordering::AcqRel)
+            {
+                let duplicate = self
+                    .events
+                    .prepare_send(id, target, event, payload, now_ms())
+                    .unwrap();
+                messages.push(Some((duplicate, payload.to_owned())));
+            }
+            return Ok(());
+        }
         self.outgoing
             .try_send(send)
             .map_err(|_| CallError::new(ErrorCode::RateLimited.as_str(), "发送队列已满或已停止"))

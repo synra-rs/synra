@@ -23,12 +23,12 @@ impl Manager {
             Consent(key, grants) => {
                 let (id, _, enabled) = self.current(key)?;
                 ensure!(!enabled, "请先停用插件，再调整授权");
-                self.consent(&id, &grants, true)
+                self.consent(state, &id, &grants, true)
             }
             Revoke(key) => {
                 let (id, _, _) = self.current(key)?;
                 self.disable(&id, false)?;
-                self.consent(&id, &[], false)
+                self.consent(state, &id, &[], false)
             }
             Enable(key) => {
                 let (id, approved, enabled) = self.current(key)?;
@@ -63,7 +63,13 @@ impl Manager {
         Ok((key.id, auth.trusted, auth.enabled))
     }
 
-    fn consent(&mut self, id: &PluginId, grants: &[String], allow: bool) -> Result<()> {
+    fn consent(
+        &mut self,
+        state: &State,
+        id: &PluginId,
+        grants: &[String],
+        allow: bool,
+    ) -> Result<()> {
         let version = self
             .db
             .active_plugin(id.as_str())?
@@ -73,8 +79,7 @@ impl Manager {
         ensure!(
             grants
                 .iter()
-                .all(|name| super::CapabilityKind::for_name(name)
-                    != super::CapabilityKind::Unavailable),
+                .all(|name| state.supports_plugin_capability(name)),
             "此版本的宿主尚未实现所选能力"
         );
         // The user explicitly decides whether code may run, even for a component

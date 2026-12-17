@@ -195,6 +195,9 @@ impl Page {
                 CallOutcome::Effect(ViewEffect::RefreshAt(deadline)) => {
                     self.lease.refresh_at(deadline)?;
                 }
+                CallOutcome::Effect(ViewEffect::RefreshSchedule(times)) => {
+                    self.lease.refresh_schedule(&times)?;
+                }
                 CallOutcome::Effect(ViewEffect::RequestSync(ticket)) => {
                     ensure!(
                         press && self.probe.take() == Some((self.generation, ticket)),

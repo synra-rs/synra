@@ -6,6 +6,8 @@ use synra_host::{PluginLibrary, storage_fixture};
 
 use super::{Workspace, pairing::until};
 use crate::workspace::Page;
+mod external;
+mod hotkey;
 mod receive;
 mod starter;
 mod surface;
@@ -59,6 +61,9 @@ pub(super) async fn run(
     draw(cx, "plugins.png")?;
     if let Some(path) = std::env::var_os("SYNRA_STARTER_PACKAGE") {
         starter::run(view, path.into(), peer, cx, &draw, &click, &key).await?;
+    }
+    if let Some(path) = std::env::var_os("SYNRA_HOTKEY_PACKAGE") {
+        hotkey::run(view, path.into(), peer, cx, &draw, &click, &key).await?;
     }
     if let Some(path) = std::env::var_os("SYNRA_NATIVE_TEMPLATE_PACKAGE") {
         template::run(view, path.into(), cx, &draw, &click, &key).await?;

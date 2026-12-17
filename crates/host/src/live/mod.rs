@@ -7,6 +7,8 @@ mod network;
 pub(crate) mod plugins;
 mod profile;
 mod projection;
+#[cfg(any(test, feature = "test-peer"))]
+mod simulation;
 mod startup;
 mod sync;
 mod transfers;
@@ -62,6 +64,8 @@ struct Running {
 }
 
 struct State {
+    #[cfg(any(test, feature = "test-peer"))]
+    simulation: Option<simulation::Simulation>,
     kernel: SharedHost,
     db: Arc<Mutex<SynraDb>>,
     events: Arc<synra_core::plugin_events::EventService>,

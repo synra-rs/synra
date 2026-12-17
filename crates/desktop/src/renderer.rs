@@ -4,7 +4,7 @@ pub(crate) use editors::Editors;
 use gpui::{AnyElement, App, Div, Window, div, prelude::*, px};
 use synra_host::view::{Component, View};
 use synra_host::{Activation, ViewSession};
-use synra_ui::{ButtonStyle, Tone, button, column, status, text};
+use synra_ui::{ButtonStyle, Tone, button, column, row, status, text};
 
 pub fn content(
     session: &ViewSession,
@@ -39,6 +39,22 @@ fn render_node(
                     .filter_map(|&child| render_node(session, editors, view, child, dispatch)),
             )
             .into_any_element(),
+        Component::Grid { columns, children } => {
+            let width = usize::from(*columns);
+            let mut grid = column().id(id).w_full().gap(px(8.));
+            for cells in children.chunks(width) {
+                let mut line = row().w_full().gap(px(8.));
+                for index in 0..width {
+                    let mut cell = column().min_w_0().flex_1();
+                    if let Some(child) = cells.get(index) {
+                        cell = cell.children(render_node(session, editors, view, *child, dispatch));
+                    }
+                    line = line.child(cell);
+                }
+                grid = grid.child(line);
+            }
+            grid.into_any_element()
+        }
         Component::Text(body) => text(body.clone()).id(id).into_any_element(),
         Component::Status(label) => status(label.clone(), Tone::Neutral)
             .id(id)

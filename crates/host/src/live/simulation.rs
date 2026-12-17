@@ -1,0 +1,89 @@
+//! Only constructed for isolated loopback profiles in smoke and test builds.
+//! Recording never calls a native input API.
+use super::{Arc, AtomicBool, Host, Mutex, Ordering, State};
+use anyhow::{Context, Result};
+use synra_plugin_host::CallError;
+
+#[cfg(test)]
+pub(super) type HeldEvent = (synra_core::plugin_events::DeviceEvent, String);
+
+#[derive(Default)]
+pub(super) struct Simulation {
+    controller: AtomicBool,
+    keys: Mutex<Option<Vec<String>>>,
+    #[cfg(test)]
+    pub messages: Mutex<Option<Vec<Option<HeldEvent>>>>,
+    #[cfg(test)]
+    pub duplicate_next: AtomicBool,
+}
+
+impl Simulation {
+    pub(super) fn mobile(&self) -> bool {
+        self.controller.load(Ordering::Acquire)
+    }
+
+    pub(super) fn records_keys(&self) -> bool {
+        self.keys.lock().is_some()
+    }
+
+    pub(super) fn record(&self, chord: &str) -> Result<Option<String>, CallError> {
+        let mut keys = self.keys.lock();
+        let log = keys
+            .as_mut()
+            .filter(|v| v.len() < 256 && chord.len() <= 64)
+            .ok_or_else(|| CallError::new("unsupported", "key recorder unavailable"))?;
+        log.push(chord.into());
+        Ok(None)
+    }
+}
+
+impl Host {
+    fn loopback_state(&self) -> Result<Arc<State>> {
+        let state = self
+            .running
+            .lock()
+            .as_ref()
+            .context("host stopped")?
+            .state
+            .clone();
+        anyhow::ensure!(state.simulation.is_some(), "requires a loopback profile");
+        Ok(state)
+    }
+
+    /// Present this isolated host as a mobile controller to its guests.
+    pub fn emulate_controller(&self, enabled: bool) -> Result<()> {
+        let state = self.loopback_state()?;
+        state
+            .simulation
+            .as_ref()
+            .unwrap()
+            .controller
+            .store(enabled, Ordering::Release);
+        Ok(())
+    }
+
+    /// Enable the recording adapter. Execution still requires an explicit grant.
+    pub fn record_simulated_keys(&self) -> Result<()> {
+        let state = self.loopback_state()?;
+        state
+            .simulation
+            .as_ref()
+            .unwrap()
+            .keys
+            .lock()
+            .get_or_insert_with(Vec::new);
+        Ok(())
+    }
+
+    pub fn simulated_keys(&self) -> Result<Vec<String>> {
+        let state = self.loopback_state()?;
+        Ok(state
+            .simulation
+            .as_ref()
+            .unwrap()
+            .keys
+            .lock()
+            .clone()
+            .unwrap_or_default())
+    }
+}

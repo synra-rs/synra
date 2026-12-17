@@ -30,6 +30,18 @@ fn unsupported<T>(name: &str) -> Reply<T> {
     ))
 }
 
+impl State {
+    pub(super) fn supports_plugin_capability(&self, name: &str) -> bool {
+        #[cfg(any(test, feature = "test-peer"))]
+        if name == "platform:simulate-keys"
+            && self.simulation.as_ref().is_some_and(|s| s.records_keys())
+        {
+            return true;
+        }
+        super::CapabilityKind::for_name(name) != super::CapabilityKind::Unavailable
+    }
+}
+
 impl NativeAccess {
     fn state(&self) -> Reply<Arc<State>> {
         self.0
@@ -57,6 +69,13 @@ impl Host for NativeAccess {
         synra_plugin_host::SDK_VERSION.into()
     }
     fn host_kind(&self) -> String {
+        #[cfg(any(test, feature = "test-peer"))]
+        if self
+            .state()
+            .is_ok_and(|state| state.simulation.as_ref().is_some_and(|s| s.mobile()))
+        {
+            return "mobile".into();
+        }
         "desktop".into()
     }
     fn locale(&self) -> String {
@@ -67,15 +86,15 @@ impl Host for NativeAccess {
     }
 
     fn can(&self, id: &PluginId, name: &str) -> bool {
-        if super::CapabilityKind::for_name(name) == super::CapabilityKind::Unavailable {
-            return false;
-        }
         let Ok(capability) = Capability::parse(name) else {
             return false;
         };
         let Ok(state) = self.state() else {
             return false;
         };
+        if !state.supports_plugin_capability(name) {
+            return false;
+        }
         let Ok(Some(auth)) = state.db.lock().plugin_ui_snapshot(id.as_str()) else {
             return false;
         };
@@ -83,6 +102,13 @@ impl Host for NativeAccess {
     }
 
     fn platform_capabilities(&self) -> Vec<String> {
+        #[cfg(any(test, feature = "test-peer"))]
+        if self
+            .state()
+            .is_ok_and(|state| state.supports_plugin_capability("platform:simulate-keys"))
+        {
+            return vec!["platform:simulate-keys".into()];
+        }
         Vec::new()
     }
 
@@ -152,7 +178,19 @@ impl Host for NativeAccess {
     fn transfer_cancel(&self, plugin: &PluginId, id: TransferId) -> Reply<()> {
         self.state()?.cancel_attachment(plugin, id)
     }
-    fn platform(&self, _: &PluginId, _: PlatformAction, _: &str) -> Reply<Option<String>> {
+    fn platform(
+        &self,
+        _id: &PluginId,
+        _action: PlatformAction,
+        _argument: &str,
+    ) -> Reply<Option<String>> {
+        #[cfg(any(test, feature = "test-peer"))]
+        if _action == PlatformAction::SimulateKeys
+            && self.can(_id, "platform:simulate-keys")
+            && let Some(sim) = &self.state()?.simulation
+        {
+            return sim.record(_argument);
+        }
         unsupported("platform")
     }
     fn action_declare(&self, _: &PluginId, _: &str, _: &str) -> Reply<()> {

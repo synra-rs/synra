@@ -119,3 +119,32 @@ fn replacing_a_deadline_interrupts_an_existing_wait() {
         },
     ));
 }
+#[test]
+fn concurrent_deadlines_are_ordered_coalesced_and_cancellable() {
+    use std::time::Duration;
+    use synra_plugin_host::host_calls::monotonic_ms;
+    let (lease, changes) = Signal::new();
+    let now = monotonic_ms();
+    lease.refresh_schedule(&[now + 100, now, now]).unwrap();
+    assert!(lease.refresh_schedule(&[now; 17]).is_err());
+    smol::block_on(smol::future::race(
+        async {
+            assert!(changes.changed().await);
+            assert!(changes.changed().await);
+            assert!(monotonic_ms() >= now + 100);
+        },
+        async {
+            smol::Timer::after(Duration::from_secs(3)).await;
+            panic!("lost later deadline");
+        },
+    ));
+    lease.refresh_schedule(&[now]).unwrap();
+    lease.refresh_schedule(&[]).unwrap();
+    assert!(!smol::block_on(smol::future::race(
+        changes.changed(),
+        async {
+            smol::Timer::after(Duration::from_millis(20)).await;
+            false
+        }
+    )));
+}

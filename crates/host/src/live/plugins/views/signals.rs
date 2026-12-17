@@ -64,7 +64,11 @@ impl Signal {
     }
 
     pub(super) fn refresh_at(&self, deadline: u64) -> anyhow::Result<()> {
-        self.deadline.set(deadline)
+        self.deadline.set(&[deadline])
+    }
+
+    pub(super) fn refresh_schedule(&self, deadlines: &[u64]) -> anyhow::Result<()> {
+        self.deadline.set(deadlines)
     }
 
     pub(super) fn active(&self) -> bool {

@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [Core 3f174b0](https://github.com/synra-rs/synra-core/commit/3f174b0a1636c937038a114d10c9760b34f049af) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到这一版。新模板使用 [SDK 6efb203](https://github.com/synra-rs/synra-core/commit/6efb203977daa764e257b4dc3b33eee2ff1c1c81)，两版 WIT 相同。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core d5b6209](https://github.com/synra-rs/synra-core/commit/d5b620937b511ee54af12a5117c8e1c3cd8e328a) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到这一版。新模板使用 [SDK 075a3c4](https://github.com/synra-rs/synra-core/commit/075a3c4a33451b6ae39491726d2109d62fd9447f)，两版 WIT 相同。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -50,7 +50,7 @@ cargo build --locked --release -p synra-desktop
 
 Starter 的链接页接受 HTTP(S) 地址，最多 2,048 个 UTF-8 字节。剪贴板页接受最多 4,096 个字节。两个页面都能通过已配对的宿主往返请求。当前接收端返回能力未开放，不会实际打开链接或写入系统剪贴板。
 
-Starter 等待回执最多 5 秒。对端未安装插件或回执丢失时，页面会恢复操作并提示核实结果。超时后不会自动重发，原操作仍有可能在对端执行。每个页面只允许一个定时刷新请求，最长 60 秒，关闭后自动失效。
+Starter 等待回执最多 5 秒。对端未安装插件或回执丢失时，页面会恢复操作并提示核实结果。超时后不会自动重发，原操作仍有可能在对端执行。每页用一个计时器处理最多 16 个刷新期限，最远可安排到 60 秒后。提交新计划时整批替换，关闭页面后失效。
 
 ### 创建插件
 
@@ -72,6 +72,12 @@ synra-plugin pack --dir dist --out plugin.synra
 只有清单中显式声明 `"optional": true` 的能力允许组件在缺少该授权时导入对应接口。宿主仍逐次校验实际权限。插件用 `host::env_can` 检查当前授权，并处理查询时可能发生的拒绝。未授权的必需导入仍会阻止启动。
 
 在应用仓库运行 `.\scripts\native-template.ps1`，从空目录重建签名示例并在隔离的 GPUI 回环资料中检查两种授权状态、计数、刷新、撤权和卸载。脚本会清理项目与一次性密钥，截图保存在 `target/render-template`。不要把示例签名作为发布者身份证明。
+
+### 独立 Hotkey 插件
+
+将 [Hotkey](https://github.com/synra-rs/synra-plugin-hotkey) 检出到 `../synra-plugin-hotkey`。在本仓库运行 `.\scripts\hotkey.ps1`。使用 `-Plugin` 可指定其他路径，`-HostOnly` 跳过实窗。脚本构建未签名的 `dist/hotkey.synra`，验证两个独立实例的请求去重、乱序响应、超时、关页重开、布局保存与撤权。
+
+测试环境将回环资料中的一个宿主设为控制端，另一端只记录组合键。生产桌面展示接收状态，未开放模拟按键。控制端不保存目标，手机真机尚待验证。截图保存在 `target/render-hotkey`。
 
 ### 独立 Starter 插件
 
@@ -159,7 +165,7 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 | `synra-ui` | 统一主题、文本、按钮、状态标签、原生单行搜索框和插件输入框 |
 | `synra-desktop` | 窗口与 Windows 系统入口、键盘导航、首页、设备页与插件管理、可取消的后台读取、插件节点到自建组件的映射 |
 
-视图开放 Column、Text、Status、Button、EditText 和 SelectFile。Core 校验树结构、嵌套深度、可见文本和本地事件绑定。桌面渲染器按列的子节点顺序映射到同一套 `synra-ui` 控件。插件无法提交脚本、样式、绘制回调或任意宿主命令。可信确认面板由宿主独立绘制。
+视图开放 Column、Grid、Text、Status、Button、EditText 和 SelectFile。Core 校验树结构、嵌套深度、可见文本和本地事件绑定。网格限 2 到 5 列，仅允许按钮作为直接子节点。桌面渲染器按子节点顺序映射到同一套 `synra-ui` 控件。插件无法提交脚本、样式、绘制回调或任意宿主命令。可信确认面板由宿主独立绘制。
 
 `preview.rs` 和真实的 Wasm 页面共用渲染器。每次读取都冻结旧按钮，只有最新结果可发布。刷新失败保留只读画面，撤销会话则清空内容。事件句柄只在宿主进程内使用。打开真实插件时由工作线程调用 WIT，GPUI 只读取已校验的快照。
 
