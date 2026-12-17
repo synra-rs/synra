@@ -14,7 +14,7 @@ const REPORT_INTERVAL: Duration = Duration::from_millis(100);
 
 /// Preserve Unicode in the prompt. Refuse path components, invisible control
 /// characters and directional overrides before presenting a suggested name.
-fn name(raw: &str) -> Option<Arc<str>> {
+pub(in crate::live) fn name(raw: &str) -> Option<Arc<str>> {
     if raw.trim().is_empty()
         || raw.ends_with(['.', ' '])
         || raw.len() > 180
@@ -30,12 +30,13 @@ fn name(raw: &str) -> Option<Arc<str>> {
 }
 
 impl State {
-    pub(in crate::live) fn receive(&self, file: IncomingTransfer, socket: Cancellation) {
+    pub(in crate::live) fn receive(&self, mut file: IncomingTransfer, socket: Cancellation) {
         let Some(id) = self.admit(&file, socket) else {
             let _ = file.refuse(now_ms());
             return;
         };
-        let verified = if self.transfers.wait(id) {
+        let interactive = file.request().wait_for_approval.then_some(&mut file);
+        let verified = if self.transfers.wait(id, interactive) {
             self.store(id, file).ok()
         } else {
             let _ = file.refuse(now_ms());

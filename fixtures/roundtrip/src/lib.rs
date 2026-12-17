@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use synra_plugin_sdk::{Error, Outcome, exports, host};
 
 mod devices;
+mod files;
 mod status;
 
 struct Guest;
@@ -31,6 +32,9 @@ impl exports::synra::plugin::actions::Guest for Guest {
         };
         if name == "check" {
             return status::check(&args);
+        }
+        if matches!(name.as_str(), "sendFile" | "fileStatus" | "cancelFile") {
+            return files::invoke(&name, &args);
         }
         if name == "requestSync" {
             return status::request_sync();

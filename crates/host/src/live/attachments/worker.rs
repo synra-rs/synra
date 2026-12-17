@@ -1,0 +1,93 @@
+//! Bounded worker for hashing, dialing and sending a single user-selected file.
+use std::{
+    cell::Cell,
+    fs::File,
+    sync::atomic::Ordering,
+    time::{Duration, Instant, SystemTime},
+};
+use synra_core::{
+    SendOptions, TransferSender, dial_peer, reading_millis, send_prepared,
+    transfer::{TransferFailure, TransferOutcome},
+};
+use synra_protocol::TraceId;
+use synra_store::sqlite::now_ms;
+
+use super::{Job, State};
+
+impl Job {
+    pub(super) fn run(&self, state: &State, file: File, name: &str, modified: SystemTime) {
+        let outcome = match self.send(state, file, name, modified) {
+            Ok(()) => TransferOutcome::Completed,
+            Err(outcome) => outcome,
+        };
+        self.progress.lock().finish(outcome, now_ms().max(0) as u64);
+    }
+
+    fn send(
+        &self,
+        state: &State,
+        file: File,
+        name: &str,
+        modified: SystemTime,
+    ) -> Result<(), TransferOutcome> {
+        use TransferFailure::*;
+        use TransferOutcome::{Cancelled, Failed};
+        let binding = &self.binding;
+        if !binding.current(state) || !binding.online(state) {
+            return Err(Failed(Authorization));
+        }
+        if file.metadata().and_then(|meta| meta.modified()).ok() != Some(modified) {
+            return Err(Failed(FileIo));
+        }
+        let next = Cell::new(Instant::now());
+        let cancelled = || {
+            if self.cancel.load(Ordering::Acquire) || state.stop.is_cancelled() {
+                return true;
+            }
+            if Instant::now() < next.get() {
+                return false;
+            }
+            next.set(Instant::now() + Duration::from_millis(100));
+            !binding.current(state)
+        };
+        let size = self.progress.lock().total().bytes;
+        let mut sender =
+            TransferSender::from_selection(file, name, size, cancelled).map_err(|_| {
+                if self.cancel.load(Ordering::Acquire) {
+                    Cancelled
+                } else {
+                    Failed(FileIo)
+                }
+            })?;
+        if !binding.current(state) || !binding.online(state) || cancelled() {
+            return Err(Cancelled);
+        }
+        let (config, mut flags) = state.kernel.lock().dialling_parts();
+        flags.timeout = Some(Duration::from_secs(2));
+        let mut link = dial_peer(
+            &config,
+            flags,
+            binding.address,
+            binding.peer,
+            reading_millis(now_ms()),
+        )
+        .map_err(|_| Failed(Connection))?
+        .into_link();
+        if !binding.current(state) || !binding.online(state) || cancelled() {
+            return Err(Cancelled);
+        }
+        let mut options = SendOptions::new(
+            TraceId::new(),
+            now_ms(),
+            Instant::now() + Duration::from_secs(1800),
+        );
+        options.interactive_review = true;
+        options.idle_timeout = Duration::from_secs(120);
+        self.progress.lock().start();
+        send_prepared(&mut link, &mut sender, options, cancelled, |confirmed| {
+            self.progress.lock().acknowledge(confirmed);
+        })
+        .map_err(|error| TransferOutcome::from(&error))?;
+        Ok(())
+    }
+}

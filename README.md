@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前验证使用 [Core d973479](https://github.com/synra-rs/synra-core/commit/d97347904fe578870cab97fa813f3b89cd34151b)。编译插件时请使用同一修订的 SDK 和 CLI。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前验证使用 [Core 6e7cdf7](https://github.com/synra-rs/synra-core/commit/6e7cdf713364562f80884df0e8220215d34065d3)。编译插件时请使用同一修订的 SDK 和 CLI。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -32,7 +32,7 @@ cargo build --locked --release -p synra-desktop
 3. 选择“接收附件”后才创建独立目录，保存到 `<资料目录>/inbox/incoming-*/file-<原文件名>`。同名文件分开存放。取消、断线、解除配对和校验失败会清理未完成的文件。
 4. 首页显示进度和本次运行最近 32 条结束记录。重启后历史清空，已保存的文件仍在收件箱。宿主不自动打开文件。
 
-普通构建尚无任意附件发送入口。发送和打开文件的业务交互留给插件。可通过下方 `--smoke-pair` 验证回环发送，附件测试发送端仅在测试或显式启用 `test-peer` 时编译。外部打开包和分享链接、移动端尚未接入。
+普通构建中的宿主已提供受控发送接口。业务插件负责发起请求，GPUI 前台文件选择器尚待接入。`--smoke-pair` 的直接发送夹具只在测试或显式启用 `test-peer` 时编译。外部打开包、分享链接和移动端尚未接入。
 
 ## 本地 Wasm 插件
 
@@ -53,6 +53,18 @@ cargo build --locked --release -p synra-desktop
 - `device:send:<设备 ID>` 或 `device:send:*` 控制定向发送。只允许发送本插件声明的事件。`device_send` 成功表示进入本机发送队列。设备离线、权限失效或队列满时可立即拒绝。
 - `event:subscribe:…` 控制订阅。接收插件必须已启用，声明对应的 `handles`，并在实际执行时仍然获准。`event:emit:…` 用于本机事件。订阅和发送独立授权。
 - `Host::plugin_events` 分别提供对端入队结果与本机回调记录。诊断只保留近期请求、追踪 ID、目标和状态等元数据。确定业务结果还需组件收到并匹配对应响应。超时后宿主不重发。
+
+### 通过插件发附件
+
+可信调用方在用户明确选定文件和接收设备后，在后台调用 `Host::approve_attachment`，保持 `ApprovedFile` 存活到组件消费其 `handle()`。放弃选择时直接释放。不要将插件提供的路径传给此接口。
+
+| SDK 调用 | 授权 | 结果 |
+| --- | --- | --- |
+| `transfer_send(handle)` | `file:transfer:send` 及绑定设备的 `device:send` | 一次性句柄换取任务 ID，目标已锁定 |
+| `transfer_status(id)` | `file:transfer:read` | 当前插件对应任务的 `state`、`acknowledged`、`total` |
+| `transfer_cancel(id)` | `file:transfer:send` | 请求中止。随后查终态，已完成的任务保持原结果 |
+
+状态按 `queued`、`transferring`、`cancelling` 和终态 `completed`、`failed`、`cancelled` 区分。只有接收端校验并回复后才显示 `completed`。记录限本次运行、同一插件与授权修订。组件得不到文件内容或本机路径。旧版带三个参数的 `transfer_send` 已移除，需要使用对应 SDK 重编译。
 
 ### 对端状态与插件同步
 
@@ -76,6 +88,8 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 `targets` 用例在独立数据库写入不同平台的配对记录，验证插件读取的是设备种类。Android 和 iOS 均显示为 `mobile`，未知平台暂不返回。离线设备仍可见，屏蔽或解除配对后从列表消失。
 
 `check` 和 `requestSync` 用例验证异步检查及请求宿主确认。覆盖切换目标、失权、超时、用户拒收、磁盘篡改、签名校验、送达后单独安装和授权。`--smoke-pair` 还通过真实 GPUI 窗口测试键盘选设备、取消和重新确认。
+
+`sendFile`、`fileStatus`、`cancelFile` 用例由测试宿主代替前台选取文件，通过真实 SDK 组件和回环连接验证传输、取消和隔离。需要分别核对发送权限和进度读取权限。
 
 运行 `.\scripts\measure-plugin.ps1 -Samples 20` 测量 Release 宿主。每次启动独立测试进程，使用全新资料，依次记录审核到安装、授权到激活、停用后重新启用三段耗时。各段计到宿主发布对应状态，包含等待快照的时间，排除外部构建、设备配对和人工操作。输出 `target/plugin-*.csv`，含组件摘要与每次耗时，单位为毫秒。该测试使用无窗口宿主。
 

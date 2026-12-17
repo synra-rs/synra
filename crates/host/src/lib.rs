@@ -4,6 +4,7 @@ mod live;
 mod session;
 
 pub use devices::Catalog;
+pub use live::ApprovedFile;
 #[cfg(any(test, feature = "test-peer"))]
 pub use live::fixture::{plugin_fixture, storage_fixture};
 pub use live::plugins::CapabilityKind;

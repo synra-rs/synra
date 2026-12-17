@@ -32,7 +32,7 @@ fn expiry_refuses_approval_even_if_no_one_is_subscribed() {
     let id = row.id;
     assert!(ledger.register(row, Cancellation::new()));
     assert!(ledger.decide(Accept(id)).is_err());
-    assert!(!ledger.wait(id));
+    assert!(!ledger.wait(id, None));
     ledger.finish(id, None);
     assert_eq!(ledger.snapshot()[0].status, Expired);
     assert!(ledger.decide(Decline(id)).is_err());

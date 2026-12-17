@@ -20,6 +20,7 @@ use synra_protocol::{PluginId, RequestId};
 use synra_store::SynraDb;
 
 use super::{Host, State};
+pub(super) use access::permits;
 pub use catalog::{
     Capability, CapabilityKind, PackageReview, PluginCard, PluginKey, PluginLibrary,
 };

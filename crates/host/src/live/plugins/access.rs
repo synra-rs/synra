@@ -5,7 +5,7 @@ use std::sync::{Arc, Weak};
 use synra_capability::Capability;
 use synra_plugin_api::DeviceTarget;
 use synra_plugin_host::host_calls::{CallError, Host, PlatformAction};
-use synra_protocol::PluginId;
+use synra_protocol::{PluginId, RequestId, TransferId};
 use synra_store::{SynraDb, sqlite::now_ms};
 
 use super::State;
@@ -13,7 +13,10 @@ use super::State;
 pub(super) struct NativeAccess(pub(super) Weak<State>);
 type Reply<T> = Result<T, CallError>;
 
-fn permits(grants: &[synra_store::PluginGrantRow], requested: &Capability) -> bool {
+pub(in crate::live) fn permits(
+    grants: &[synra_store::PluginGrantRow],
+    requested: &Capability,
+) -> bool {
     grants.iter().any(|row| {
         row.granted
             && Capability::parse(&row.capability).is_ok_and(|grant| grant.matches(requested))
@@ -140,11 +143,14 @@ impl Host for NativeAccess {
     fn fetch(&self, _: &PluginId, _: &str) -> Reply<String> {
         unsupported("fetch")
     }
-    fn transfer_send(&self, _: &PluginId, _: &str, _: &str, _: &str) -> Reply<String> {
-        unsupported("transfer-send")
+    fn transfer_send(&self, plugin: &PluginId, handle: RequestId, limit: u32) -> Reply<TransferId> {
+        self.state()?.send_attachment(plugin, handle, limit)
     }
-    fn transfer_status(&self, _: &PluginId, _: &str) -> Reply<String> {
-        unsupported("transfer-status")
+    fn transfer_status(&self, plugin: &PluginId, id: TransferId) -> Reply<String> {
+        self.state()?.attachment_status(plugin, id)
+    }
+    fn transfer_cancel(&self, plugin: &PluginId, id: TransferId) -> Reply<()> {
+        self.state()?.cancel_attachment(plugin, id)
     }
     fn platform(&self, _: &PluginId, _: PlatformAction, _: &str) -> Reply<Option<String>> {
         unsupported("platform")

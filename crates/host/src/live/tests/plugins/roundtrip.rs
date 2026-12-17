@@ -1,5 +1,6 @@
 //! Run scripts/roundtrip.ps1 to encode the SDK guest with the matching Core CLI.
 mod devices;
+mod files;
 mod incoming;
 mod notifications;
 mod status;
@@ -44,14 +45,18 @@ fn approve(host: &Host, installed: PluginCard, except: &str) -> Result<PluginCar
         .filter(|name| !name.starts_with(except))
         .collect();
     let previous = installed.key.revision;
+    let id = installed.key.id.clone();
     host.manage_plugin(Consent(installed.key, grants))?;
-    Ok(card(host, |p| p.approved && p.key.revision != previous))
+    Ok(card(host, |p| {
+        p.key.id == id && p.approved && p.key.revision != previous
+    }))
 }
 
 fn run(host: &Host, installed: PluginCard, except: &str) -> Result<PluginCard> {
     let ready = approve(host, installed, except)?;
+    let key = ready.key.id.clone();
     host.manage_plugin(Enable(ready.key))?;
-    Ok(card(host, |p| p.active))
+    Ok(card(host, |p| p.key.id == key && p.active))
 }
 
 fn until(

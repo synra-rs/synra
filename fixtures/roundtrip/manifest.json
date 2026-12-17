@@ -23,6 +23,12 @@
       "cap": "device:send:*"
     },
     {
+      "cap": "file:transfer:send"
+    },
+    {
+      "cap": "file:transfer:read"
+    },
+    {
       "cap": "storage:local:write"
     },
     {
@@ -33,6 +39,15 @@
     }
   ],
   "actions": [
+    {
+      "name": "sendFile"
+    },
+    {
+      "name": "fileStatus"
+    },
+    {
+      "name": "cancelFile"
+    },
     {
       "name": "targets"
     },

@@ -66,7 +66,7 @@ impl State {
         let slot = Slot::claim()?;
         let ticket = probe.request_id();
         let state = Arc::clone(self);
-        let mut workers = self.probes.lock();
+        let mut workers = self.outbound_workers.lock();
         if self.stop.is_cancelled() {
             return Err(CallError::new("stopped", "宿主已停止"));
         }

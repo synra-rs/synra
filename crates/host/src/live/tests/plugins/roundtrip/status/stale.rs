@@ -24,7 +24,7 @@ fn a_slow_peer_does_not_block_actions_or_override_a_new_target() -> Result<()> {
     let new = begin(&a, &key, selected, None)?;
     reply(&a, selected, new, json!({"status":"missing"}))?;
     drop(barrier);
-    caller.probes.lock().join(LIMIT)?;
+    caller.outbound_workers.lock().join(LIMIT)?;
     assert!(caller.events.missing_peer(&key.id, old).is_err());
     assert_eq!(caller.events.missing_peer(&key.id, new)?, selected);
     assert_eq!(caller.events.report().delivered, 1);
@@ -50,7 +50,7 @@ fn revocation_and_reenable_each_invalidate_inflight_replies() -> Result<()> {
     a.manage_plugin(Enable(stopped.key))?;
     let replacement = card(&a, |p| p.active);
     drop(barrier);
-    caller.probes.lock().join(LIMIT)?;
+    caller.outbound_workers.lock().join(LIMIT)?;
     assert!(caller.events.missing_peer(&key.id, old).is_err());
 
     let barrier = remote.db.lock();
@@ -69,7 +69,7 @@ fn revocation_and_reenable_each_invalidate_inflight_replies() -> Result<()> {
         &digest,
     )?;
     drop(barrier);
-    caller.probes.lock().join(LIMIT)?;
+    caller.outbound_workers.lock().join(LIMIT)?;
     assert!(caller.events.missing_peer(&key.id, revoked).is_err());
     assert_eq!(caller.events.report().delivered, 0);
     assert!(db.storage_get(ORIGINAL, "peer-status")?.is_none());
@@ -88,7 +88,10 @@ fn an_unanswered_request_is_a_timeout_and_never_an_installation_offer() -> Resul
     let remote = state(&b);
     let barrier = remote.db.lock();
     let ticket = begin(&a, &key, peer, None)?;
-    caller.probes.lock().join(Duration::from_secs(9))?;
+    caller
+        .outbound_workers
+        .lock()
+        .join(Duration::from_secs(9))?;
     drop(barrier);
     reply(&a, peer, ticket, json!({"error":"timeout"}))?;
     assert!(caller.events.missing_peer(&key.id, ticket).is_err());

@@ -37,6 +37,8 @@ pub enum CapabilityKind {
     Devices,
     WatchDevices,
     Send,
+    SendFile,
+    ReadTransfer,
     Emit,
     Subscribe,
     Log,
@@ -46,6 +48,8 @@ pub enum CapabilityKind {
 impl CapabilityKind {
     pub(super) fn for_name(name: &str) -> Self {
         match name {
+            "file:transfer:send" => Self::SendFile,
+            "file:transfer:read" => Self::ReadTransfer,
             "storage:local:read" => Self::ReadLocal,
             "storage:local:write" => Self::WriteLocal,
             "storage:local:*" => Self::LocalStorage,

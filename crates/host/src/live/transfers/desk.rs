@@ -77,7 +77,11 @@ impl Desk {
         true
     }
 
-    pub(super) fn wait(&self, id: RequestId) -> bool {
+    pub(super) fn wait(
+        &self,
+        id: RequestId,
+        mut interactive: Option<&mut synra_core::listener::IncomingTransfer>,
+    ) -> bool {
         let mut ledger = self.ledger.lock();
         while let Some(entry) = ledger.active.iter_mut().find(|entry| entry.row.id == id) {
             if entry.row.status != TransferState::Pending {
@@ -88,7 +92,23 @@ impl Desk {
                 entry.row.status = TransferState::Expired;
                 return false;
             }
-            self.changed.wait_for(&mut ledger, remaining);
+            if let Some(file) = interactive.as_mut() {
+                // The waiting socket can close before a user makes a decision.
+                // Keep all socket waits outside the transfer ledger.
+                drop(ledger);
+                let waiting = file.sender_waiting();
+                ledger = self.ledger.lock();
+                if !waiting {
+                    if let Some(entry) = ledger.active.iter_mut().find(|entry| entry.row.id == id)
+                        && entry.row.status.active()
+                    {
+                        entry.row.status = TransferState::Cancelling;
+                    }
+                    return false;
+                }
+            } else {
+                self.changed.wait_for(&mut ledger, remaining);
+            }
         }
         false
     }

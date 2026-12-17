@@ -13,6 +13,7 @@ use synra_protocol::{PluginId, TransferId};
 use super::{Host, State};
 use crate::{DeviceId, RequestId};
 pub(super) use desk::Desk;
+pub(super) use receive::name as file_name;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransferState {

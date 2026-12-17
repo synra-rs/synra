@@ -1,5 +1,6 @@
 //! One profile, one kernel and one set of workers per application.
 mod actions;
+mod attachments;
 #[cfg(any(test, feature = "test-peer"))]
 pub(crate) mod fixture;
 mod network;
@@ -27,6 +28,7 @@ use synra_core::{DiscoveryService, SharedHost, supervisor::Cancellation};
 use synra_store::SynraDb;
 
 pub use actions::PairingAction;
+pub use attachments::ApprovedFile;
 pub use profile::Profile;
 use projection::Hub;
 pub use projection::{Snapshot, Subscription};
@@ -65,7 +67,8 @@ struct State {
     events: Arc<synra_core::plugin_events::EventService>,
     outgoing: async_channel::Sender<synra_core::plugin_events::DeviceEvent>,
     send_report: Mutex<plugins::SendReport>,
-    probes: Mutex<Workers>,
+    outbound_workers: Mutex<Workers>,
+    attachments: Mutex<attachments::Ledger>,
     syncing: AtomicBool,
     directory: PathBuf,
     discovery: Arc<Mutex<DiscoveryService>>,
@@ -121,7 +124,7 @@ impl Host {
         );
         runtime
             .state
-            .probes
+            .outbound_workers
             .lock()
             .join(timeout.saturating_sub(started.elapsed()))?;
         let transfers = runtime.state.transfers.snapshot();
