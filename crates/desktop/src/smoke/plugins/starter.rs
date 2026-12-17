@@ -3,6 +3,8 @@ use super::*;
 use std::path::PathBuf;
 use synra_host::{Host, PluginAction, PluginCard, view::Component};
 
+mod input;
+
 fn grants(card: &PluginCard) -> Vec<String> {
     card.capabilities
         .iter()
@@ -127,11 +129,12 @@ pub(super) async fn run(
     click(cx, 8)?;
     ready(view, cx, "Starter links", |_| true).await?;
     ensure!(view.read_with(cx, |v, _| has_text(v, 19, "链接"))?);
-    draw(cx, "starter-links.png")?;
+    input::run(view, peer, cx, &draw, &click, &key).await?;
     click(cx, 5)?;
     ready(view, cx, "Starter change target", |_| true).await?;
     ensure!(view.read_with(cx, |v, _| has_text(v, 4, "选择")
-        && !has_text(v, 20, "Pocket"))?);
+        && !has_text(v, 20, "Pocket")
+        && v.plugins.editors.get(26).is_none())?);
     key(cx, "escape")?;
     manage(cx, PluginAction::Revoke(current(cx)?.key))?;
     ready(view, cx, "Starter revoke", |p| {

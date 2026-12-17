@@ -46,7 +46,9 @@ impl Workspace {
     ) {
         let key = &event.keystroke;
         let devices = self.page == Page::Devices;
-        if devices && self.field.read(cx).composing() {
+        if (devices && self.field.read(cx).composing())
+            || self.plugins.editors.composing(window, cx)
+        {
             return;
         }
         match key.key.as_str() {

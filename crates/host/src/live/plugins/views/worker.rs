@@ -2,12 +2,12 @@ use std::sync::Arc;
 
 use crate::live::State;
 use anyhow::{Context, Result, bail, ensure};
-use synra_plugin_api::view::{ViewCall, ViewEffect};
+use synra_plugin_api::view::{ViewCall, ViewEffect, ViewInput, valid_submission};
 use synra_plugin_host::{CallOutcome, Work};
 use synra_protocol::{PluginId, RequestId};
 
 use super::super::{Manager, PluginKey};
-use super::{Frame, Lease, Operation, Request, ViewSignals};
+use super::{Frame, Gesture, Lease, Operation, Request, ViewSignals};
 use crate::view::{Component, Tree, View};
 
 pub(crate) struct Page {
@@ -137,21 +137,32 @@ impl Page {
         if let Operation::Activate {
             revision,
             node,
-            file,
+            gesture,
         } = operation
         {
             ensure!(self.revision == *revision, "按钮已过期");
             let tree = self.tree.take().context("请重新读取页面")?;
             let binding = tree.activation(*node).context("按钮不可用")?;
-            let approved = match (tree.component(*node), file.take()) {
-                (Some(Component::Button { .. }), None) => None,
-                (Some(Component::SelectFile { target, .. }), Some(file))
+            let (approved, input) = match (
+                tree.component(*node),
+                std::mem::replace(gesture, Gesture::Press),
+            ) {
+                (Some(Component::Button { .. }), Gesture::Press) => (None, ViewInput::Press),
+                (Some(Component::EditText { max_bytes, .. }), Gesture::Submit(text))
+                    if valid_submission(&text, *max_bytes) =>
+                {
+                    (None, ViewInput::Submitted(text))
+                }
+                (Some(Component::SelectFile { target, .. }), Gesture::File(file))
                     if file.peer() == *target =>
                 {
-                    Some(file.approve()?)
+                    let approved = file.approve()?;
+                    let handle = approved.handle();
+                    (Some(approved), ViewInput::Attachment(handle))
                 }
-                _ => bail!("文件选择与当前按钮不匹配"),
+                _ => bail!("输入与当前控件不匹配"),
             };
+            let press = matches!(input, ViewInput::Press);
             let (outcome, probe) = super::sync::capture(|| {
                 self.call(
                     manager,
@@ -160,15 +171,14 @@ impl Page {
                         node: *node,
                         binding: binding.into(),
                         request: *revision,
-                        attachment: approved.as_ref().map(crate::ApprovedFile::handle),
+                        input,
                     },
                 )
             });
-            let file_gesture = approved.is_some();
             drop(approved);
             if let Some(ticket) = probe {
                 self.probe = None;
-                if !file_gesture
+                if press
                     && matches!(
                         outcome,
                         Ok(CallOutcome::Effect(
@@ -184,7 +194,7 @@ impl Page {
                 CallOutcome::Effect(ViewEffect::Refresh) => {}
                 CallOutcome::Effect(ViewEffect::RequestSync(ticket)) => {
                     ensure!(
-                        !file_gesture && self.probe.take() == Some((self.generation, ticket)),
+                        press && self.probe.take() == Some((self.generation, ticket)),
                         "请在当前插件页面重新检查设备"
                     );
                     let plan = state.plan_for_receipt(self.key.clone(), ticket)?;

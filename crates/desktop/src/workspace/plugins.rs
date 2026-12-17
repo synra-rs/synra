@@ -11,6 +11,7 @@ mod sync;
 
 #[derive(Default)]
 pub(crate) struct Panel {
+    pub editors: crate::renderer::Editors,
     pub surface: Option<synra_host::PluginPage>,
     pub file: Option<synra_host::FileChoice>,
     file_expiry: Option<Task<()>>,
@@ -34,6 +35,7 @@ pub(crate) struct Panel {
 
 impl Panel {
     pub fn clear_draft(&mut self) {
+        self.editors.clear();
         self.clear_sync();
         self.page_watch = None;
         self.deferred_refresh = false;

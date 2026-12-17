@@ -6,6 +6,7 @@ use super::{Source, Workspace};
 impl Workspace {
     #[cfg(any(windows, feature = "smoke"))]
     pub(crate) fn suspend_surface(&mut self, cx: &mut Context<Self>) {
+        self.plugins.editors.clear();
         self.plugins.clear_sync();
         self.plugins.page_request = None;
         self.plugins.file_expiry = None;
@@ -49,6 +50,7 @@ impl Workspace {
                         if let Some(changes) = page.take_changes() {
                             this.watch_surface(changes, cx);
                         }
+                        this.plugins.editors.reconcile(Some(&page), cx);
                         this.plugins.surface = Some(page);
                     }
                     Err(error) => this.plugins.error = Some(error.to_string()),
@@ -64,6 +66,22 @@ impl Workspace {
             return;
         }
         if let Some(page) = &mut self.plugins.surface {
+            if let Some(editor) = self.plugins.editors.get(event.node()) {
+                let Some(text) = editor.read(cx).draft() else {
+                    self.plugins.notice = Some("请先完成单行文本输入".into());
+                    cx.notify();
+                    return;
+                };
+                let request = page.submit_text(event, text.to_owned());
+                if request.is_ok() {
+                    self.plugins.editors.clear();
+                }
+                self.plugins.notice = None;
+                self.await_surface(request, cx);
+                return;
+            }
+            self.plugins.notice = None;
+            self.plugins.editors.clear();
             match page.begin_file(event) {
                 Ok(Some(request)) => self.choose_attachment(request, cx),
                 Ok(None) => {
@@ -111,6 +129,9 @@ impl Workspace {
                                 }
                             }
                         }
+                        this.plugins
+                            .editors
+                            .reconcile(this.plugins.surface.as_ref(), cx);
                         cx.notify();
                     });
                 }));

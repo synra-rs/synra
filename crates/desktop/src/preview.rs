@@ -65,14 +65,18 @@ impl Preview {
     pub fn render(&self, cx: &mut Context<Workspace>) -> Div {
         let weak = cx.weak_entity();
         let active = self.session.view().is_some();
-        let panel = renderer::content(&self.session, move |event, _, cx| {
-            let _ = weak.update(cx, |this, cx| {
-                if let Some(preview) = &mut this.preview {
-                    preview.activate(&event);
-                    cx.notify();
-                }
-            });
-        });
+        let panel = renderer::content(
+            &self.session,
+            &renderer::Editors::default(),
+            move |event, _, cx| {
+                let _ = weak.update(cx, |this, cx| {
+                    if let Some(preview) = &mut this.preview {
+                        preview.activate(&event);
+                        cx.notify();
+                    }
+                });
+            },
+        );
         row()
             .justify_center()
             .flex_1()

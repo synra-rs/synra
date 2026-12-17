@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [Core bc5c46b](https://github.com/synra-rs/synra-core/commit/bc5c46b87a19c4d15e763906828cc159efff4100) 放在相邻的 `../synra-core`。Starter 的 SDK 和 CLI 固定到这一版。Hotkey、Touchpad 使用 [e9c2910](https://github.com/synra-rs/synra-core/commit/e9c2910b16e0012602772bd0df7477dd41b34c70)，新模板使用 [SDK e598589](https://github.com/synra-rs/synra-core/commit/e59858961d221b0bb60b8217f1abdf8bc4d5b48a)。这三版 WIT 相同。早于同步请求协议的组件需重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core 0f607e3](https://github.com/synra-rs/synra-core/commit/0f607e32c49602efb533e722543a567878f49c1a) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到这一版。新模板使用 [SDK 8ddd489](https://github.com/synra-rs/synra-core/commit/8ddd489fae07f26e04220c748295f6011df08f9c)，两版 WIT 相同。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -43,6 +43,12 @@ cargo build --locked --release -p synra-desktop
 3. 宿主提供插件私有存储、已配对且未屏蔽的设备列表、日志元数据、本机事件和定向设备消息。没有接入的能力显示“暂不支持”。插件还不能广播或调用系统动作。
 4. 停用后可调整授权、卸载或选择更高版本的包升级。升级须保持发布者 ID 和签名指纹一致，未签名包也必须重新审核。升级后清空旧授权。撤销权限会停止运行，卸载还会删除插件文件及该插件的本地数据。
 5. 对已签名的包可单独信任或吊销密钥。信任密钥不会授予插件能力。吊销会停用使用这把密钥的全部插件。
+
+### 填写插件表单
+
+每页最多 8 个单行输入框。输入、撤销和输入法组词由宿主管理，只有点击“提交给插件”才把该字段的文本交给插件。刷新时保留相同字段的草稿，提交、切换目标或离开页面会清空草稿。超长或多行粘贴会被拒绝，修改后再提交。
+
+Starter 的链接页接受 HTTP(S) 地址，最多 2,048 个 UTF-8 字节。剪贴板页接受最多 4,096 个字节。两个页面都能通过已配对的宿主往返请求。当前接收端返回能力未开放，不会实际打开链接或写入系统剪贴板。
 
 ### 创建插件
 
@@ -148,10 +154,10 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 | --- | --- |
 | `synra-host` | 管理资料和身份、发现、监听、配对、附件确认与存储、状态快照、取消与退出。管理插件安装、授权、Wasm 实例、动作和定向事件。校验和撤销视图会话。无窗口依赖 |
 | `synra-plugin-ui::view`（Core） | 约束视图结构、文本和按钮事件，输出平台无关的只读快照 |
-| `synra-ui` | 统一主题、文本、按钮、状态标签、原生单行搜索框 |
+| `synra-ui` | 统一主题、文本、按钮、状态标签、原生单行搜索框和插件输入框 |
 | `synra-desktop` | 窗口与 Windows 系统入口、键盘导航、首页、设备页与插件管理、可取消的后台读取、插件节点到自建组件的映射 |
 
-视图开放 Column、Text、Status、Button 和 SelectFile。Core 校验树结构、嵌套深度、可见文本和本地事件绑定。桌面渲染器按列的子节点顺序映射到同一套 `synra-ui` 控件。插件无法提交脚本、样式、绘制回调或任意宿主命令。可信确认面板由宿主独立绘制。
+视图开放 Column、Text、Status、Button、EditText 和 SelectFile。Core 校验树结构、嵌套深度、可见文本和本地事件绑定。桌面渲染器按列的子节点顺序映射到同一套 `synra-ui` 控件。插件无法提交脚本、样式、绘制回调或任意宿主命令。可信确认面板由宿主独立绘制。
 
 `preview.rs` 和真实的 Wasm 页面共用渲染器。每次读取都冻结旧按钮，只有最新结果可发布。刷新失败保留只读画面，撤销会话则清空内容。事件句柄只在宿主进程内使用。打开真实插件时由工作线程调用 WIT，GPUI 只读取已校验的快照。
 

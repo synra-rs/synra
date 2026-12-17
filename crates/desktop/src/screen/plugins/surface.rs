@@ -10,12 +10,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Div {
         let weak = cx.weak_entity();
-        let guest = crate::renderer::content(session, move |event, window, cx| {
-            let _ = weak.update(cx, |this, cx| {
-                this.focus_page(window, cx);
-                this.activate_surface(&event, cx);
+        let guest =
+            crate::renderer::content(session, &self.plugins.editors, move |event, window, cx| {
+                let _ = weak.update(cx, |this, cx| {
+                    if this.plugins.editors.composing(window, cx) {
+                        return;
+                    }
+                    this.focus_page(window, cx);
+                    this.activate_surface(&event, cx);
+                });
             });
-        });
         column()
             .flex_1()
             .min_h_0()

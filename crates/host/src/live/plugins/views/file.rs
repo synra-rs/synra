@@ -73,7 +73,7 @@ impl PluginPage {
         self.submit(Operation::Activate {
             revision: self.revision,
             node: choice.click.node,
-            file: Some(Box::new(choice.selection)),
+            gesture: super::Gesture::File(Box::new(choice.selection)),
         })
     }
 }

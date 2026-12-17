@@ -1,4 +1,4 @@
-use super::Search;
+use super::TextField;
 use crate::palette::*;
 use gpui::{
     Bounds, ElementInputHandler, Entity, Pixels, ShapedLine, TextAlign, TextRun, canvas, div, fill,
@@ -38,7 +38,7 @@ pub(super) fn lens() -> impl IntoElement {
         }))
 }
 
-pub(super) fn line(field: Entity<Search>) -> impl IntoElement {
+pub(super) fn line(field: Entity<TextField>) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, _, window, cx| {

@@ -61,7 +61,9 @@ impl Guest for super::Guest {
             return peer::activate(event);
         }
         if event.binding == "attach" {
-            let handle = event.attachment.ok_or(ViewError::Rejected)?;
+            let synra_plugin_sdk::views::ViewInput::Attachment(handle) = event.input else {
+                return Err(ViewError::Rejected);
+            };
             let Outcome::Ok(id) = host::transfer_send(&handle) else {
                 return Err(ViewError::Rejected);
             };
@@ -71,7 +73,7 @@ impl Guest for super::Guest {
         if event.node != 4
             || event.binding != "increment"
             || event.request == 0
-            || event.attachment.is_some()
+            || !matches!(event.input, synra_plugin_sdk::views::ViewInput::Press)
         {
             return Err(ViewError::Rejected);
         }

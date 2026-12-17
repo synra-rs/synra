@@ -14,7 +14,7 @@ use gpui::{
 
 pub struct QueryChanged(pub String);
 
-pub struct Search {
+pub struct TextField {
     label: SharedString,
     focus: FocusHandle,
     buffer: Buffer,
@@ -22,18 +22,28 @@ pub struct Search {
     undo: VecDeque<Buffer>,
     redo: Vec<Buffer>,
     dragging: bool,
+    limit: Option<usize>,
+    error: Option<String>,
 }
 
-impl EventEmitter<QueryChanged> for Search {}
+impl EventEmitter<QueryChanged> for TextField {}
 
-impl Focusable for Search {
+impl Focusable for TextField {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
     }
 }
 
-impl Search {
-    pub fn new(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
+impl TextField {
+    pub fn search(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
+        Self::new(label, None, cx)
+    }
+
+    pub fn entry(label: impl Into<SharedString>, limit: usize, cx: &mut Context<Self>) -> Self {
+        Self::new(label, Some(limit.min(4096)), cx)
+    }
+
+    fn new(label: impl Into<SharedString>, limit: Option<usize>, cx: &mut Context<Self>) -> Self {
         Self {
             label: label.into(),
             focus: cx.focus_handle().tab_stop(true),
@@ -42,11 +52,35 @@ impl Search {
             undo: VecDeque::new(),
             redo: Vec::new(),
             dragging: false,
+            limit,
+            error: None,
         }
     }
 
     pub fn composing(&self) -> bool {
         self.buffer.marked.is_some()
+    }
+
+    /// Only a committed, nonempty draft may be submitted. The guest never observes edits.
+    pub fn draft(&self) -> Option<&str> {
+        (!self.composing() && self.error.is_none() && !self.buffer.text.trim().is_empty())
+            .then_some(self.buffer.text.as_str())
+    }
+
+    fn accept_edit(
+        &mut self,
+        range: &Option<std::ops::Range<usize>>,
+        value: &str,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if let Some(limit) = self.limit
+            && !self.buffer.fits(range.clone(), value, limit)
+        {
+            self.error = Some(format!("修改未应用，请输入不超过 {limit} 字节的单行文本"));
+            cx.notify();
+            return false;
+        }
+        true
     }
 
     fn remember(&mut self) {
@@ -60,8 +94,13 @@ impl Search {
     }
 
     fn changed(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.error = None;
+        self.notify_input(window, cx);
+    }
+
+    fn notify_input(&self, window: &Window, cx: &mut Context<Self>) {
         window.notify_text_input_changed(&self.focus);
-        if !self.composing() {
+        if self.limit.is_none() && !self.composing() {
             cx.emit(QueryChanged(self.buffer.text.clone()));
         }
         cx.notify();
@@ -84,10 +123,10 @@ impl Search {
     }
 }
 
-impl Render for Search {
+impl Render for TextField {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        row()
-            .id("query")
+        let field = row()
+            .id("text-field")
             .w_full()
             .h(px(40.))
             .px(px(12.))
@@ -136,13 +175,22 @@ impl Render for Search {
                 MouseButton::Left,
                 cx.listener(|this, _, _, _| this.dragging = false),
             )
-            .child(paint::lens())
+            .when(self.limit.is_none(), |row| row.child(paint::lens()))
             .child(
                 gpui::div()
                     .flex_1()
                     .min_w_0()
                     .overflow_hidden()
                     .child(paint::line(cx.entity())),
-            )
+            );
+        if let Some(error) = &self.error {
+            crate::column()
+                .w_full()
+                .child(field)
+                .child(crate::caption(error.clone()))
+                .into_any_element()
+        } else {
+            field.into_any_element()
+        }
     }
 }

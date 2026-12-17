@@ -80,18 +80,24 @@ fn two_starters_correlate_page_results_and_refuse_unavailable_effects() -> Resul
     for (node, expected) in [
         (30, "对端已响应"),
         (31, "对端未开放"),
+        (26, "对端未开放"),
         (32, "对端未开放"),
         (33, "对端未开放"),
+        (27, "对端未开放"),
         (34, "对端未开放"),
         (35, "暂不支持"),
     ] {
-        if node == 32 {
+        if node == 26 {
             press(&mut page, 23)?;
-        } else if node == 34 {
+        } else if node == 27 {
             press(&mut page, 25)?;
             press(&mut page, 24)?;
         }
-        press(&mut page, node)?;
+        if matches!(node, 26 | 27) {
+            submit(&mut page, node)?;
+        } else {
+            press(&mut page, node)?;
+        }
         let pending = text(&page, 21);
         assert!(
             pending.contains("等待对端回执") || pending.contains(expected),
@@ -115,8 +121,8 @@ fn two_starters_correlate_page_results_and_refuse_unavailable_effects() -> Resul
     }
     drop(page);
     background(&a, &first, target)?;
-    assert_eq!(a.plugin_events()?.1.delivered, 12);
-    assert_eq!(b.plugin_events()?.1.delivered, 12);
+    assert_eq!(a.plugin_events()?.1.delivered, 14);
+    assert_eq!(b.plugin_events()?.1.delivered, 14);
     let mut page = block_on(a.open_plugin_page(first.clone()))?;
     press(&mut page, 10)?;
     let changes = page.take_changes().unwrap();
@@ -131,6 +137,29 @@ fn two_starters_correlate_page_results_and_refuse_unavailable_effects() -> Resul
     assert!(page.session().unwrap().activation(30).is_none());
     b.manage_plugin(Revoke(second))?;
     a.manage_plugin(Revoke(first))?;
+    Ok(())
+}
+
+fn submit(page: &mut PluginPage, node: u32) -> Result<()> {
+    let (limit, value) = if node == 26 {
+        (2048, "https://synra-app.dev/中文")
+    } else {
+        (4096, "输入🙂")
+    };
+    let old = page.session().unwrap().activation(node).unwrap();
+    let fresh = block_on(page.refresh()?);
+    page.apply(fresh)?;
+    assert!(page.submit_text(&old, value.to_owned()).is_err());
+    let button = page.session().unwrap().activation(18).unwrap();
+    assert!(page.submit_text(&button, value.to_owned()).is_err());
+    let event = page.session().unwrap().activation(node).unwrap();
+    assert!(page.activate(&event).is_err());
+    for bad in [" ".into(), "a\nb".into(), "🙂".repeat(limit / 4 + 1)] {
+        assert!(page.submit_text(&event, bad).is_err());
+    }
+    let update = block_on(page.submit_text(&event, value.to_owned())?);
+    page.apply(update)?;
+    assert!(page.submit_text(&event, value.to_owned()).is_err());
     Ok(())
 }
 

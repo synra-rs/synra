@@ -52,6 +52,7 @@ impl Workspace {
                         Ok(true) => {}
                         Err(error) => this.plugins.error = Some(error.to_string()),
                     }
+                    this.plugins.editors.reconcile(Some(page), cx);
                     cx.notify();
                 });
             }

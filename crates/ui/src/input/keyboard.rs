@@ -1,8 +1,8 @@
 use gpui::{ClipboardItem, Context, EntityInputHandler, KeyDownEvent, Window};
 
-use super::{Buffer, Search};
+use super::{Buffer, TextField};
 
-impl Search {
+impl TextField {
     pub(super) fn key(
         &mut self,
         event: &KeyDownEvent,

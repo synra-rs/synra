@@ -13,7 +13,7 @@ use gpui::{
     Window, prelude::*,
 };
 use synra_host::DeviceId;
-use synra_ui::{QueryChanged, Search};
+use synra_ui::{QueryChanged, TextField};
 
 use crate::{Source, live::Live, model::Devices, preview::Preview};
 
@@ -38,7 +38,7 @@ pub struct Workspace {
     pub(super) source: Source,
     pub(super) live: Live,
     pub(super) devices: Devices,
-    pub(super) field: Entity<Search>,
+    pub(super) field: Entity<TextField>,
     pub(super) list_focus: FocusHandle,
     pub(super) preview_focus: FocusHandle,
     pub(super) scroll: UniformListScrollHandle,
@@ -51,7 +51,7 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn new(source: Source, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| Search::new("搜索名称、平台或设备 ID", cx));
+        let field = cx.new(|cx| TextField::search("搜索名称、平台或设备 ID", cx));
         let query = cx.subscribe(&field, |this, _field, event: &QueryChanged, cx| {
             this.devices.search(&event.0);
             this.show_selection();

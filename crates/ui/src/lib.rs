@@ -3,7 +3,7 @@ mod input;
 pub mod palette;
 
 use gpui::{Div, ElementId, Role, SharedString, Stateful, div, prelude::*, px, rgb};
-pub use input::{QueryChanged, Search};
+pub use input::{QueryChanged, TextField};
 use palette::*;
 
 pub fn row() -> Div {

@@ -1,8 +1,8 @@
-use super::Search;
+use super::TextField;
 use gpui::{Bounds, Context, EntityInputHandler, Pixels, Point, UTF16Selection, Window, point};
 use std::ops::Range;
 
-impl EntityInputHandler for Search {
+impl EntityInputHandler for TextField {
     fn text_for_range(
         &mut self,
         range: Range<usize>,
@@ -49,7 +49,8 @@ impl EntityInputHandler for Search {
 
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.buffer.marked = None;
-        self.changed(window, cx);
+        // Ending IME composition alone must not re-enable a rejected draft.
+        self.notify_input(window, cx);
     }
 
     fn replace_text_in_range(
@@ -59,6 +60,9 @@ impl EntityInputHandler for Search {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.accept_edit(&range, text, cx) {
+            return;
+        }
         self.remember();
         self.buffer.replace(range, text, false, None);
         self.changed(window, cx);
@@ -72,6 +76,9 @@ impl EntityInputHandler for Search {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.accept_edit(&range, text, cx) {
+            return;
+        }
         self.remember();
         self.buffer.replace(range, text, true, selected);
         self.changed(window, cx);

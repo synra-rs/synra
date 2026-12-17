@@ -16,7 +16,8 @@ pub struct Activation {
 }
 
 impl Activation {
-    pub(crate) fn node(&self) -> u32 {
+    /// Locate the native field. Only the session can authorize this activation.
+    pub fn node(&self) -> u32 {
         self.node
     }
 }

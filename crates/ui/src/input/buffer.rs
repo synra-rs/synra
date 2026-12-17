@@ -63,6 +63,22 @@ impl Buffer {
         self.select(next, extend);
     }
 
+    fn target(&self, range: Option<Range<usize>>) -> Range<usize> {
+        range
+            .map(|r| self.bytes(r))
+            .or_else(|| self.marked.clone())
+            .unwrap_or_else(|| self.selection())
+    }
+
+    /// Never silently truncate a submission or change a pasted URL.
+    pub fn fits(&self, range: Option<Range<usize>>, value: &str, limit: usize) -> bool {
+        let retained = self.text.len() - self.target(range).len();
+        value.len() <= limit.saturating_sub(retained)
+            && !value
+                .chars()
+                .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    }
+
     pub fn replace(
         &mut self,
         range: Option<Range<usize>>,
@@ -70,10 +86,7 @@ impl Buffer {
         composing: bool,
         selected: Option<Range<usize>>,
     ) {
-        let target = range
-            .map(|r| self.bytes(r))
-            .or_else(|| self.marked.clone())
-            .unwrap_or_else(|| self.selection());
+        let target = self.target(range);
         // Keep paste and native composition single-line and bounded.
         let available = 4096usize.saturating_sub(self.text.len() - target.len());
         let mut insert = String::new();
@@ -123,6 +136,20 @@ mod tests {
         b.replace(None, "手记", false, None);
         assert_eq!(b.text, "🌙手记");
         assert!(b.marked.is_none());
+    }
+
+    #[test]
+    fn paste_limit_accounts_for_replaced_utf16_ranges_and_marked_text() {
+        let mut b = Buffer::default();
+        b.replace(None, "你🙂", false, None);
+        assert!(!b.fits(None, "a", 7));
+        assert!(b.fits(Some(1..3), "好", 6));
+        assert!(!b.fits(Some(1..3), "🙂", 6));
+        assert!(!b.fits(None, "a\nb", 4096));
+        b.replace(Some(1..3), "ni", true, None);
+        assert!(b.fits(None, "你", 6));
+        assert!(!b.fits(None, "🙂", 6));
+        assert_eq!(b.text, "你ni");
     }
 
     #[test]
