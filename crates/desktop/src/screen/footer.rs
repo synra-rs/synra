@@ -4,6 +4,8 @@ impl Workspace {
     pub(super) fn footer(&self) -> Div {
         let help = if self.preview.is_some() {
             "Esc  返回设备"
+        } else if self.page == Page::Home {
+            "Ctrl + 2  查看设备      Ctrl + F  搜索"
         } else {
             "Ctrl + F  搜索      ↑ ↓  切换设备"
         };

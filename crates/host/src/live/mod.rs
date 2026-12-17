@@ -1,15 +1,21 @@
 //! One profile, one kernel and one set of workers per application.
 mod actions;
+#[cfg(any(test, feature = "test-peer"))]
+mod fixture;
 mod network;
 mod profile;
 mod projection;
 mod startup;
+mod transfers;
 mod workers;
 
 use std::{
     fs::File,
     path::PathBuf,
-    sync::{Arc, atomic::AtomicI64},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicI64, Ordering},
+    },
     time::Duration,
 };
 
@@ -22,6 +28,7 @@ pub use actions::PairingAction;
 pub use profile::Profile;
 use projection::Hub;
 pub use projection::{Snapshot, Subscription};
+pub use transfers::{Transfer, TransferAction, TransferState};
 use workers::Workers;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +63,8 @@ struct State {
     deadline: Arc<AtomicI64>,
     stop: Cancellation,
     dirty: async_channel::Sender<()>,
+    devices_dirty: Arc<AtomicBool>,
+    transfers: transfers::Desk,
     notice: Mutex<Option<String>>,
     // Kept as long as any worker can still use this profile.
     _lease: Arc<File>,
@@ -63,6 +72,7 @@ struct State {
 
 impl State {
     fn invalidate(&self) {
+        self.devices_dirty.store(true, Ordering::Release);
         let _ = self.dirty.try_send(());
     }
 
@@ -88,8 +98,9 @@ impl Host {
             return Ok(());
         };
         runtime.stop();
-        self.hub.lock().close();
         runtime.workers.join(timeout)?;
+        let transfers = runtime.state.transfers.snapshot();
+        self.hub.lock().close(transfers);
         *live = None;
         Ok(())
     }
@@ -115,6 +126,7 @@ impl Running {
 
     fn stop(&self) {
         self.state.stop.cancel();
+        self.state.transfers.interrupt(None);
         self.state.dirty.close();
         let desk = self.state.kernel.lock().pairing();
         desk.reset();

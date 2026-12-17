@@ -1,4 +1,5 @@
 mod lifecycle;
+mod transfers;
 
 use super::*;
 use crate::{DeviceId, Pairing, PairingAction::*};

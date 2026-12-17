@@ -16,7 +16,7 @@ use synra_host::HostConfig;
 use crate::{Source, Workspace, live::HostSlot};
 use instance::Instance;
 use integrations::Integrations;
-use signals::Signals;
+use signals::{Signals, Wake};
 
 pub struct Controls {
     pub signals: Signals,
@@ -25,7 +25,7 @@ pub struct Controls {
 
 pub struct Resident {
     signals: Signals,
-    requests: Receiver<()>,
+    requests: Receiver<Wake>,
     instance: Instance,
 }
 
@@ -94,10 +94,16 @@ impl Resident {
         let current = Rc::new(Cell::new(first));
         #[cfg(feature = "smoke")]
         let check = _smoke.then(|| checks::start(desktop, &current, &source, cx));
-        while self.requests.recv().await.is_ok() && !self.requests.is_closed() {
-            let result = current
-                .get()
-                .update(cx, |_, window, _| native::show(window, desktop.focus));
+        while let Ok(wake) = self.requests.recv().await {
+            if self.requests.is_closed() {
+                break;
+            }
+            let result = current.get().update(cx, |_, window, _| {
+                if wake == Wake::Prompt && native::visible(window)? {
+                    return Ok(());
+                }
+                native::show(window, desktop.focus && wake == Wake::Show)
+            });
             match result {
                 Ok(shown) => shown?,
                 Err(_) => {

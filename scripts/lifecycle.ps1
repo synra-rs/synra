@@ -60,7 +60,7 @@ function Invoke-SynraWindowCheck([string]$Scenario, [string[]]$Expected) {
 
 try {
     Invoke-SynraWindowCheck 'exit' @('OK: OS close', 'OK: foreground responsive', 'OK: host stopped')
-    Invoke-SynraWindowCheck 'lifecycle' @('OK: second launch')
+    Invoke-SynraWindowCheck 'lifecycle' @('OK: second launch', 'OK: pairing and attachment requests')
 } finally {
     $env:SYNRA_SMOKE_DIR = $previous
 }

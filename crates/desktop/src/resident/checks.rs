@@ -1,5 +1,6 @@
 //! Opt-in, process-isolated exercise of the Windows event loop and the real host.
 pub(super) mod exit;
+mod incoming;
 mod visibility;
 
 use std::time::{Duration, Instant};
@@ -67,6 +68,7 @@ async fn run(
     .await?;
     let epoch = slot.get().unwrap().snapshot().epoch;
     visibility::exercise(desktop, first, config.directory, &slot, cx).await?;
+    incoming::exercise(first, slot, cx).await?;
     if tray {
         desktop.entries.rebuild()?;
     } else {

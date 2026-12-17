@@ -37,7 +37,6 @@ pub fn show(window: &Window, focus: bool) -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "smoke")]
 pub fn visible(window: &Window) -> Result<bool> {
     with_main(window, HWND::IsWindowVisible)
 }

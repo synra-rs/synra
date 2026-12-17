@@ -1,0 +1,131 @@
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use synra_core::{inbound::INBOX_DIR, listener::IncomingAttachment, supervisor::Cancellation};
+use synra_protocol::{RequestId, session::TransferMeta};
+use synra_store::sqlite::now_ms;
+
+use super::{State, Transfer, TransferState};
+
+const OFFER_TIMEOUT: Duration = Duration::from_secs(120);
+const REPORT_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Preserve Unicode in the prompt. Refuse path components, invisible control
+/// characters and directional overrides before presenting a suggested name.
+fn name(raw: &str) -> Option<Arc<str>> {
+    if raw.trim().is_empty()
+        || raw.ends_with(['.', ' '])
+        || raw.len() > 180
+        || raw.chars().any(|c| {
+            c.is_control()
+                || r#"<>:"/\|?*"#.contains(c)
+                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+    {
+        return None;
+    }
+    Some(Arc::from(raw))
+}
+
+impl State {
+    pub(in crate::live) fn receive(&self, file: IncomingAttachment, socket: Cancellation) {
+        let Some(id) = self.admit(&file, socket) else {
+            let _ = file.refuse(now_ms());
+            return;
+        };
+        let verified = if self.transfers.wait(id) {
+            self.store(id, file).ok()
+        } else {
+            let _ = file.refuse(now_ms());
+            None
+        };
+        self.transfers.finish(id, verified);
+    }
+
+    fn admit(&self, file: &IncomingAttachment, socket: Cancellation) -> Option<RequestId> {
+        let TransferMeta::Attachment { file_name, .. } = &file.request().meta else {
+            return None;
+        };
+        let file_name = name(file_name)?;
+        let peer = file.peer();
+        // Same lock order as unpair. Either it sees this registration and
+        // interrupts it, or our read already sees the revoked relationship.
+        let started_at =
+            time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+        let db = self.db.lock();
+        let row = db.paired_device(&peer.to_string()).ok()??;
+        if row.blocked || self.stop.is_cancelled() {
+            return None;
+        }
+        let id = RequestId::new();
+        let transfer = Transfer {
+            id,
+            remote: file.request().transfer_id,
+            peer,
+            peer_name: row.display_name.into(),
+            address: file.address().ip(),
+            file_name,
+            total: file.request().byte_length,
+            received: 0,
+            status: TransferState::Pending,
+            started_at,
+            saved_path: None,
+            deadline: Instant::now() + OFFER_TIMEOUT,
+        };
+        let registered = self.transfers.register(transfer, socket);
+        drop(db);
+        if self.stop.is_cancelled() {
+            self.transfers.interrupt(None);
+        }
+        registered.then_some(id)
+    }
+
+    fn store(&self, id: RequestId, file: IncomingAttachment) -> anyhow::Result<std::path::PathBuf> {
+        anyhow::ensure!(!self.stop.is_cancelled() && self.paired_name(file.peer())?.is_some());
+        let TransferMeta::Attachment { file_name, .. } = &file.request().meta else {
+            anyhow::bail!("不支持的附件");
+        };
+        let inbox = self.directory.join(INBOX_DIR);
+        std::fs::create_dir_all(&inbox)?;
+        // Each attempt gets a fresh directory. Prefix the name so that
+        // Windows device names cannot become special path components.
+        let area = tempfile::Builder::new()
+            .prefix("incoming-")
+            .tempdir_in(inbox)?;
+        let destination = area.path().join(format!("file-{file_name}"));
+        let mut last = None;
+        file.receive(&destination, now_ms, |received| {
+            if last.is_none_or(|at: Instant| at.elapsed() >= REPORT_INTERVAL) {
+                self.transfers.progress(id, received);
+                last = Some(Instant::now());
+            }
+        })?;
+        let _ = area.keep();
+        Ok(destination)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::name;
+
+    #[test]
+    fn paths_and_deceptive_display_names_do_not_reach_the_prompt() {
+        for file in [
+            "",
+            "..",
+            "test.",
+            "../notes",
+            r"..\file",
+            "x:stream",
+            "x\u{202e}doc",
+            "a\nb",
+        ] {
+            assert!(name(file).is_none());
+        }
+        assert!(name(&"a".repeat(181)).is_none());
+        assert_eq!(name("夏天 01.png").as_deref(), Some("夏天 01.png"));
+    }
+}

@@ -18,7 +18,7 @@ pub(super) fn profile(dir: &TempDir, name: &str) -> HostConfig {
     }
 }
 
-async fn until(
+pub(super) async fn until(
     view: WindowHandle<Workspace>,
     cx: &mut AsyncApp,
     message: &str,
@@ -47,6 +47,12 @@ pub(super) async fn run(
     key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
     until(view, cx, "initial snapshot", |v| v.live.snapshot.is_some()).await?;
+    draw(cx, "home.png")?;
+    key(cx, "ctrl-2")?;
+    ensure!(
+        view.read_with(cx, |v, _| v.page == crate::workspace::Page::Devices)?,
+        "device shortcut"
+    );
     let Source::Live(_, host) = view.read_with(cx, |v, _| v.source.clone())? else {
         bail!("expected isolated profile");
     };
@@ -108,6 +114,7 @@ pub(super) async fn run(
     })
     .await?;
     draw(cx, "paired.png")?;
+    super::transfer::run(view, dir.path(), peer.clone(), cx, draw, key).await?;
     cx.background_executor()
         .spawn(async move { peer.shutdown(Duration::from_secs(3)) })
         .await?;

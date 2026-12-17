@@ -1,11 +1,15 @@
+mod navigation;
+
+pub(crate) use navigation::Page;
+
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
 
 use gpui::{
-    Context, Entity, FocusHandle, Focusable, KeyDownEvent, ScrollStrategy, Subscription, Task,
-    UniformListScrollHandle, Window, prelude::*,
+    Context, Entity, FocusHandle, ScrollStrategy, Subscription, Task, UniformListScrollHandle,
+    Window, prelude::*,
 };
 use synra_host::DeviceId;
 use synra_ui::{QueryChanged, Search};
@@ -24,6 +28,8 @@ impl Drop for Pending {
 }
 
 pub struct Workspace {
+    pub(super) page: Page,
+    pub(super) home_focus: FocusHandle,
     #[cfg(windows)]
     pub(super) controls: Option<crate::resident::Controls>,
     pub(super) source: Source,
@@ -48,10 +54,16 @@ impl Workspace {
             this.show_selection();
             cx.notify();
         });
-        field.focus_handle(cx).focus(window, cx);
+        let page = if matches!(source, Source::Live(..)) {
+            Page::Home
+        } else {
+            Page::Devices
+        };
         let mut view = Self {
             #[cfg(windows)]
             controls: None,
+            page,
+            home_focus: cx.focus_handle().tab_stop(true),
             source,
             live: Live::default(),
             devices: Devices::default(),
@@ -65,6 +77,7 @@ impl Workspace {
             pending: None,
             _query: query,
         };
+        view.focus_page(window, cx);
         view.refresh(cx);
         view
     }
@@ -126,58 +139,5 @@ impl Workspace {
         } else if self.devices.len() > 0 {
             self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
         }
-    }
-
-    pub(super) fn switch(&mut self, preview: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if preview == self.preview.is_some() {
-            return;
-        }
-        if preview {
-            self.preview_focus.focus(window, cx);
-            self.preview = Some(Preview::new());
-        } else {
-            self.preview = None;
-            self.field.focus_handle(cx).focus(window, cx);
-        }
-        cx.notify();
-    }
-
-    pub(super) fn key(
-        &mut self,
-        event: &KeyDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let key = &event.keystroke;
-        let devices = self.preview.is_none();
-        if devices && self.field.read(cx).composing() {
-            return;
-        }
-        match key.key.as_str() {
-            "escape" if self.live.confirm.is_some() => {
-                self.live.confirm = None;
-                cx.notify();
-            }
-            "tab" if key.modifiers.shift => window.focus_prev(cx),
-            "tab" => window.focus_next(cx),
-            "f" if devices && key.modifiers.secondary(cx) => {
-                self.field.focus_handle(cx).focus(window, cx)
-            }
-            "escape" if !devices => self.switch(false, window, cx),
-            "down" | "up"
-                if devices
-                    && (self.field.focus_handle(cx).is_focused(window)
-                        || self.list_focus.is_focused(window)) =>
-            {
-                let step = if key.key == "down" { 1 } else { -1 };
-                if let Some(index) = self.devices.step(step) {
-                    self.copied = None;
-                    self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
-                    cx.notify();
-                }
-            }
-            _ => return,
-        }
-        cx.stop_propagation();
     }
 }

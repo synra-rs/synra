@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+test-peer = []
+
 [dependencies]
 anyhow.workspace = true
 async-channel.workspace = true
@@ -13,10 +16,11 @@ synra-ipc.workspace = true
 synra-store.workspace = true
 synra-protocol.workspace = true
 synra-plugin-view.workspace = true
+tempfile = "3"
+time = {version = "0.3", features = ["local-offset"]}
 
 [dev-dependencies]
 smol = "2"
-tempfile = "3"
 
 [lints]
 workspace = true

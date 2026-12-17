@@ -18,6 +18,10 @@ pub(super) struct Live {
 }
 
 impl Workspace {
+    pub(super) fn command_pending(&self) -> bool {
+        self.live.command.is_some()
+    }
+
     pub(super) fn refresh_live(&mut self, cx: &mut Context<Self>) {
         let Source::Live(_, slot) = &self.source else {
             return;
@@ -26,7 +30,7 @@ impl Workspace {
             return;
         }
         if slot.get().is_some() {
-            self.host_command(None, cx);
+            self.host_command(synra_host::Host::scan, cx);
             return;
         }
         self.live.starting = true;
@@ -58,6 +62,12 @@ impl Workspace {
                                 this.live.confirm = None;
                             }
                         }
+                        #[cfg(windows)]
+                        if let Some(controls) = &this.controls
+                            && new_prompt(this.live.snapshot.as_deref(), &snapshot)
+                        {
+                            controls.signals.prompt();
+                        }
                         this.replace_devices(snapshot.devices.clone());
                         this.live.snapshot = Some(snapshot);
                         cx.notify();
@@ -71,7 +81,11 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn host_command(&mut self, action: Option<PairingAction>, cx: &mut Context<Self>) {
+    pub(super) fn host_command(
+        &mut self,
+        action: impl FnOnce(&synra_host::Host) -> anyhow::Result<()> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let Source::Live(_, slot) = &self.source else {
             return;
         };
@@ -83,10 +97,7 @@ impl Workspace {
         let slot = slot.clone();
         let worker = cx.background_executor().spawn(async move {
             let host = slot.get().ok_or_else(|| anyhow::anyhow!("宿主尚未启动"))?;
-            match action {
-                Some(action) => host.pairing(action),
-                None => host.scan(),
-            }
+            action(host)
         });
         self.live.command = Some(cx.spawn(async move |weak, cx| {
             let result = worker.await;
@@ -121,4 +132,20 @@ impl Workspace {
         }
         self.copied = None;
     }
+}
+
+#[cfg(windows)]
+fn new_prompt(previous: Option<&Snapshot>, next: &Snapshot) -> bool {
+    use synra_host::{Pairing, TransferState};
+    if let Some(Pairing::Incoming(ask)) = &next.pairing
+        && previous
+            .and_then(|s| s.pairing.as_ref())
+            .is_none_or(|p| p.id() != ask.id)
+    {
+        return true;
+    }
+    next.transfers.iter().any(|row| {
+        row.status == TransferState::Pending
+            && previous.is_none_or(|s| !s.transfers.iter().any(|old| old.id == row.id))
+    })
 }

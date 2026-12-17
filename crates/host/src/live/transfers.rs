@@ -1,0 +1,81 @@
+//! A local request ID binds a single user decision to one incoming attachment.
+//! No remote name or transfer ID is usable as a path or an approval token.
+mod desk;
+mod receive;
+#[cfg(test)]
+mod tests;
+
+use std::{net::IpAddr, path::Path, sync::Arc, time::Instant};
+
+use anyhow::{Context, Result, ensure};
+use synra_protocol::TransferId;
+
+use super::{Host, State};
+use crate::{DeviceId, RequestId};
+pub(super) use desk::Desk;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransferState {
+    Pending,
+    Receiving,
+    Cancelling,
+    Received,
+    Declined,
+    Expired,
+    Cancelled,
+    Failed,
+}
+
+impl TransferState {
+    pub fn active(self) -> bool {
+        matches!(self, Self::Pending | Self::Receiving | Self::Cancelling)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Transfer {
+    pub id: RequestId,
+    pub peer: DeviceId,
+    pub peer_name: Arc<str>,
+    pub address: IpAddr,
+    pub file_name: Arc<str>,
+    pub total: u64,
+    pub received: u64,
+    pub status: TransferState,
+    pub started_at: time::OffsetDateTime,
+    pub saved_path: Option<Arc<Path>>,
+    pub deadline: Instant,
+    remote: TransferId,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum TransferAction {
+    Accept(RequestId),
+    Decline(RequestId),
+    Cancel(RequestId),
+}
+
+impl Host {
+    /// A command acknowledges a state transition, not completion of the file.
+    pub fn transfer(&self, action: TransferAction) -> Result<()> {
+        let live = self.running.lock();
+        let state = &live.as_ref().context("宿主已停止")?.state;
+        ensure!(!state.stop.is_cancelled(), "宿主正在停止");
+        if let TransferAction::Accept(id) = action {
+            let peer = state.transfers.peer(id).context("接收请求已失效")?;
+            ensure!(state.paired_name(peer)?.is_some(), "设备关系已变化");
+        }
+        state.transfers.decide(action)
+    }
+}
+
+impl State {
+    fn paired_name(&self, peer: DeviceId) -> Result<Option<String>> {
+        Ok(self
+            .db
+            .lock()
+            .paired_device(&peer.to_string())?
+            .filter(|row| !row.blocked)
+            .map(|row| row.display_name))
+    }
+}

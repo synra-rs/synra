@@ -106,6 +106,7 @@ impl Host {
                     "设备关系已变化"
                 );
                 ensure!(db.unpair_device(&id)?, "设备记录已移除");
+                state.transfers.interrupt(Some(peer));
                 drop(db);
                 state.report(if blocked {
                     "已解除屏蔽"

@@ -18,8 +18,9 @@ impl Workspace {
         } else {
             ButtonStyle::Quiet
         };
-        button(label, label, style).on_click(cx.listener(move |this, _, _, cx| {
-            this.host_command(Some(action), cx);
+        button(label, label, style).on_click(cx.listener(move |this, _, window, cx| {
+            this.focus_page(window, cx);
+            this.host_command(move |host| host.pairing(action), cx);
         }))
     }
 

@@ -1,5 +1,6 @@
 //! Opt-in native renderer checks. Live tests own both temporary profiles.
 mod pairing;
+mod transfer;
 use crate::workspace::Workspace;
 use anyhow::{Result, ensure};
 use gpui::{AnyWindowHandle, AsyncApp, EntityInputHandler, Keystroke, WindowHandle, px, size};
@@ -96,7 +97,9 @@ pub async fn run(
         handle.read_with(cx, |view, _| view.devices.len() == count)?,
         "clear failed"
     );
-    handle.update(cx, |view, w, cx| view.switch(true, w, cx))?;
+    handle.update(cx, |view, w, cx| {
+        view.navigate(crate::workspace::Page::Preview, w, cx)
+    })?;
     draw(cx, "preview.png")?;
     key(cx, "tab")?;
     key(cx, "tab")?;

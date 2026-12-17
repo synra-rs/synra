@@ -1,0 +1,174 @@
+use std::collections::VecDeque;
+
+use parking_lot::{Condvar, Mutex};
+use synra_core::supervisor::Cancellation;
+
+use super::{DeviceId, RequestId, Transfer, TransferAction, TransferState};
+use anyhow::{Result, ensure};
+use std::{sync::Arc, time::Instant};
+
+const RECENT: usize = 32;
+// Keep a listener slot available for pairing while the user reviews offers.
+const MAX_INCOMING: usize = 3;
+
+struct Entry {
+    row: Transfer,
+    socket: Cancellation,
+}
+
+#[derive(Default)]
+struct Ledger {
+    active: Vec<Entry>,
+    recent: VecDeque<Transfer>,
+}
+
+pub(crate) struct Desk {
+    ledger: Mutex<Ledger>,
+    changed: Condvar,
+    dirty: async_channel::Sender<()>,
+}
+
+impl Desk {
+    pub(in crate::live) fn new(dirty: async_channel::Sender<()>) -> Self {
+        Self {
+            ledger: Mutex::default(),
+            changed: Condvar::new(),
+            dirty,
+        }
+    }
+
+    fn notify(&self) {
+        let _ = self.dirty.try_send(());
+    }
+
+    pub(in crate::live) fn snapshot(&self) -> Arc<[Transfer]> {
+        let ledger = self.ledger.lock();
+        ledger
+            .active
+            .iter()
+            .map(|e| &e.row)
+            .chain(ledger.recent.iter())
+            .cloned()
+            .collect()
+    }
+
+    pub(super) fn peer(&self, id: RequestId) -> Option<DeviceId> {
+        self.ledger
+            .lock()
+            .active
+            .iter()
+            .find(|e| e.row.id == id)
+            .map(|e| e.row.peer)
+    }
+
+    pub(super) fn register(&self, row: Transfer, socket: Cancellation) -> bool {
+        let mut ledger = self.ledger.lock();
+        if ledger.active.len() >= MAX_INCOMING
+            || ledger
+                .active
+                .iter()
+                .any(|e| e.row.remote == row.remote && e.row.peer == row.peer)
+        {
+            return false;
+        }
+        ledger.active.push(Entry { row, socket });
+        drop(ledger);
+        self.notify();
+        true
+    }
+
+    pub(super) fn wait(&self, id: RequestId) -> bool {
+        let mut ledger = self.ledger.lock();
+        while let Some(entry) = ledger.active.iter_mut().find(|entry| entry.row.id == id) {
+            if entry.row.status != TransferState::Pending {
+                return entry.row.status == TransferState::Receiving;
+            }
+            let remaining = entry.row.deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                entry.row.status = TransferState::Expired;
+                return false;
+            }
+            self.changed.wait_for(&mut ledger, remaining);
+        }
+        false
+    }
+
+    pub(super) fn decide(&self, action: TransferAction) -> Result<()> {
+        use TransferAction::*;
+        use TransferState::*;
+        let id = match action {
+            Accept(id) | Decline(id) | Cancel(id) => id,
+        };
+        let mut ledger = self.ledger.lock();
+        let entry = ledger
+            .active
+            .iter_mut()
+            .find(|e| e.row.id == id)
+            .ok_or_else(|| anyhow::anyhow!("接收请求已失效"))?;
+        let row = &mut entry.row;
+        if matches!(action, Cancel(_)) {
+            ensure!(row.status == Receiving, "任务已结束或正在取消");
+            row.status = Cancelling;
+            entry.socket.cancel();
+        } else {
+            ensure!(
+                row.status == Pending && Instant::now() < row.deadline,
+                "请求已处理或过期"
+            );
+            row.status = if matches!(action, Accept(_)) {
+                Receiving
+            } else {
+                Declined
+            };
+        }
+        drop(ledger);
+        self.changed.notify_all();
+        self.notify();
+        Ok(())
+    }
+
+    pub(in crate::live) fn interrupt(&self, peer: Option<DeviceId>) {
+        for entry in &mut self.ledger.lock().active {
+            if peer.is_none_or(|peer| entry.row.peer == peer) && entry.row.status.active() {
+                entry.row.status = TransferState::Cancelling;
+                entry.socket.cancel();
+            }
+        }
+        self.changed.notify_all();
+        self.notify();
+    }
+
+    pub(super) fn progress(&self, id: RequestId, bytes: u64) {
+        let mut ledger = self.ledger.lock();
+        if let Some(entry) = ledger.active.iter_mut().find(|e| e.row.id == id) {
+            entry.row.received = bytes;
+        }
+        drop(ledger);
+        self.notify();
+    }
+
+    pub(super) fn finish(&self, id: RequestId, verified: Option<std::path::PathBuf>) {
+        use TransferState::*;
+        let mut ledger = self.ledger.lock();
+        let Some(index) = ledger.active.iter().position(|e| e.row.id == id) else {
+            return;
+        };
+        let mut row = ledger.active.remove(index).row;
+        // A confirmed file wins a race with a late local cancellation.
+        row.saved_path = verified.map(Arc::from);
+        row.status = match row.status {
+            _ if row.saved_path.is_some() => {
+                row.received = row.total;
+                Received
+            }
+            Cancelling => Cancelled,
+            Declined => Declined,
+            Expired => Expired,
+            _ => Failed,
+        };
+        ledger.recent.push_front(row);
+        ledger.recent.truncate(RECENT);
+        drop(ledger);
+        self.notify();
+    }
+}

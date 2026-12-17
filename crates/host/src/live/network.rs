@@ -5,7 +5,8 @@ use std::{
 };
 
 use synra_core::{
-    listener::{self, Incoming},
+    listener::{self, Incoming, IncomingRequest, PairingResult},
+    supervisor::Cancellation,
     worker,
 };
 use synra_protocol::session::PlatformKind;
@@ -50,10 +51,15 @@ pub(super) fn discover(state: Arc<State>) {
     let _ = state.discovery.lock().goodbye(now_ms());
 }
 
-const MAX_HANDSHAKES: usize = 4;
+const MAX_CONNECTIONS: usize = 4;
+
+struct Connection {
+    stop: Cancellation,
+    thread: JoinHandle<()>,
+}
 
 pub(super) fn listen(state: &Arc<State>, mut incoming: Incoming) {
-    let mut clients: Vec<JoinHandle<()>> = Vec::new();
+    let mut clients: Vec<Connection> = Vec::new();
     loop {
         let stream = match incoming.accept(None) {
             Ok(Some(stream)) => stream,
@@ -68,44 +74,52 @@ pub(super) fn listen(state: &Arc<State>, mut incoming: Incoming) {
         };
         let mut index = 0;
         while index < clients.len() {
-            if clients[index].is_finished() {
+            if clients[index].thread.is_finished() {
                 finish(clients.swap_remove(index), state);
             } else {
                 index += 1;
             }
         }
-        if clients.len() >= MAX_HANDSHAKES || state.stop.is_cancelled() {
+        if clients.len() >= MAX_CONNECTIONS || state.stop.is_cancelled() {
             continue;
         }
         let handler = state.clone();
+        let stop = Cancellation::new();
+        let socket = stop.clone();
         let thread = Builder::new().name("synra-incoming".into()).spawn(move || {
             // Invalid or unrelated connections do not produce user prompts.
-            match listener::handle_pairing(
-                &handler.kernel,
-                stream,
-                &handler.directory,
-                &handler.stop,
-            ) {
-                Ok(listener::PairingResult::Paired) => handler.report("已完成配对"),
-                Ok(listener::PairingResult::StoreFailed) => {
+            let Ok(request) =
+                listener::receive_request(&handler.kernel, stream, &handler.directory, &socket)
+            else {
+                return;
+            };
+            match request {
+                IncomingRequest::Attachment(file) => handler.receive(*file, socket),
+                IncomingRequest::Pairing(PairingResult::Paired) => handler.report("已完成配对"),
+                IncomingRequest::Pairing(PairingResult::StoreFailed) => {
                     handler.report("无法保存配对记录，请检查两端设备状态")
                 }
-                Ok(listener::PairingResult::ReplyFailed) => handler.report("发送配对答复失败"),
-                _ => {}
+                IncomingRequest::Pairing(PairingResult::ReplyFailed) => {
+                    handler.report("发送配对答复失败")
+                }
+                IncomingRequest::Pairing(PairingResult::NotPaired) => {}
             }
         });
         match thread {
-            Ok(thread) => clients.push(thread),
+            Ok(thread) => clients.push(Connection { stop, thread }),
             Err(e) => state.report(format!("无法启动连接处理 · {e}")),
         }
+    }
+    for client in &clients {
+        client.stop.cancel();
     }
     for client in clients {
         finish(client, state);
     }
 }
 
-fn finish(client: JoinHandle<()>, state: &State) {
-    if client.join().is_err() {
+fn finish(client: Connection, state: &State) {
+    if client.thread.join().is_err() {
         state.report("连接处理异常退出");
     }
 }

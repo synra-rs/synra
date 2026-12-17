@@ -65,7 +65,10 @@ impl Host {
 
         let (dirty, changes) = async_channel::bounded(1);
         let wake = dirty.clone();
+        let devices_dirty = Arc::new(AtomicBool::new(false));
+        let pairing_dirty = devices_dirty.clone();
         kernel.pairing().set_sink(Arc::new(move || {
+            pairing_dirty.store(true, Ordering::Release);
             let _ = wake.try_send(());
         }));
         let state = Arc::new(State {
@@ -75,6 +78,8 @@ impl Host {
             discovery: Arc::new(Mutex::new(discovery)),
             deadline: Arc::new(AtomicI64::new(0)),
             stop,
+            transfers: transfers::Desk::new(dirty.clone()),
+            devices_dirty,
             dirty,
             notice: Mutex::new(None),
             _lease: lease,

@@ -1,5 +1,5 @@
 //! Single main-window lifecycle, independent of the host's lifetime.
-use gpui::{App, Entity, Focusable, QuitMode, Window};
+use gpui::{App, Entity, QuitMode, Window};
 
 use super::*;
 
@@ -67,7 +67,7 @@ impl Desktop {
                     false
                 });
                 if let Some(workspace) = workspace {
-                    workspace.read(cx).field.focus_handle(cx).focus(window, cx);
+                    workspace.update(cx, |view, cx| view.focus_page(window, cx));
                     workspace
                 } else {
                     cx.new(|cx| {

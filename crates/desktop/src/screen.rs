@@ -1,9 +1,14 @@
 mod browser;
 mod detail;
 mod footer;
+mod home;
 mod pairing;
+mod transfer;
 
-use crate::{art, workspace::Workspace};
+use crate::{
+    art,
+    workspace::{Page, Workspace},
+};
 use gpui::{Context, Div, FontWeight, Window, div, prelude::*, px, rgb};
 use synra_host::{Catalog, DeviceCard};
 use synra_ui::{ButtonStyle, Tone, button, caption, column, palette::*, row, status, text};
@@ -45,7 +50,13 @@ fn option(selected: bool) -> ButtonStyle {
 
 impl Workspace {
     fn header(&self, cx: &mut Context<Self>) -> Div {
-        let preview = self.preview.is_some();
+        let live = matches!(self.source, crate::Source::Live(..));
+        let pending = self.live.snapshot.as_ref().map_or(0, |s| {
+            s.transfers
+                .iter()
+                .filter(|row| row.status == synra_host::TransferState::Pending)
+                .count()
+        });
         let sample = matches!(self.source, crate::Source::Local(Catalog::Sample(_)));
         row()
             .h(px(78.))
@@ -53,15 +64,29 @@ impl Workspace {
             .gap(px(12.))
             .child(art::logo())
             .child(title("Synra").mr(px(16.)))
+            .when(live, |el| {
+                let label = if pending > 0 {
+                    format!("首页 · {pending} 待确认")
+                } else {
+                    "首页".to_owned()
+                };
+                el.child(
+                    button("home", label, option(self.page == Page::Home))
+                        .track_focus(&self.home_focus)
+                        .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Home, w, cx))),
+                )
+            })
             .child(
-                button("devices", "设备", option(!preview))
-                    .on_click(cx.listener(|this, _, w, cx| this.switch(false, w, cx))),
+                button("devices", "设备", option(self.page == Page::Devices))
+                    .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Devices, w, cx))),
             )
             .when(sample, |el| {
                 el.child(
-                    button("preview", "插件预览", option(preview))
+                    button("preview", "插件预览", option(self.page == Page::Preview))
                         .track_focus(&self.preview_focus)
-                        .on_click(cx.listener(|this, _, w, cx| this.switch(true, w, cx))),
+                        .on_click(
+                            cx.listener(|this, _, w, cx| this.navigate(Page::Preview, w, cx)),
+                        ),
                 )
             })
             .child(div().flex_1())
@@ -104,7 +129,9 @@ impl Render for Workspace {
             .text_color(rgb(INK))
             .on_key_down(cx.listener(Self::key))
             .child(self.header(cx));
-        if let Some(preview) = &self.preview {
+        if self.page == Page::Home {
+            root = root.child(self.home(cx));
+        } else if let Some(preview) = &self.preview {
             root = root.child(preview.render(cx));
         } else {
             root = root.child(

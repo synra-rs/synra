@@ -5,7 +5,7 @@ use async_channel::{Receiver, Sender};
 use parking_lot::Mutex;
 use synra_store::sqlite::now_ms;
 
-use super::State;
+use super::{Ordering, State, Transfer};
 use crate::{DeviceCard, DeviceId, Pairing, RequestId, devices::stored_cards};
 
 /// Each delivery is a complete replacement. Slow consumers never need to
@@ -17,8 +17,10 @@ pub struct Snapshot {
     pub local_id: DeviceId,
     pub local_name: String,
     pub devices: Arc<[DeviceCard]>,
+    pub paired_count: usize,
     /// A recent endpoint is a dial hint, not proof of a connection or trust.
-    pub nearby: HashSet<DeviceId>,
+    pub nearby: Arc<HashSet<DeviceId>>,
+    pub transfers: Arc<[Transfer]>,
     pub pairing: Option<Pairing>,
     pub notice: Option<String>,
 }
@@ -46,8 +48,13 @@ impl Snapshot {
             revision,
             local_id,
             local_name,
+            paired_count: devices
+                .iter()
+                .filter(|card| card.paired && !card.blocked)
+                .count(),
             devices: devices.into(),
-            nearby,
+            nearby: Arc::new(nearby),
+            transfers: state.transfers.snapshot(),
             pairing: desk.pending(),
             notice: state.notice.lock().clone(),
         })
@@ -85,7 +92,9 @@ impl Hub {
         if self.closed {
             return;
         }
-        if self.current.devices == next.devices {
+        if !Arc::ptr_eq(&self.current.devices, &next.devices)
+            && self.current.devices == next.devices
+        {
             next.devices = self.current.devices.clone();
         }
         let next = Arc::new(next);
@@ -94,7 +103,16 @@ impl Hub {
         self.current = next;
     }
 
-    pub(super) fn close(&mut self) {
+    pub(super) fn close(&mut self, transfers: Arc<[Transfer]>) {
+        // All connection threads have exited. A subscriber resuming after
+        // shutdown must never see an actionable prompt or an active socket.
+        self.publish(Snapshot {
+            revision: self.current.revision + 1,
+            pairing: None,
+            transfers,
+            nearby: Arc::default(),
+            ..(*self.current).clone()
+        });
         self.closed = true;
         self.subscribers.clear();
     }
@@ -106,10 +124,22 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
     while changes.recv_blocking().is_ok() && !state.stop.is_cancelled() {
         let previous = hub.lock().current.clone();
         let revision = previous.revision + 1;
+        if !state.devices_dirty.swap(false, Ordering::AcqRel) {
+            // Progress never requires a full SQLite query or device-list rebuild.
+            let transfers = state.transfers.snapshot();
+            hub.lock().publish(Snapshot {
+                revision,
+                transfers,
+                ..(*previous).clone()
+            });
+            continue;
+        }
         let next = Snapshot::read(state, previous.epoch, revision).unwrap_or_else(|e| Snapshot {
             revision,
             devices: Arc::default(),
-            nearby: HashSet::new(),
+            paired_count: 0,
+            nearby: Arc::default(),
+            transfers: state.transfers.snapshot(),
             pairing: None,
             notice: Some(format!("无法读取设备资料 · {e}")),
             ..(*previous).clone()

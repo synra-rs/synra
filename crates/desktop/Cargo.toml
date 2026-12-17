@@ -5,7 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-smoke = ["gpui/test-support", "gpui_platform/test-support", "dep:tempfile"]
+smoke = ["gpui/test-support", "gpui_platform/test-support", "dep:tempfile", "synra-host/test-peer"]
 
 [dependencies]
 anyhow.workspace = true
