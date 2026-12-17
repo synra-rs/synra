@@ -42,6 +42,40 @@ fn signed(root: &Path, id: &str, corrupt: bool) -> Result<PathBuf> {
 }
 
 #[test]
+fn signed_sync_preserves_the_key_and_unpairing_invalidates_an_open_review() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (a, b) = hosts(&dir)?;
+    let plugin = install(&a, &signed(dir.path(), ID, false)?)?;
+    a.manage_plugin(Consent(plugin.key, Vec::new()))?;
+    a.manage_plugin(Enable(card(&a, |p| p.approved).key))?;
+    let active = card(&a, |p| p.active);
+    let target = b.snapshot().local_id;
+    let plan = a.plan_sync_to(active.key.clone(), target)?;
+    let send = std::thread::spawn(move || plan.confirm());
+    let offers = wait(&b, |s| s.transfers.iter().any(|t| t.is_plugin()));
+    let offer = offers.transfers[0].id;
+    b.transfer(TransferAction::Accept(offer))?;
+    send.join().unwrap()?;
+    wait(&b, |s| s.transfers[0].status == TransferState::Received);
+    b.manage_plugin(ReviewReceived(offer))?;
+    let snapshot = wait(&b, |s| s.plugins.review.is_some());
+    let review = snapshot.plugins.review.as_ref().unwrap();
+    assert_eq!(
+        review.fingerprint.as_ref(),
+        Some(&active.signer.unwrap().fingerprint)
+    );
+    let stale = a.plan_sync_to(active.key, target)?;
+    fs::write(active.directory.join("signature.json"), "{}")?;
+    assert!(stale.confirm().is_err());
+    assert_eq!(b.snapshot().transfers.len(), 1);
+    b.pairing(Forget(a.snapshot().local_id))?;
+    assert!(b.manage_plugin(Install(review.request)).is_err());
+    assert!(b.manage_plugin(ReviewReceived(offer)).is_err());
+    assert!(b.snapshot().plugins.installed.is_empty());
+    Ok(())
+}
+
+#[test]
 fn trusting_a_key_never_grants_execution_and_revocation_stops_every_signed_guest() -> Result<()> {
     use KeyDecision::*;
     let dir = tempfile::tempdir()?;

@@ -117,6 +117,20 @@ impl Workspace {
         if let Some(failure) = &card.failure {
             body = body.child(text(failure.clone()).text_color(rgb(DANGER)));
         }
+        if card.active && !self.plugins.busy() && self.plugins.confirm.is_none() {
+            let key = card.key.clone();
+            body = body.child(row().child(
+                button("sync-plugin", "同步到设备", ButtonStyle::Quiet).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        this.focus_page(window, cx);
+                        this.plugins.clear_draft();
+                        this.plugins.error = None;
+                        this.plugins.choosing = Some(key.clone());
+                        cx.notify();
+                    },
+                )),
+            ));
+        }
         body = body.child(self.capabilities(card, cx));
         column()
             .flex_1()

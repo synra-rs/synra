@@ -9,6 +9,18 @@ use synra_store::{DB_FILE_NAME, SynraDb, sqlite::now_ms};
 
 use super::{Manager, State, access::NativeAccess};
 
+impl State {
+    pub(in crate::live) fn revocations(&self) -> Result<RevocationList> {
+        match fs::read_to_string(self.directory.join("revocations.json")) {
+            Ok(text) => Ok(RevocationList::parse(&text)?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                Ok(RevocationList::empty())
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+}
+
 impl Manager {
     pub(super) fn open(state: &Arc<State>) -> Result<Self> {
         let mut manager = Self {
@@ -49,11 +61,7 @@ impl Manager {
     }
 
     pub(super) fn activate(&mut self, state: &Arc<State>, id: &PluginId) -> Result<()> {
-        let revocations = match fs::read_to_string(state.directory.join("revocations.json")) {
-            Ok(text) => RevocationList::parse(&text)?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => RevocationList::empty(),
-            Err(error) => return Err(error.into()),
-        };
+        let revocations = state.revocations()?;
         self.engine(state)?;
         let mut set = self.runtime.as_ref().context("无法创建插件引擎")?.lock();
         ensure!(!set.contains(id), "插件已在运行");

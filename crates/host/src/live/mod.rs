@@ -7,6 +7,7 @@ pub(crate) mod plugins;
 mod profile;
 mod projection;
 mod startup;
+mod sync;
 mod transfers;
 mod workers;
 
@@ -29,6 +30,7 @@ pub use actions::PairingAction;
 pub use profile::Profile;
 use projection::Hub;
 pub use projection::{Snapshot, Subscription};
+pub use sync::PluginSyncPlan;
 pub use transfers::{Transfer, TransferAction, TransferState};
 use workers::Workers;
 
@@ -63,6 +65,8 @@ struct State {
     events: Arc<synra_core::plugin_events::EventService>,
     outgoing: async_channel::Sender<synra_core::plugin_events::DeviceEvent>,
     send_report: Mutex<plugins::SendReport>,
+    probes: Mutex<Workers>,
+    syncing: AtomicBool,
     directory: PathBuf,
     discovery: Arc<Mutex<DiscoveryService>>,
     deadline: Arc<AtomicI64>,
@@ -115,6 +119,11 @@ impl Host {
                 .wait_stopped(timeout.saturating_sub(started.elapsed())),
             "等待插件事件停止超时"
         );
+        runtime
+            .state
+            .probes
+            .lock()
+            .join(timeout.saturating_sub(started.elapsed()))?;
         let transfers = runtime.state.transfers.snapshot();
         self.hub.lock().close(transfers);
         *live = None;

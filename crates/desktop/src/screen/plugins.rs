@@ -2,6 +2,7 @@
 mod decisions;
 mod detail;
 mod permissions;
+mod sync;
 
 use gpui::Stateful;
 use synra_host::{PackageReview, PluginAction as Act, PluginCard, PluginLibrary};
@@ -72,10 +73,15 @@ impl Workspace {
                     .overflow_hidden(),
             );
         }
+        if let Some(notice) = &self.plugins.notice {
+            area = area.child(text(notice.clone()).text_color(rgb(LILAC)));
+        }
         if !library.ready {
             area = area.child(caption("正在读取本机插件…"));
         } else if let Some(review) = &library.review {
             area = area.child(self.package_review(review, cx));
+        } else if let Some(key) = &self.plugins.choosing {
+            area = area.child(self.sync_panel(snapshot, key, cx));
         } else if let Some(card) = self.plugins.current(library) {
             area = area.child(self.plugin_detail(card, cx));
         } else {

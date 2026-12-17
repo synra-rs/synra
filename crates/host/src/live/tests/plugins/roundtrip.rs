@@ -2,6 +2,7 @@
 mod devices;
 mod incoming;
 mod notifications;
+mod status;
 
 use serde_json::{Value, json};
 use std::time::Instant;
@@ -164,7 +165,18 @@ fn sender_and_subscriber_make_independent_permission_decisions() -> Result<()> {
     let failed = card(&a, |p| p.failure.is_some());
     let no_send = approve(&a, failed, "device:send:")?;
     let refused = a.manage_plugin(Enable(no_send.key.clone())).unwrap_err();
-    assert!(refused.to_string().contains("device-send"));
+    // Both imports require device:send. The loader stops at the first uncovered import.
+    let reason = refused.to_string();
+    assert!(
+        ["device-send", "device-plugin-status"]
+            .iter()
+            .any(|import| {
+                reason.contains(&format!(
+                    "synra:plugin/host#{import}, which its capabilities do not cover"
+                ))
+            }),
+        "{reason}"
+    );
     let failed = card(&a, |p| {
         p.failure.is_some() && p.key.revision != no_send.key.revision
     });

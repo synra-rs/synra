@@ -1,4 +1,4 @@
-//! A local request ID binds a single user decision to one incoming attachment.
+//! A local request ID binds one user decision to one incoming transfer.
 //! No remote name or transfer ID is usable as a path or an approval token.
 mod desk;
 mod receive;
@@ -8,7 +8,7 @@ mod tests;
 use std::{net::IpAddr, path::Path, sync::Arc, time::Instant};
 
 use anyhow::{Context, Result, ensure};
-use synra_protocol::TransferId;
+use synra_protocol::{PluginId, TransferId};
 
 use super::{Host, State};
 use crate::{DeviceId, RequestId};
@@ -33,6 +33,15 @@ impl TransferState {
 }
 
 #[derive(Clone, Debug)]
+pub(super) struct IncomingBundle {
+    pub peer: DeviceId,
+    pub paired_at: i64,
+    pub id: PluginId,
+    pub version: String,
+    pub digest: String,
+}
+
+#[derive(Clone, Debug)]
 pub struct Transfer {
     pub id: RequestId,
     pub peer: DeviceId,
@@ -45,7 +54,14 @@ pub struct Transfer {
     pub started_at: time::OffsetDateTime,
     pub saved_path: Option<Arc<Path>>,
     pub deadline: Instant,
+    pub(super) bundle: Option<IncomingBundle>,
     remote: TransferId,
+}
+
+impl Transfer {
+    pub fn is_plugin(&self) -> bool {
+        self.bundle.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

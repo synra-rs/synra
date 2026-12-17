@@ -21,6 +21,15 @@ impl Workers {
         name: &'static str,
         work: impl FnOnce() + Send + 'static,
     ) -> Result<()> {
+        self.spawn_limited(name, 1, work)
+    }
+
+    pub(super) fn spawn_limited(
+        &mut self,
+        name: &'static str,
+        limit: usize,
+        work: impl FnOnce() + Send + 'static,
+    ) -> Result<()> {
         // Reap short-lived dials before accepting another. Persistent services
         // only exit during shutdown, or when their underlying transport fails.
         let mut i = 0;
@@ -33,7 +42,7 @@ impl Workers {
             }
         }
         ensure!(
-            !self.0.iter().any(|worker| worker.name == name),
+            self.0.iter().filter(|worker| worker.name == name).count() < limit,
             "任务尚未结束，请稍后再试"
         );
         let (done, stopped) = mpsc::channel();

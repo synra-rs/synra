@@ -45,7 +45,7 @@ pub(super) async fn run(
     cx: &mut AsyncApp,
     draw: impl Fn(&mut AsyncApp, &str) -> Result<()>,
     key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
-) -> Result<()> {
+) -> Result<Arc<Host>> {
     until(view, cx, "initial snapshot", |v| v.live.snapshot.is_some()).await?;
     draw(cx, "home.png")?;
     key(cx, "ctrl-2")?;
@@ -115,9 +115,6 @@ pub(super) async fn run(
     .await?;
     draw(cx, "paired.png")?;
     super::transfer::run(view, dir.path(), peer.clone(), cx, draw, key).await?;
-    cx.background_executor()
-        .spawn(async move { peer.shutdown(Duration::from_secs(3)) })
-        .await?;
     println!("OK: UDP discovery, matching codes, Tab and Enter, pairing persisted on both hosts");
-    Ok(())
+    Ok(peer)
 }

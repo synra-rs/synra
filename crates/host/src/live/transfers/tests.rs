@@ -20,6 +20,7 @@ fn task() -> Transfer {
         status: Pending,
         started_at: time::OffsetDateTime::UNIX_EPOCH,
         saved_path: None,
+        bundle: None,
     }
 }
 

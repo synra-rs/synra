@@ -81,7 +81,13 @@ impl Workspace {
                 tasks
                     .iter()
                     .filter(|task| !task.status.active())
-                    .map(super::transfer::history),
+                    .map(|task| {
+                        super::transfer::history(
+                            task,
+                            !self.plugins.busy() && snapshot.plugins.review.is_none(),
+                            cx,
+                        )
+                    }),
             );
         body.child(feed)
     }

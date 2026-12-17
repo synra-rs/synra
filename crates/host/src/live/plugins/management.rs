@@ -11,7 +11,8 @@ impl Manager {
     pub(super) fn apply(&mut self, state: &Arc<State>, action: PluginAction) -> Result<()> {
         use PluginAction::*;
         match action {
-            Review(path) => self.review(state, path),
+            Review(path) => self.review(state, path, None),
+            ReviewReceived(id) => self.review_received(state, id),
             Discard(token) => self.resolve(token, false),
             Install(token) => self.resolve(token, true),
             Refresh => Ok(()),

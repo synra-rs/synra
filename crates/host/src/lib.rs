@@ -12,8 +12,8 @@ pub use live::plugins::{
     SendDecision, SendReport, SigningKey,
 };
 pub use live::{
-    Host, HostConfig, Network, PairingAction, Profile, Snapshot, Subscription, Transfer,
-    TransferAction, TransferState,
+    Host, HostConfig, Network, PairingAction, PluginSyncPlan, Profile, Snapshot, Subscription,
+    Transfer, TransferAction, TransferState,
 };
 pub use session::{Activation, ViewSession};
 pub use synra_core::pairing::Pending as Pairing;

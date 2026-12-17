@@ -79,6 +79,7 @@ pub struct PluginCard {
 #[derive(Debug, Clone)]
 pub struct PackageReview {
     pub request: RequestId,
+    pub(super) incoming: Option<super::super::transfers::IncomingBundle>,
     pub source: PathBuf,
     pub id: PluginId,
     pub title: String,

@@ -1,0 +1,69 @@
+//! Exercise the foreground host confirmation and verify the peer stays uninstalled.
+use super::*;
+use synra_host::{Host, TransferAction, TransferState};
+
+pub(super) async fn run(
+    view: WindowHandle<Workspace>,
+    peer: &Host,
+    cx: &mut AsyncApp,
+    draw: impl Fn(&mut AsyncApp, &str) -> Result<()>,
+    click: impl Fn(&mut AsyncApp, usize) -> Result<()>,
+    key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
+) -> Result<()> {
+    let target = peer.snapshot().local_id;
+    for send in [false, true] {
+        click(cx, 3)?;
+        ensure!(
+            view.read_with(cx, |v, _| v.plugins.choosing.is_some())?,
+            "open sync picker"
+        );
+        draw(cx, "sync-picker.png")?;
+        click(cx, 3)?;
+        ready(view, cx, "status check", |_| true).await?;
+        ensure!(
+            view.read_with(cx, |v, _| v
+                .plugins
+                .sync
+                .as_ref()
+                .is_some_and(|plan| plan.target() == target))?,
+            "wrong confirmation target"
+        );
+        draw(cx, "sync-confirm.png")?;
+        key(cx, "enter")?;
+        ensure!(!peer.snapshot().transfers.iter().any(|t| t.is_plugin()));
+        if !send {
+            key(cx, "escape")?;
+            ensure!(view.read_with(cx, |v, _| v.plugins.sync.is_none())?);
+        }
+    }
+    click(cx, 4)?;
+    until(view, cx, "waiting for plugin offer", |v| {
+        v.plugins.error.is_some()
+            || peer
+                .snapshot()
+                .transfers
+                .iter()
+                .any(|t| t.is_plugin() && t.status == TransferState::Pending)
+    })
+    .await?;
+    let offer = peer
+        .snapshot()
+        .transfers
+        .iter()
+        .find(|t| t.is_plugin())
+        .map(|t| t.id)
+        .ok_or_else(|| anyhow::anyhow!("missing plugin transfer"))?;
+    peer.transfer(TransferAction::Accept(offer))?;
+    ready(view, cx, "send confirmed", |_| true).await?;
+    until(view, cx, "verified plugin receipt", |_| {
+        peer.snapshot()
+            .transfers
+            .iter()
+            .any(|t| t.id == offer && t.status == TransferState::Received)
+    })
+    .await?;
+    ensure!(peer.snapshot().plugins.installed.is_empty());
+    draw(cx, "sync-receipt.png")?;
+    println!("OK: keyboard target selection, cancellation, confirmed receipt without installation");
+    Ok(())
+}

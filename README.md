@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前验证使用 [Core b97bbe7](https://github.com/synra-rs/synra-core/commit/b97bbe758b1c785e05ad3528929e94d0ed4158b9)。编译插件时请使用同一修订的 SDK 和 CLI。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前验证使用 [Core d973479](https://github.com/synra-rs/synra-core/commit/d97347904fe578870cab97fa813f3b89cd34151b)。编译插件时请使用同一修订的 SDK 和 CLI。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -32,7 +32,7 @@ cargo build --locked --release -p synra-desktop
 3. 选择“接收附件”后才创建独立目录，保存到 `<资料目录>/inbox/incoming-*/file-<原文件名>`。同名文件分开存放。取消、断线、解除配对和校验失败会清理未完成的文件。
 4. 首页显示进度和本次运行最近 32 条结束记录。重启后历史清空，已保存的文件仍在收件箱。宿主不自动打开文件。
 
-普通构建尚无发送入口。发送和打开文件的业务交互留给插件。可通过下方 `--smoke-pair` 验证回环发送，测试发送端仅在测试或显式启用 `test-peer` 时编译。外部打开包和分享链接、移动端尚未接入。
+普通构建尚无任意附件发送入口。发送和打开文件的业务交互留给插件。可通过下方 `--smoke-pair` 验证回环发送，附件测试发送端仅在测试或显式启用 `test-peer` 时编译。外部打开包和分享链接、移动端尚未接入。
 
 ## 本地 Wasm 插件
 
@@ -54,6 +54,14 @@ cargo build --locked --release -p synra-desktop
 - `event:subscribe:…` 控制订阅。接收插件必须已启用，声明对应的 `handles`，并在实际执行时仍然获准。`event:emit:…` 用于本机事件。订阅和发送独立授权。
 - `Host::plugin_events` 分别提供对端入队结果与本机回调记录。诊断只保留近期请求、追踪 ID、目标和状态等元数据。确定业务结果还需组件收到并匹配对应响应。超时后宿主不重发。
 
+### 对端状态与插件同步
+
+1. 在运行中的插件详情点击“同步到设备”，选择一台在线的已配对设备，点击“检查”。只有对方明确答复未安装，才会出现包含本机包版本、设备名称和设备 ID 的确认页。按 Esc 取消。
+2. 核实设备后点击“确认发送”。宿主重新检查版本、授权、配对和地址。只传输原始清单、已安装的 Wasm 和对应的发布者签名。本地设置、密钥与授权记录留在本机。当前连接未加密，请只在可信测试环境使用。
+3. 对方在首页点击“接收插件包”，发送端才开始发送包内容。收到回执只代表文件校验通过。接收方可在接收记录中选择“审核插件包”，再次检查来源、签名及权限，再分别决定安装、授权和启用。暂不通过同步覆盖现有插件。
+
+插件使用 `device_plugin_status` 查询所选设备上自身的状态。需要 `device:list` 和对应的 `device:send` 授权。可选的具体权限须在本插件清单内声明。返回值为请求 ID，私有回调 `_synra.plugin.status.checked` 提供 `missing`、`awaitingConsent`、`disabled`、`permissionRequired` 或 `enabled`。错误单独返回，不能据此判断缺包。只有最新查询明确缺包时，前台才可用该请求 ID 调用 `Host::plan_plugin_sync`。组件无法指定其他包、替换目标或自行确认发送。插件业务视图的前台交互尚未接入。
+
 ### 两个真实组件的回环测试
 
 需要和 Core 一致的 Rust 1.99.1 及 `wasm32-unknown-unknown` 目标。以下脚本使用相邻 Core 的 SDK 和 CLI 构建并验证 `fixtures/roundtrip`，再运行插件管理和消息测试。依赖此组件的用例在常规测试中显式跳过。
@@ -66,6 +74,8 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 两个隔离宿主通过回环网络配对，各安装同一个包。发送端调用 `probe`，接收端插件给请求值加一并回送。发送端只接受指定设备与请求标识匹配的响应，随后发布本机完成事件。测试从双方存储核对实际结果，然后更换清单中的插件 ID 与事件命名空间，复用同一份 Wasm 再测一次。产品代码不依赖此测试包。
 
 `targets` 用例在独立数据库写入不同平台的配对记录，验证插件读取的是设备种类。Android 和 iOS 均显示为 `mobile`，未知平台暂不返回。离线设备仍可见，屏蔽或解除配对后从列表消失。
+
+`check` 和 `requestSync` 用例验证异步检查及请求宿主确认。覆盖切换目标、失权、超时、用户拒收、磁盘篡改、签名校验、送达后单独安装和授权。`--smoke-pair` 还通过真实 GPUI 窗口测试键盘选设备、取消和重新确认。
 
 运行 `.\scripts\measure-plugin.ps1 -Samples 20` 测量 Release 宿主。每次启动独立测试进程，使用全新资料，依次记录审核到安装、授权到激活、停用后重新启用三段耗时。各段计到宿主发布对应状态，包含等待快照的时间，排除外部构建、设备配对和人工操作。输出 `target/plugin-*.csv`，含组件摘要与每次耗时，单位为毫秒。该测试使用无窗口宿主。
 

@@ -1,5 +1,6 @@
 //! Review, commit and remove packages while the runtime is stopped for this plugin.
 use super::{Manager, PackageReview, State, catalog::requested};
+use crate::live::{TransferState, transfers::IncomingBundle};
 use anyhow::{Context, Result, bail, ensure};
 use std::{fs, path::PathBuf, sync::Arc};
 use synra_core::install;
@@ -18,8 +19,52 @@ fn refusal(reason: install::InstallRefusal) -> anyhow::Error {
     )
 }
 
+impl IncomingBundle {
+    fn validate(&self, db: &synra_store::SynraDb) -> Result<()> {
+        ensure!(
+            db.paired_device(&self.peer.to_string())?
+                .is_some_and(|row| !row.blocked && row.paired_at_ms == self.paired_at),
+            "发送设备的配对已变化"
+        );
+        ensure!(
+            db.active_plugin(self.id.as_str())?.is_none(),
+            "本机已安装该插件"
+        );
+        Ok(())
+    }
+}
+
 impl Manager {
-    pub(super) fn review(&mut self, state: &Arc<State>, path: PathBuf) -> Result<()> {
+    pub(super) fn review_received(&mut self, state: &Arc<State>, id: RequestId) -> Result<()> {
+        ensure!(self.pending.is_none(), "请先处理已有安装请求");
+        let transfers = state.transfers.snapshot();
+        let transfer = transfers
+            .iter()
+            .find(|entry| entry.id == id && entry.status == TransferState::Received)
+            .context("未找到已接收的插件包")?;
+        let incoming = transfer.bundle.clone().context("该文件不是同步的插件包")?;
+        incoming.validate(&self.db)?;
+        let path = transfer.saved_path.as_deref().context("未找到插件包")?;
+        let metadata = path.symlink_metadata()?;
+        ensure!(
+            metadata.is_file() && metadata.len() == transfer.total,
+            "插件包已变化"
+        );
+        let digest =
+            synra_core::transfer::ObjectDigest::of_reader(path, &mut fs::File::open(path)?)?;
+        ensure!(
+            digest.as_sri().to_string() == incoming.digest,
+            "插件包校验失败"
+        );
+        self.review(state, path.to_owned(), Some(incoming))
+    }
+
+    pub(super) fn review(
+        &mut self,
+        state: &Arc<State>,
+        path: PathBuf,
+        incoming: Option<IncomingBundle>,
+    ) -> Result<()> {
         ensure!(self.pending.is_none(), "请先处理已有安装请求");
         ensure!(
             path.is_file()
@@ -42,6 +87,14 @@ impl Manager {
             install::review_package(&self.db, &backend, &path, scratch.path(), now_ms(), facts)
                 .map_err(refusal)?;
         let manifest = package.manifest();
+        if let Some(offer) = &incoming {
+            ensure!(
+                manifest.id == offer.id
+                    && manifest.version == offer.version
+                    && package.previous_version().is_none(),
+                "插件包与接收时声明的身份或版本不符"
+            );
+        }
         ensure!(
             !self
                 .db
@@ -51,6 +104,7 @@ impl Manager {
         );
         let card = PackageReview {
             request: RequestId::new(),
+            incoming,
             source: path,
             id: manifest.id.clone(),
             title: manifest.title.clone(),
@@ -71,6 +125,9 @@ impl Manager {
             .take_if(|(card, _)| card.request == token)
             .context("安装请求已失效")?;
         if install {
+            if let Some(offer) = &card.incoming {
+                offer.validate(&self.db)?;
+            }
             package
                 .install(&mut self.db, &self.root, now_ms())
                 .map_err(refusal)?;

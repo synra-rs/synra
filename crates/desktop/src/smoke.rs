@@ -72,8 +72,12 @@ pub async fn run(
         Ok(())
     };
     if let Some(dir) = fixture {
-        pairing::run(handle, dir, cx, &draw, &key).await?;
-        return plugins::run(handle, dir, &path, cx, draw, key).await;
+        let peer = pairing::run(handle, dir, cx, &draw, &key).await?;
+        let result = plugins::run(handle, dir, &path, &peer, cx, draw, key).await;
+        cx.background_executor()
+            .spawn(async move { peer.shutdown(std::time::Duration::from_secs(3)) })
+            .await?;
+        return result;
     }
     let count = handle.read_with(cx, |view, _| view.devices.total())?;
     ensure!(count >= 8, "smoke check needs at least eight devices");

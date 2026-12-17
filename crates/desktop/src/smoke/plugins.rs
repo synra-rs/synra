@@ -6,6 +6,8 @@ use synra_host::{PluginLibrary, storage_fixture};
 
 use super::{Workspace, pairing::until};
 use crate::workspace::Page;
+mod receive;
+mod sync;
 
 async fn ready(
     view: WindowHandle<Workspace>,
@@ -31,6 +33,7 @@ pub(super) async fn run(
     view: WindowHandle<Workspace>,
     dir: &tempfile::TempDir,
     output: &std::path::Path,
+    peer: &std::sync::Arc<synra_host::Host>,
     cx: &mut AsyncApp,
     draw: impl Fn(&mut AsyncApp, &str) -> Result<()>,
     key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
@@ -109,7 +112,9 @@ pub(super) async fn run(
     })
     .await?;
     draw(cx, "active.png")?;
-    click(cx, 3)?;
+    sync::run(view, peer, cx, &draw, &click, &key).await?;
+    receive::run(view, peer.clone(), cx, &draw, &click, &key).await?;
+    click(cx, 4)?;
     ensure!(
         view.read_with(cx, |v, _| v.plugins.confirm.is_some())?,
         "revoke prompt"

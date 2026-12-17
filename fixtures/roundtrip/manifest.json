@@ -37,6 +37,12 @@
       "name": "targets"
     },
     {
+      "name": "check"
+    },
+    {
+      "name": "requestSync"
+    },
+    {
       "name": "probe"
     },
     {

@@ -94,6 +94,15 @@ impl Host for NativeAccess {
         synra_core::plugin::device_targets(&state.db, Some(&state.kernel), id)
     }
 
+    fn device_plugin_status(
+        &self,
+        id: &PluginId,
+        target: synra_protocol::DeviceId,
+        capability: Option<&str>,
+    ) -> Reply<synra_protocol::RequestId> {
+        self.state()?.probe_status(id, target, capability)
+    }
+
     fn storage_get(&self, id: &PluginId, key: &str) -> Reply<Option<String>> {
         self.storage(id, |db| db.storage_get(id.as_str(), key))
     }

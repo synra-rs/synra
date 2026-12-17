@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use synra_plugin_sdk::{Error, Outcome, exports, host};
 
 mod devices;
+mod status;
 
 struct Guest;
 
@@ -28,6 +29,12 @@ impl exports::synra::plugin::actions::Guest for Guest {
         let Ok(args) = serde_json::from_str::<Value>(&args_json) else {
             return reject("invalid arguments");
         };
+        if name == "check" {
+            return status::check(&args);
+        }
+        if name == "requestSync" {
+            return status::request_sync();
+        }
         let (Some(target), Some(token)) = (args["target"].as_str(), args["token"].as_str()) else {
             return reject("target and token are required");
         };
@@ -71,6 +78,7 @@ impl exports::synra::plugin::lifecycle::Guest for Guest {
 
     fn deactivate() {
         PENDING.set(None);
+        status::clear();
     }
 
     fn migrate(_: String, _: String) -> Outcome {
@@ -86,6 +94,9 @@ impl exports::synra::plugin::lifecycle::Guest for Guest {
             return reject("invalid event");
         };
         let payload = &ctx["payload"];
+        if ctx["event"] == "_synra.plugin.status.checked" {
+            return status::accept(&ctx, &event_json);
+        }
         if ctx["event"] == "_synra.device.changed" {
             if ctx.get("senderPluginId").is_some() || payload != &json!({}) {
                 return reject("unexpected device details");

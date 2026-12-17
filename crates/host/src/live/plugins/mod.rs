@@ -9,6 +9,7 @@ mod management;
 mod packages;
 mod publishers;
 mod runtime;
+mod status;
 
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
@@ -29,6 +30,7 @@ pub use publishers::{KeyDecision, SigningKey};
 #[derive(Clone, Debug)]
 pub enum PluginAction {
     Review(PathBuf),
+    ReviewReceived(RequestId),
     Install(RequestId),
     Discard(RequestId),
     Consent(PluginKey, Vec<String>),

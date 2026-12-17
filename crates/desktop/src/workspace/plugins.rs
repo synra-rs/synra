@@ -4,12 +4,17 @@ use gpui::{Context, PathPromptOptions, Task, Window};
 use synra_host::{PluginAction, PluginCard, PluginKey, PluginLibrary};
 
 use super::{Source, Workspace};
+mod sync;
 
 #[derive(Default)]
 pub(crate) struct Panel {
     pub selected: Option<String>,
     pub draft: Option<(PluginKey, BTreeSet<String>)>,
     pub confirm: Option<PluginAction>,
+    pub choosing: Option<PluginKey>,
+    pub sync: Option<synra_host::PluginSyncPlan>,
+    pub notice: Option<String>,
+    planning: Option<Task<()>>,
     pub error: Option<String>,
     picker: Option<Task<()>>,
     command: Option<Task<()>>,
@@ -19,10 +24,14 @@ impl Panel {
     pub fn clear_draft(&mut self) {
         self.draft = None;
         self.confirm = None;
+        self.choosing = None;
+        self.sync = None;
+        self.notice = None;
+        self.planning = None;
     }
 
     pub fn busy(&self) -> bool {
-        self.command.is_some() || self.picker.is_some()
+        self.command.is_some() || self.picker.is_some() || self.planning.is_some()
     }
 
     pub fn current<'a>(&self, library: &'a PluginLibrary) -> Option<&'a PluginCard> {

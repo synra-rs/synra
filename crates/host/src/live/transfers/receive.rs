@@ -3,11 +3,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use synra_core::{inbound::INBOX_DIR, listener::IncomingAttachment, supervisor::Cancellation};
+use synra_core::{inbound::INBOX_DIR, listener::IncomingTransfer, supervisor::Cancellation};
 use synra_protocol::{RequestId, session::TransferMeta};
 use synra_store::sqlite::now_ms;
 
-use super::{State, Transfer, TransferState};
+use super::{IncomingBundle, State, Transfer, TransferState};
 
 const OFFER_TIMEOUT: Duration = Duration::from_secs(120);
 const REPORT_INTERVAL: Duration = Duration::from_millis(100);
@@ -30,7 +30,7 @@ fn name(raw: &str) -> Option<Arc<str>> {
 }
 
 impl State {
-    pub(in crate::live) fn receive(&self, file: IncomingAttachment, socket: Cancellation) {
+    pub(in crate::live) fn receive(&self, file: IncomingTransfer, socket: Cancellation) {
         let Some(id) = self.admit(&file, socket) else {
             let _ = file.refuse(now_ms());
             return;
@@ -44,11 +44,7 @@ impl State {
         self.transfers.finish(id, verified);
     }
 
-    fn admit(&self, file: &IncomingAttachment, socket: Cancellation) -> Option<RequestId> {
-        let TransferMeta::Attachment { file_name, .. } = &file.request().meta else {
-            return None;
-        };
-        let file_name = name(file_name)?;
+    fn admit(&self, file: &IncomingTransfer, socket: Cancellation) -> Option<RequestId> {
         let peer = file.peer();
         // Same lock order as unpair. Either it sees this registration and
         // interrupts it, or our read already sees the revoked relationship.
@@ -59,9 +55,30 @@ impl State {
         if row.blocked || self.stop.is_cancelled() {
             return None;
         }
+        let (file_name, bundle) = match &file.request().meta {
+            TransferMeta::Attachment { file_name, .. } => (name(file_name)?, None),
+            TransferMeta::PluginBundle { plugin_id, version } => {
+                if db.active_plugin(plugin_id.as_str()).ok()?.is_some() {
+                    return None;
+                }
+                let bundle = IncomingBundle {
+                    peer,
+                    paired_at: row.paired_at_ms,
+                    id: plugin_id.clone(),
+                    version: version.clone(),
+                    digest: file.request().digest.to_string(),
+                };
+                (
+                    format!("插件包 · {plugin_id} · {version}").into(),
+                    Some(bundle),
+                )
+            }
+            _ => return None,
+        };
         let id = RequestId::new();
         let transfer = Transfer {
             id,
+            bundle,
             remote: file.request().transfer_id,
             peer,
             peer_name: row.display_name.into(),
@@ -82,10 +99,12 @@ impl State {
         registered.then_some(id)
     }
 
-    fn store(&self, id: RequestId, file: IncomingAttachment) -> anyhow::Result<std::path::PathBuf> {
+    fn store(&self, id: RequestId, file: IncomingTransfer) -> anyhow::Result<std::path::PathBuf> {
         anyhow::ensure!(!self.stop.is_cancelled() && self.paired_name(file.peer())?.is_some());
-        let TransferMeta::Attachment { file_name, .. } = &file.request().meta else {
-            anyhow::bail!("不支持的附件");
+        let name = match &file.request().meta {
+            TransferMeta::Attachment { file_name, .. } => format!("file-{file_name}"),
+            TransferMeta::PluginBundle { .. } => "plugin.synra".to_owned(),
+            _ => anyhow::bail!("不支持的传输"),
         };
         let inbox = self.directory.join(INBOX_DIR);
         std::fs::create_dir_all(&inbox)?;
@@ -94,7 +113,7 @@ impl State {
         let area = tempfile::Builder::new()
             .prefix("incoming-")
             .tempdir_in(inbox)?;
-        let destination = area.path().join(format!("file-{file_name}"));
+        let destination = area.path().join(name);
         let mut last = None;
         file.receive(&destination, now_ms, |received| {
             if last.is_none_or(|at: Instant| at.elapsed() >= REPORT_INTERVAL) {

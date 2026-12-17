@@ -80,6 +80,8 @@ impl Host {
             events,
             outgoing,
             send_report: Mutex::default(),
+            probes: Mutex::default(),
+            syncing: AtomicBool::new(false),
             directory,
             discovery: Arc::new(Mutex::new(discovery)),
             deadline: Arc::new(AtomicI64::new(0)),

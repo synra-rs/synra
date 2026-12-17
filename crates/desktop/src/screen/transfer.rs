@@ -92,8 +92,13 @@ impl Workspace {
         if task.status == Pending {
             card = card
                 .child(caption(format!(
-                    "{} · 仅接收本次附件，超时自动拒绝",
-                    bytes(task.total)
+                    "{} · {}",
+                    bytes(task.total),
+                    if task.is_plugin() {
+                        "接收只保存安装包，稍后可单独审核安装"
+                    } else {
+                        "仅接收本次附件，超时自动拒绝"
+                    }
                 )))
                 .child(caption(
                     "请先向对方核实来源。当前连接未加密，文件将保存到本机收件箱。",
@@ -117,7 +122,11 @@ impl Workspace {
                     ))
                     .child(action(
                         task,
-                        "接收附件",
+                        if task.is_plugin() {
+                            "接收插件包"
+                        } else {
+                            "接收附件"
+                        },
                         Action::Accept(task.id),
                         ButtonStyle::Primary,
                         cx,
@@ -135,7 +144,7 @@ impl Workspace {
     }
 }
 
-pub(super) fn history(task: &Transfer) -> Div {
+pub(super) fn history(task: &Transfer, available: bool, cx: &mut Context<Workspace>) -> Div {
     let at = task.started_at;
     let meta = format!(
         "{} · {} · {:02}:{:02}:{:02}",
@@ -158,6 +167,20 @@ pub(super) fn history(task: &Transfer) -> Div {
                 .child(badge(task)),
         )
         .child(caption(meta).truncate())
+        .when(
+            task.is_plugin() && task.status == Received && available,
+            |card| {
+                let id = task.id;
+                card.child(row().child(
+                    button(format!("review-{id}"), "审核插件包", ButtonStyle::Quiet).on_click(
+                        cx.listener(move |this, _, window, cx| {
+                            this.navigate(Page::Plugins, window, cx);
+                            this.plugin_command(synra_host::PluginAction::ReviewReceived(id), cx);
+                        }),
+                    ),
+                ))
+            },
+        )
         .when_some(task.saved_path.as_ref(), |card, path| {
             card.child(caption(
                 path.to_string_lossy()
