@@ -1,0 +1,22 @@
+[package]
+name = "synra-host"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+async-channel.workspace = true
+parking_lot.workspace = true
+synra-core.workspace = true
+synra-ipc.workspace = true
+synra-store.workspace = true
+synra-protocol.workspace = true
+synra-plugin-view.workspace = true
+
+[dev-dependencies]
+smol = "2"
+tempfile = "3"
+
+[lints]
+workspace = true

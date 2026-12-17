@@ -1,0 +1,21 @@
+[package]
+name = "synra-desktop"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+smoke = ["gpui/test-support", "gpui_platform/test-support", "dep:tempfile"]
+
+[dependencies]
+anyhow.workspace = true
+dirs = "6"
+tempfile = { version = "3", optional = true }
+gpui.workspace = true
+gpui_platform.workspace = true
+synra-host.workspace = true
+synra-ui.workspace = true
+synra-plugin-view.workspace = true
+
+[lints]
+workspace = true
