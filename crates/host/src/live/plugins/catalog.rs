@@ -8,6 +8,7 @@ use super::Manager;
 
 #[derive(Debug, Clone, Default)]
 pub struct PluginLibrary {
+    pub revision: u64,
     pub ready: bool,
     pub installed: Vec<PluginCard>,
     pub review: Option<PackageReview>,
@@ -186,6 +187,7 @@ impl Manager {
         }
         installed.sort_by(|a, b| a.key.id.as_str().cmp(b.key.id.as_str()));
         Ok(PluginLibrary {
+            revision: 0,
             ready: true,
             installed,
             review: self.pending.as_ref().map(|(card, _)| card.clone()),

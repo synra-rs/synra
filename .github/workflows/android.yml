@@ -8,7 +8,7 @@ on:
       - 'crates/host/**'
       - 'crates/mobile-ffi/**'
       - 'tools/bindings/**'
-      - 'scripts/android.ps1'
+      - 'scripts/android*.ps1'
       - 'Cargo.*'
       - 'rust-toolchain.toml'
       - '.github/workflows/android.yml'

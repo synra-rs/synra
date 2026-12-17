@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.synra.app.bindings.DeviceAction
 import com.synra.app.bindings.Home
+import com.synra.app.bindings.PluginCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 
 data class ScreenState(
     val home: Home? = null,
+    val catalog: PluginCatalog? = null,
     val error: String? = null,
     val sending: Boolean = false,
 )
@@ -30,14 +32,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         state.value = ScreenState()
         watch = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val feed = owner.host().subscribe()
+                val host = owner.host()
+                val feed = host.subscribe()
+                var catalog: PluginCatalog? = null
                 try {
                     while (true) {
                         val next = feed.nextSnapshot() ?: break
+                        if (catalog == null || catalog.revision < next.libraryRevision) {
+                            catalog = host.library()
+                        }
                         state.update { old ->
                             val last = old.home
                             if (last == null || last.epoch != next.epoch || last.revision < next.revision) {
-                                old.copy(home = next)
+                                old.copy(home = next, catalog = catalog)
                             } else old
                         }
                     }

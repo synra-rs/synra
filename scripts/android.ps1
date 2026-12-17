@@ -20,6 +20,7 @@ function Assert-BuildStep([string]$Name) {
 function Test-NativeArchive([string]$Path) {
     $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $Path).Path)
     try {
+        if ($zip.GetEntry('assets/hotkey.synra')) { throw "Test fixture bundled in $Path" }
         foreach ($abi in $targets.Values) {
             foreach ($lib in 'libsynra_mobile.so','libjnidispatch.so') {
                 $entry = $zip.GetEntry("lib/$abi/$lib")

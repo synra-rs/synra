@@ -1,3 +1,5 @@
+mod hotkey;
+mod packages;
 use super::*;
 use smol::block_on;
 

@@ -6031,6 +6031,7 @@ dependencies = [
 name = "synra-mobile"
 version = "0.1.0"
 dependencies = [
+ "parking_lot",
  "smol",
  "synra-host",
  "tempfile",

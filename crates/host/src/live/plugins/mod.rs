@@ -127,10 +127,13 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
 }
 
 fn publish(state: &State, snapshot: Result<PluginLibrary>) {
-    let snapshot = snapshot.unwrap_or_else(|error| PluginLibrary {
+    let mut snapshot = snapshot.unwrap_or_else(|error| PluginLibrary {
         error: Some(format!("{error:#}")),
         ..Default::default()
     });
-    *state.library.lock() = Arc::new(snapshot);
+    let mut current = state.library.lock();
+    snapshot.revision = current.revision + 1;
+    *current = Arc::new(snapshot);
+    drop(current);
     let _ = state.dirty.try_send(());
 }

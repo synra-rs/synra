@@ -38,8 +38,31 @@ adb -s $serial logcat -d -s SynraStartup
 
 `nativeLifecycle` 验证持有、订阅、取消、重复关闭与重新打开。`recreationKeepsTheProcessHost` 重建 Activity，核对身份与会话代次。`homeReadyMs` 记录 Activity 创建至首页就绪的耗时，`am start -W` 的总时间另计。
 
+## 插件管理与签名样例
+
+在首页打开「插件」，选择「导入插件包」。系统文件选择器返回的内容仅供宿主分块读取，上限 96 MiB。核对包名、版本、发布者和指纹。初次安装后先在「权限」中选择能力并确认允许运行，再单独启用。更新、改权或卸载前先停用。撤销授权会同时停用插件。
+
+Hotkey 的移动端控制页需要设备列表、设备发送和两项事件订阅。布局保存另需本地存储。手机不开放模拟按键。打开插件后先选择已配对的在线电脑，返回键退出面板。切至后台会使旧控件失效。
+
+在仓库根目录使用 PowerShell 7.2 以上版本。将匹配 Core 的独立 Hotkey 仓库放到 `../synra-plugin-hotkey`。下面的脚本用一次性测试密钥签名独立副本，仅加入测试 APK。每次重签都会改变摘要与指纹。测试签名不能作为发布者身份证明。
+
+```powershell
+.\scripts\hotkey.ps1 -HostOnly
+.\scripts\android-fixture.ps1
+$env:SYNRA_HOTKEY_PACKAGE = (Resolve-Path android/app/build/generated/synra/fixtures/hotkey.synra).Path
+cargo test --locked -p synra-mobile -- --include-ignored --test-threads=1
+.\scripts\android.ps1
+$serial = 'emulator-5580'
+$apk = 'android/app/build/outputs/apk'
+adb -s $serial install -r -t "$apk/debug/app-debug.apk"
+adb -s $serial install -r -t "$apk/androidTest/debug/app-debug-androidTest.apk"
+adb -s $serial shell am instrument -w -e requireHotkey true com.synra.app.nativepreview.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+未生成测试包时常规仪器测试跳过 `signedController`。传入 `requireHotkey true` 会在缺包时报错。该测试创建独立资料，检查损坏包、签名、安装、权限、启用、移动端视图、隐藏与恢复、带订阅退出、撤权和卸载。Rust 回环测试另验网格、一次性操作和模拟按键回执。执行 Gradle clean 后需重新生成测试包和绑定。
+
 ## 当前边界
 
 - 首页显示本机信息、附近设备、已配对设备、屏蔽记录与插件数。配对确认使用本地请求编号，解除配对与解除屏蔽需再次确认。双方要核对配对码。
-- Rust 测试使用两个独立回环资料。模拟器覆盖应用启动和生命周期。尚待 Android 真机与 Windows 联调、原生插件管理和渲染、文件导入、附件审批及后台策略验证。
+- Rust 测试使用两个独立回环资料。模拟器覆盖应用启动、生命周期、签名包管理和控制页。真机与 Windows 联调、插件附件选择与审批、跨设备插件同步、发布者密钥管理和后台策略仍待完成。
 - Swift 绑定已能生成，仍需对应 Apple 目标的库和 macOS 工具链验证。

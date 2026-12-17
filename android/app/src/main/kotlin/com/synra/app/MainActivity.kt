@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<HomeViewModel>()
+    private val plugins by viewModels<PluginViewModel>()
     private var allowed by mutableStateOf(false)
     private var multicast: WifiManager.MulticastLock? = null
     private val created = SystemClock.elapsedRealtime()
@@ -38,7 +39,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val screen by model.screen.collectAsStateWithLifecycle()
             ReportDrawnWhen { screen.home != null }
-            SynraScreen(screen, allowed, model::send, model::connect) {
+            SynraScreen(screen, allowed, plugins, model::send, model::connect) {
                 if (Build.VERSION.SDK_INT >= 37) {
                     permission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                 }
@@ -60,6 +61,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         model.connect()
+        plugins.resume()
     }
 
     override fun onStart() {
@@ -68,6 +70,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        plugins.hide()
         multicast?.release()
         multicast = null
         super.onStop()

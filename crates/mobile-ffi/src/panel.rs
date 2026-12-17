@@ -1,0 +1,147 @@
+//! One revocable host page per mobile handle. Never hold a lock during Wasm execution.
+mod tree;
+use super::{ExtensionKey, MobileError, MobileHost};
+use parking_lot::Mutex;
+use std::sync::Arc;
+use synra_host::{PageChanges, PageUpdate, PluginPage, RequestId};
+pub use tree::{Control, ControlKind, PanelTree};
+
+struct Publication {
+    page: PluginPage,
+    token: String,
+}
+
+#[derive(uniffi::Object)]
+pub struct Panel {
+    current: Mutex<Option<Publication>>,
+    changes: PageChanges,
+}
+
+#[uniffi::export]
+impl MobileHost {
+    pub async fn open_panel(&self, key: ExtensionKey) -> Result<Arc<Panel>, MobileError> {
+        let mut page = self
+            .host
+            .open_plugin_page(self.resolve(&key)?)
+            .await
+            .map_err(|_| MobileError::Page)?;
+        let changes = page.take_changes().ok_or(MobileError::Page)?;
+        let current = Mutex::new(Some(Publication {
+            page,
+            token: RequestId::new().to_string(),
+        }));
+        Ok(Arc::new(Panel { current, changes }))
+    }
+}
+
+impl Panel {
+    fn publish(&self, update: PageUpdate) -> Result<PanelTree, MobileError> {
+        let mut guard = self.current.lock();
+        let live = guard.as_mut().ok_or(MobileError::Stale)?;
+        let plan = live.page.apply(update).map_err(|_| MobileError::Page)?;
+        live.token = RequestId::new().to_string();
+        PanelTree::project(&live.page, &live.token, plan.is_some())
+    }
+
+    fn gesture(
+        &self,
+        token: &str,
+        node: u32,
+        text: Option<String>,
+    ) -> Result<impl Future<Output = PageUpdate> + use<>, MobileError> {
+        let mut guard = self.current.lock();
+        let live = guard
+            .as_mut()
+            .filter(|p| !token.is_empty() && p.token == token)
+            .ok_or(MobileError::Stale)?;
+        let event = live
+            .page
+            .session()
+            .and_then(|s| s.activation(node))
+            .ok_or(MobileError::Stale)?;
+        let request: std::pin::Pin<Box<dyn Future<Output = PageUpdate> + Send>> =
+            if let Some(text) = text {
+                let wait = live
+                    .page
+                    .submit_text(&event, text)
+                    .map_err(|_| MobileError::Unavailable)?;
+                Box::pin(wait)
+            } else {
+                let wait = live
+                    .page
+                    .activate(&event)
+                    .map_err(|_| MobileError::Unavailable)?;
+                Box::pin(wait)
+            };
+        live.token.clear();
+        Ok(request)
+    }
+}
+
+#[uniffi::export]
+impl Panel {
+    pub fn tree(&self) -> Result<PanelTree, MobileError> {
+        let guard = self.current.lock();
+        let live = guard
+            .as_ref()
+            .filter(|p| !p.token.is_empty())
+            .ok_or(MobileError::Stale)?;
+        PanelTree::project(&live.page, &live.token, false)
+    }
+
+    pub async fn dispatch(
+        &self,
+        token: String,
+        node: u32,
+        text: Option<String>,
+    ) -> Result<PanelTree, MobileError> {
+        let pending = self.gesture(&token, node, text)?;
+        self.publish(pending.await)
+    }
+
+    pub async fn refresh(&self) -> Result<PanelTree, MobileError> {
+        let pending = {
+            let mut guard = self.current.lock();
+            let live = guard.as_mut().ok_or(MobileError::Stale)?;
+            live.token.clear();
+            live.page.refresh().map_err(|_| MobileError::Page)?
+        };
+        self.publish(pending.await)
+    }
+
+    pub async fn changed(&self) -> bool {
+        self.changes.changed().await
+    }
+
+    /// Called by one observer. An unchanged tree keeps its current token.
+    pub async fn observe(&self) -> Result<Option<PanelTree>, MobileError> {
+        let pending = {
+            let guard = self.current.lock();
+            let live = guard.as_ref().ok_or(MobileError::Stale)?;
+            live.page.observe().map_err(|_| MobileError::Stale)?
+        };
+        let update = pending.await;
+        let mut guard = self.current.lock();
+        let live = guard.as_mut().ok_or(MobileError::Stale)?;
+        if !live
+            .page
+            .apply_change(update)
+            .map_err(|_| MobileError::Page)?
+        {
+            return Ok(None);
+        }
+        live.token = RequestId::new().to_string();
+        PanelTree::project(&live.page, &live.token, false).map(Some)
+    }
+
+    pub fn hide(&self) {
+        if let Some(live) = self.current.lock().as_mut() {
+            live.token.clear();
+            live.page.suspend();
+        }
+    }
+
+    pub fn dismiss(&self) {
+        self.current.lock().take();
+    }
+}

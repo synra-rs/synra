@@ -9,6 +9,7 @@ pub struct Home {
     pub devices: Vec<Device>,
     pub pairing: Option<PairPrompt>,
     pub installed_plugins: u32,
+    pub library_revision: u64,
     pub notice: Option<String>,
 }
 
@@ -68,6 +69,7 @@ impl From<&Snapshot> for Home {
                 .collect(),
             pairing: value.pairing.as_ref().map(PairPrompt::from),
             installed_plugins: value.plugins.installed.len() as u32,
+            library_revision: value.plugins.revision,
             notice: value.notice.clone(),
         }
     }

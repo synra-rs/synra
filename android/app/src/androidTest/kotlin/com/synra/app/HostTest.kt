@@ -9,6 +9,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -16,6 +17,11 @@ import org.junit.runner.RunWith
 class HostTest {
     private val app = InstrumentationRegistry.getInstrumentation()
         .targetContext.applicationContext as SynraApplication
+
+    @After
+    fun releaseProcessHost() {
+        runBlocking { app.releaseHost() }
+    }
 
     @Test
     fun nativeLifecycle() = runBlocking {
@@ -58,8 +64,9 @@ class HostTest {
 
     @Test
     fun recreationKeepsTheProcessHost() {
+        // Own a separate profile even when the preview already has enabled plugins.
+        val first = runBlocking { app.host(app.cacheDir.resolve("ffi-recreation")).snapshot() }
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
-            val first = runBlocking { app.host().snapshot() }
             activity.recreate()
             val second = runBlocking { app.host().snapshot() }
             assertEquals(first.localId, second.localId)

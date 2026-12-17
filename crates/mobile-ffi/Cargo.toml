@@ -11,9 +11,11 @@ crate-type = ["cdylib", "rlib"]
 uniffi = { workspace = true, features = ["macro-scaffolding"] }
 synra-host.workspace = true
 thiserror = "2"
+parking_lot.workspace = true
+tempfile = "3"
 
 [dev-dependencies]
-tempfile = "3"
+synra-host = { workspace = true, features = ["test-peer"] }
 smol = "2"
 
 [lints]

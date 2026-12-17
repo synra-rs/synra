@@ -34,6 +34,7 @@ android {
 }
 
 androidComponents.onVariants { variant ->
+    variant.androidTest?.sources?.assets?.addStaticSourceDirectory("build/generated/synra/fixtures")
     variant.sources.kotlin?.addStaticSourceDirectory("build/generated/synra/kotlin")
     variant.sources.jniLibs?.addStaticSourceDirectory("build/generated/synra/${variant.buildType}")
 }

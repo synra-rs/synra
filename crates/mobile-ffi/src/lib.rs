@@ -1,9 +1,14 @@
 //! Mobile adapters for the shared native Host. No platform UI objects cross this boundary.
+mod library;
+mod package;
+mod panel;
 mod snapshot;
 #[cfg(test)]
 mod tests;
 mod updates;
 
+pub use library::*;
+pub use panel::*;
 pub use snapshot::{Device, Home, PairPrompt};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use synra_host::{Host, HostConfig, Network, PairingAction, Profile};
@@ -27,6 +32,12 @@ pub enum MobileError {
     Stale,
     #[error("action unavailable")]
     Unavailable,
+    #[error("package could not be read or verified")]
+    Package,
+    #[error("package is too large")]
+    TooLarge,
+    #[error("page could not be rendered")]
+    Page,
 }
 
 #[derive(uniffi::Enum)]
@@ -42,6 +53,7 @@ pub enum DeviceAction {
 
 #[derive(uniffi::Object)]
 pub struct MobileHost {
+    imports: package::Imports,
     host: Host,
 }
 
@@ -56,6 +68,7 @@ pub fn start_mobile_host(directory: String) -> Result<Arc<MobileHost>, MobileErr
 
 impl MobileHost {
     fn start(directory: PathBuf, network: Network) -> Result<Arc<Self>, MobileError> {
+        let imports = package::Imports::new(directory.join("mobile-imports"));
         let mut profile = Profile::claim(HostConfig {
             directory,
             network,
@@ -63,8 +76,9 @@ impl MobileHost {
         })
         .map_err(|_| MobileError::Profile)?
         .ok_or(MobileError::InUse)?;
+        imports.clear_abandoned()?;
         let host = profile.start().map_err(|_| MobileError::Start)?;
-        Ok(Arc::new(Self { host }))
+        Ok(Arc::new(Self { host, imports }))
     }
 }
 
@@ -107,6 +121,7 @@ impl MobileHost {
 
     /// Call on an IO worker when the process owner releases its host.
     pub fn shutdown(&self) -> Result<(), MobileError> {
+        self.imports.close();
         self.host
             .shutdown(Duration::from_secs(8))
             .map_err(|_| MobileError::Shutdown)

@@ -1,5 +1,6 @@
 package com.synra.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -7,7 +8,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -32,10 +35,18 @@ private val palette = darkColorScheme(
 fun SynraScreen(
     state: ScreenState,
     allowed: Boolean,
+    plugins: PluginViewModel,
     send: (DeviceAction, String) -> Unit,
     retry: () -> Unit,
     requestPermission: () -> Unit,
 ) {
+    var library by rememberSaveable { mutableStateOf(false) }
+    val pluginState by plugins.screen.collectAsStateWithLifecycle()
+    val opened = pluginState.opened
+    fun back() {
+        if (opened != null) plugins.closePanel() else library = false
+    }
+    BackHandler(library) { back() }
     MaterialTheme(colorScheme = palette) {
         Surface(Modifier.fillMaxSize(), color = palette.background) {
             Column(
@@ -52,6 +63,16 @@ fun SynraScreen(
                         modifier = Modifier.size(36.dp).background(Color(0xFFF6F5FA), RoundedCornerShape(10.dp)),
                     )
                     Text("Synra", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    if (state.home != null && allowed) {
+                        OutlinedButton({ if (library) back() else library = true }) {
+                            Text(when {
+                                opened != null -> "返回插件"
+                                library -> "返回设备"
+                                else -> "插件"
+                            })
+                        }
+                    }
                 }
                 val home = state.home
                 when {
@@ -61,6 +82,7 @@ fun SynraScreen(
                         "继续",
                         requestPermission,
                     )
+                    library && state.catalog != null -> PluginScreen(state.catalog, pluginState, plugins)
                     home != null -> Devices(home, state, send)
                     state.error != null -> ActionMessage("无法连接", state.error, "重试", retry)
                     else -> LinearProgressIndicator(Modifier.fillMaxWidth())

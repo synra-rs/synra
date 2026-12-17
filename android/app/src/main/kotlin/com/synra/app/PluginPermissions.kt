@@ -1,0 +1,105 @@
+package com.synra.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.synra.app.bindings.Extension
+import com.synra.app.bindings.Permission
+import com.synra.app.bindings.Review
+
+@Composable
+private fun Identity(publisher: String, fingerprint: String?) {
+    Text("发布者  $publisher")
+    Text(
+        if (fingerprint == null) "未签名，无法验证来源" else "签名指纹  $fingerprint",
+        color = if (fingerprint == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun Details(item: Permission) {
+    Column {
+        Text(item.name, style = MaterialTheme.typography.labelLarge)
+        val kind = when {
+            !item.available -> "本机不可用"
+            item.optional -> "可选"
+            else -> "必需"
+        }
+        Text(listOfNotNull(kind, item.reason).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun ColumnScope.PackageReview(review: Review, ready: Boolean, decide: (Boolean) -> Unit) {
+    Text("审核插件包", style = MaterialTheme.typography.titleLarge)
+    Column(
+        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(review.title, style = MaterialTheme.typography.titleMedium)
+        Text(review.id)
+        Text(review.previous?.let { "版本  $it → ${review.version}" } ?: "版本  ${review.version}")
+        Identity(review.publisher, review.fingerprint)
+        review.warnings.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
+        HorizontalDivider()
+        Text("请求的权限", style = MaterialTheme.typography.titleMedium)
+        review.permissions.forEach { Details(it) }
+        Text("安装前请独立核对签名指纹。安装后仍需单独授权和启用。")
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.End) {
+        TextButton({ decide(false) }, enabled = ready) { Text("放弃") }
+        Button({ decide(true) }, enabled = ready) { Text("确认安装") }
+    }
+}
+
+@Composable
+internal fun PermissionDialog(plugin: Extension, close: () -> Unit, approve: (List<String>) -> Unit) {
+    var selected by remember(plugin.key) {
+        mutableStateOf(plugin.permissions.filter { it.available && (it.granted || !it.optional) }.map { it.name }.toSet())
+    }
+    val unsupported = plugin.permissions.any { !it.optional && !it.available }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("运行权限") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(plugin.key.id)
+                Identity(plugin.publisher, plugin.fingerprint)
+                Text(when {
+                    plugin.enabled -> "调整权限前请先停用插件。"
+                    unsupported -> "本机缺少必需的能力。"
+                    else -> "仅授权此插件运行。请根据需要选择可选权限。"
+                })
+                plugin.permissions.forEach { permission ->
+                    val name = permission.name
+                    val checked = name in selected
+                    val editable = !plugin.enabled && permission.available && permission.optional
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                            value = checked,
+                            enabled = editable,
+                            role = Role.Checkbox,
+                            onValueChange = { selected = if (it) selected + name else selected - name },
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Checkbox(checked, onCheckedChange = null, enabled = editable)
+                        Details(permission)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!plugin.enabled && !unsupported) {
+                Button({ approve(selected.toList()) }) { Text("允许运行") }
+            }
+        },
+        dismissButton = { TextButton(close) { Text("关闭") } },
+    )
+}

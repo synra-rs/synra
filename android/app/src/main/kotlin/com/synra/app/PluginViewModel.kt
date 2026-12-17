@@ -1,0 +1,96 @@
+package com.synra.app
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.synra.app.bindings.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class PluginState(
+    val busy: Boolean = false,
+    val progress: String? = null,
+    val error: String? = null,
+    val opened: ExtensionKey? = null,
+    val tree: PanelTree? = null,
+)
+
+class PluginViewModel(app: Application) : AndroidViewModel(app) {
+    private val owner = getApplication<SynraApplication>()
+    private val state = MutableStateFlow(PluginState())
+    val screen = state.asStateFlow()
+    private var page: PanelSession? = null
+    private var foreground = false
+
+    fun importPackage(uri: Uri) = command("正在读取并校验插件包…") {
+        reviewDocument(owner.contentResolver, uri)
+    }
+
+    fun decide(review: Review, install: Boolean) = command {
+        decideInstall(review.token, install)
+    }
+
+    fun change(plugin: Extension, action: ExtensionAction) {
+        val message = if (action == ExtensionAction.Enable) "正在启动插件…" else null
+        command(message) { manage(plugin.key, action) }
+    }
+
+    private fun command(message: String? = null, run: suspend MobileHost.() -> Unit) {
+        if (state.value.busy || page != null) return
+        state.value = PluginState(busy = true, progress = message)
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { owner.host().run() }
+                state.value = PluginState()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = when (e) {
+                    is MobileException.Package -> "插件包校验失败。更新前请先停用已安装的版本。"
+                    is MobileException.TooLarge -> "插件包超过 96 MiB 上限。"
+                    is MobileException.Stale -> "插件状态已改变，请重新核对。"
+                    is java.io.IOException, is SecurityException -> "无法读取所选文件，请重新选择。"
+                    else -> "操作未完成，请核对插件状态和权限。"
+                }
+                state.value = PluginState(error = message)
+            }
+        }
+    }
+
+    fun open(plugin: Extension) {
+        if (!foreground || state.value.busy || page != null) return
+        val session = PanelSession(viewModelScope, plugin.key, state, ::closePanel)
+        page = session
+        session.open { owner.host().openPanel(plugin.key) }
+    }
+
+    fun submit(token: String, node: UInt, value: String?) {
+        page?.submit(token, node, value)
+    }
+
+    fun hide() {
+        foreground = false
+        page?.hide()
+    }
+
+    fun resume() {
+        if (foreground) return
+        foreground = true
+        page?.resume()
+    }
+
+    fun closePanel(error: String? = null) {
+        page?.dispose()
+        page = null
+        state.value = PluginState(error = error)
+    }
+
+    override fun onCleared() {
+        page?.dispose()
+    }
+}
