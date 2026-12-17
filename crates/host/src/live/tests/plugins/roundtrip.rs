@@ -1,4 +1,5 @@
 //! Run scripts/roundtrip.ps1 to encode the SDK guest with the matching Core CLI.
+mod devices;
 mod incoming;
 
 use serde_json::{Value, json};
@@ -7,7 +8,13 @@ use synra_store::DB_FILE_NAME;
 
 use super::*;
 
+const ORIGINAL: &str = "@acme/roundtrip";
+
 fn prepare(root: &Path) -> Result<std::path::PathBuf> {
+    prepare_as(root, ORIGINAL)
+}
+
+fn prepare_as(root: &Path, id: &str) -> Result<std::path::PathBuf> {
     let component = std::env::var_os("SYNRA_ROUNDTRIP_WASM")
         .ok_or_else(|| anyhow::anyhow!("run scripts/roundtrip.ps1 to build the SDK component"))?;
     let source = tempfile::tempdir_in(root)?;
@@ -16,7 +23,8 @@ fn prepare(root: &Path) -> Result<std::path::PathBuf> {
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../fixtures/roundtrip/manifest.json"
-        )),
+        ))
+        .replace(ORIGINAL, id),
     )?;
     fs::copy(component, source.path().join("plugin.wasm"))?;
     let package = root.join("roundtrip.synra");
@@ -61,14 +69,20 @@ fn until(
 #[test]
 #[ignore = "requires the SDK guest built by scripts/roundtrip.ps1"]
 fn two_real_guests_reply_with_a_correlated_business_result() -> Result<()> {
+    roundtrip(ORIGINAL)?;
+    roundtrip("@acme/second")
+}
+
+fn roundtrip(owner: &str) -> Result<()> {
     let dir = tempfile::tempdir()?;
-    let package = prepare(dir.path())?;
+    let package = prepare_as(dir.path(), owner)?;
     let (a, b) = hosts(&dir)?;
     let first = run(&a, install(&a, &package)?, "none")?;
     let second = run(&b, install(&b, &package)?, "none")?;
     discover(&a, &b)?;
     let target = b.snapshot().local_id;
-    let args = json!({"target": target,"token":"alpha"});
+    assert_eq!(first.key.id.as_str(), owner);
+    let args = json!({"target": target,"token":"alpha","owner":owner});
     for action in ["nonexistent", "invalid", "foreign", "undeclared"] {
         assert!(
             a.invoke_plugin(first.key.clone(), action, args.clone())
@@ -95,6 +109,8 @@ fn two_real_guests_reply_with_a_correlated_business_result() -> Result<()> {
     assert_eq!(handled["from"], a.snapshot().local_id.to_string());
     assert_eq!(handled["payload"]["value"], 41);
     assert_eq!(answer["from"], target.to_string());
+    assert_eq!(answer["senderPluginId"], owner);
+    assert_eq!(handled["event"], format!("_plugin.{owner}.request"));
     assert_eq!(answer["payload"], json!({"token":"alpha", "value":42}));
     assert_eq!(answer["traceId"], handled["traceId"]);
     let sent = a.plugin_events()?.0.recent.pop_back().unwrap();
@@ -108,7 +124,7 @@ fn two_real_guests_reply_with_a_correlated_business_result() -> Result<()> {
     assert_eq!(local["from"], handled["from"]);
 
     b.manage_plugin(Revoke(second.key))?;
-    let next = json!({"target":target,"token":"after-revocation"});
+    let next = json!({"target":target,"token":"after-revocation","owner":owner});
     a.invoke_plugin(first.key.clone(), "probe", next)?;
     until(&b, |_, events| events.unhandled == 1);
     assert_eq!(read("receiver", "handled")?, handled);
@@ -137,7 +153,7 @@ fn sender_and_subscriber_make_independent_permission_decisions() -> Result<()> {
     let failed = card(&a, |p| p.failure.is_some());
     assert!(!failed.active && !failed.enabled);
     run(&b, install(&b, &package)?, "event:subscribe:")?;
-    let args = json!({"target": b.snapshot().local_id, "token":"beta"});
+    let args = json!({"target": b.snapshot().local_id, "token":"beta","owner":ORIGINAL});
     assert!(
         a.invoke_plugin(no_send.key.clone(), "probe", args.clone())
             .is_err()

@@ -2,11 +2,7 @@
 use std::cell::RefCell;
 
 use serde_json::{Value, json};
-use synra_plugin_sdk::{Error, Outcome, exports, host};
-
-const REQUEST: &str = "_plugin.@acme/roundtrip.request";
-const ANSWER: &str = "_plugin.@acme/roundtrip.answer";
-const COMPLETED: &str = "_plugin.@acme/roundtrip.completed";
+use synra_plugin_sdk::{DeviceKind, Error, Outcome, exports, host};
 
 struct Guest;
 
@@ -22,8 +18,24 @@ fn reject(reason: &str) -> Outcome {
     })
 }
 
+fn targets() -> Outcome {
+    let mut peers = json!({});
+    for device in host::device_list() {
+        let kind = match device.kind {
+            DeviceKind::Mobile => "mobile",
+            DeviceKind::Desktop => "desktop",
+            DeviceKind::Headless => "headless",
+        };
+        peers[device.id] = json!(kind);
+    }
+    Outcome::Ok(peers.to_string())
+}
+
 impl exports::synra::plugin::actions::Guest for Guest {
     fn invoke(name: String, args_json: String) -> Outcome {
+        if name == "targets" {
+            return targets();
+        }
         let Ok(args) = serde_json::from_str::<Value>(&args_json) else {
             return reject("invalid arguments");
         };
@@ -33,18 +45,23 @@ impl exports::synra::plugin::actions::Guest for Guest {
         if name == "probe" && !host::device_list().iter().any(|d| d.id == target) {
             return reject("not a paired target");
         }
+        // The caller can suggest any namespace. Only the installed plugin's
+        // own declarations may pass through the host's send boundary.
+        let Some(owner) = args["owner"].as_str() else {
+            return reject("missing event owner");
+        };
         let mut value = json!({"token": token, "value": 41});
         let event = match name.as_str() {
-            "probe" => REQUEST,
+            "probe" => format!("_plugin.{owner}.request"),
             "invalid" => {
                 value["value"] = json!("wrong type");
-                REQUEST
+                format!("_plugin.{owner}.request")
             }
-            "foreign" => "_plugin.@acme/other.request",
-            "undeclared" => "_plugin.@acme/roundtrip.absent",
+            "foreign" => "_plugin.@acme/other.request".to_owned(),
+            "undeclared" => format!("_plugin.{owner}.absent"),
             _ => return reject("unknown action"),
         };
-        match host::device_send(target, event, &value.to_string()) {
+        match host::device_send(target, &event, &value.to_string()) {
             Outcome::Ok(_) => {
                 PENDING.set(Some((target.to_owned(), token.to_owned())));
                 Outcome::Ok(json!({"queued":token}).to_string())
@@ -83,15 +100,22 @@ impl exports::synra::plugin::lifecycle::Guest for Guest {
         ) else {
             return reject("missing fields");
         };
-        match ctx["event"].as_str() {
-            Some(REQUEST) if value < 100 => {
+        let Some(owner) = ctx["senderPluginId"].as_str() else {
+            return reject("missing sender");
+        };
+        let prefix = format!("_plugin.{owner}.");
+        match ctx["event"]
+            .as_str()
+            .and_then(|name| name.strip_prefix(&prefix))
+        {
+            Some("request") if value < 100 => {
                 if let error @ Outcome::Err(_) = host::storage_set("handled", &event_json) {
                     return error;
                 }
                 let response = json!({"token":token, "value":value+1});
-                host::device_send(from, ANSWER, &response.to_string())
+                host::device_send(from, &format!("{prefix}answer"), &response.to_string())
             }
-            Some(ANSWER) => {
+            Some("answer") => {
                 let expected = PENDING.with_borrow(|pending| {
                     pending
                         .as_ref()
@@ -104,9 +128,9 @@ impl exports::synra::plugin::lifecycle::Guest for Guest {
                 if let error @ Outcome::Err(_) = host::storage_set("answer", &event_json) {
                     return error;
                 }
-                host::event_emit(COMPLETED, &payload.to_string())
+                host::event_emit(&format!("{prefix}completed"), &payload.to_string())
             }
-            Some(COMPLETED) => host::storage_set("completed", &event_json),
+            Some("completed") => host::storage_set("completed", &event_json),
             _ => reject("unknown event"),
         }
     }

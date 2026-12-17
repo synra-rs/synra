@@ -94,8 +94,18 @@ impl Host for NativeAccess {
             .and_then(|s| s.db.lock().paired_devices().ok())
             .unwrap_or_default()
             .into_iter()
-            .filter(|row| !row.blocked)
-            .map(|row| (row.device_id, row.display_name, row.platform))
+            .filter(|row| row.is_usable())
+            .filter_map(|row| {
+                // WIT accepts a device kind, not the platform stored at pairing.
+                // An unknown platform must not invalidate the entire result.
+                let kind = match row.platform.as_str() {
+                    "desktop" | "windows" | "macos" | "linux" => "desktop",
+                    "mobile" | "android" | "ios" => "mobile",
+                    "headless" => "headless",
+                    _ => return None,
+                };
+                Some((row.device_id, row.display_name, kind.to_owned()))
+            })
             .collect()
     }
 

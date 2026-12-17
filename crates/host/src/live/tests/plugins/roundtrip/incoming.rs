@@ -96,10 +96,13 @@ fn queued_work_cannot_move_to_a_replacement_instance() -> Result<()> {
     };
     let release = hold(&service, &a, spec.clone())?;
     let queued = Envelope::outbound(spec, Some(&json!({"token":"waiting","value":41})))?;
-    assert!(matches!(
-        admission::submit(&a, &queued)?,
-        RemoteAdmission::Accepted
-    ));
+    // An identical retry gets the same admission without a second queue slot.
+    for _ in 0..2 {
+        assert!(matches!(
+            admission::submit(&a, &queued)?,
+            RemoteAdmission::Accepted
+        ));
+    }
     assert_eq!(service.report().pending, 1);
     b.manage_plugin(Disable(receiver.key))?;
     let stopped = card(&b, |p| !p.enabled);
@@ -117,6 +120,11 @@ fn queued_work_cannot_move_to_a_replacement_instance() -> Result<()> {
     );
     b.shutdown(LIMIT)?;
     assert!(!service.report().worker_running);
-    println!("Review + install {reviewed:?}, consent + enable {enabled:?}, re-enable {resumed:?}");
+    println!(
+        "SYNRA_PLUGIN_US {} {} {}",
+        reviewed.as_micros(),
+        enabled.as_micros(),
+        resumed.as_micros()
+    );
     Ok(())
 }

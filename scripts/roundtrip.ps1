@@ -1,5 +1,5 @@
 # Build the SDK guest separately. The desktop workspace never links the fixture.
-param([string]$GuestToolchain = '1.99.1')
+param([string]$GuestToolchain = '1.99.1', [switch]$GuestOnly)
 
 $ErrorActionPreference = 'Stop'
 $previous = $env:SYNRA_ROUNDTRIP_WASM
@@ -16,6 +16,7 @@ try {
     if ($LASTEXITCODE) { throw 'SDK guest build failed' }
     cargo "+$GuestToolchain" run @cli verify --dir fixtures/roundtrip/dist
     if ($LASTEXITCODE) { throw 'SDK component verification failed' }
+    if ($GuestOnly) { return }
     $env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path 'fixtures/roundtrip/dist/plugin.wasm').Path
     cargo test --locked -p synra-host --all-features live::tests::plugins:: -- --include-ignored --test-threads=1
     if ($LASTEXITCODE) { throw 'Headless plugin tests failed' }

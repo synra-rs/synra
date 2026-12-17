@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前验证使用 [Core 4909a0b](https://github.com/synra-rs/synra-core/commit/4909a0bd91d2845d38c67314d8f539e7efe603e3) 的 `listener::receive_request`、`install::review_package`、`plugin::load_authorized` 和 `plugin_events::EventService`。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前验证使用 [Core bac92f5](https://github.com/synra-rs/synra-core/commit/bac92f568f1b4b74ff66de73bccc60df48290025) 的 `listener::receive_request`、`install::review_package`、`plugin::load_authorized` 和 `plugin_events::EventService`。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -54,14 +54,18 @@ cargo build --locked --release -p synra-desktop
 
 ### 两个真实组件的回环测试
 
-需要和 Core 一致的 Rust 1.99.1 及 `wasm32-unknown-unknown` 目标。以下脚本使用相邻 Core 的 SDK 和 CLI 构建并验证 `fixtures/roundtrip`，再运行插件管理和消息测试。四项依赖此组件的用例在常规测试中显式跳过。
+需要和 Core 一致的 Rust 1.99.1 及 `wasm32-unknown-unknown` 目标。以下脚本使用相邻 Core 的 SDK 和 CLI 构建并验证 `fixtures/roundtrip`，再运行插件管理和消息测试。依赖此组件的用例在常规测试中显式跳过。
 
 ```powershell
 rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 .\scripts\roundtrip.ps1
 ```
 
-两个隔离宿主通过回环网络配对，各安装同一个包。发送端调用 `probe`，接收端插件给请求值加一并回送。发送端只接受指定设备与请求标识匹配的响应，随后发布本机完成事件。测试从双方存储核对实际结果，全程无需窗口。产品代码不依赖此测试包。
+两个隔离宿主通过回环网络配对，各安装同一个包。发送端调用 `probe`，接收端插件给请求值加一并回送。发送端只接受指定设备与请求标识匹配的响应，随后发布本机完成事件。测试从双方存储核对实际结果，然后更换清单中的插件 ID 与事件命名空间，复用同一份 Wasm 再测一次。产品代码不依赖此测试包。
+
+`targets` 用例在独立数据库写入不同平台的配对记录，验证插件读取的是设备种类。Android 和 iOS 均显示为 `mobile`，未知平台暂不返回。离线设备仍可见，屏蔽或解除配对后从列表消失。
+
+运行 `.\scripts\measure-plugin.ps1 -Samples 20` 测量 Release 宿主。每次启动独立测试进程，使用全新资料，依次记录审核到安装、授权到激活、停用后重新启用三段耗时。各段计到宿主发布对应状态，包含等待快照的时间，排除外部构建、设备配对和人工操作。输出 `target/plugin-*.csv`，含组件摘要与每次耗时，单位为毫秒。该测试使用无窗口宿主。
 
 ## 实现边界
 
