@@ -16,6 +16,8 @@ data class PluginState(
     val busy: Boolean = false,
     val progress: String? = null,
     val error: String? = null,
+    val notice: String? = null,
+    val offer: SyncOffer? = null,
     val opened: ExtensionKey? = null,
     val tree: PanelTree? = null,
 )
@@ -26,6 +28,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
     val screen = state.asStateFlow()
     private var page: PanelSession? = null
     private var foreground = false
+    private val sync = PackageSender(owner, viewModelScope, state)
 
     fun importPackage(uri: Uri) = command("正在读取并校验插件包…") {
         reviewDocument(owner.contentResolver, uri)
@@ -40,8 +43,26 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
         command(message) { manage(plugin.key, action) }
     }
 
+    fun receive(epoch: String, row: IncomingPackage, action: PackageAction) = command {
+        incomingPackage(epoch, row.token, action)
+    }
+
+    fun prepare(key: ExtensionKey, device: Device) {
+        if (foreground && page == null) sync.prepare(key, device.id)
+    }
+
+    fun resolve(offer: SyncOffer, send: Boolean) {
+        if (state.value.offer?.token != offer.token || (send && !foreground)) return
+        val current = page
+        if (current == null) sync.resolve(offer, send) else current.resolve(offer, send)
+    }
+
+    fun leaveLibrary() {
+        sync.leave()
+    }
+
     private fun command(message: String? = null, run: suspend MobileHost.() -> Unit) {
-        if (state.value.busy || page != null) return
+        if (state.value.busy || state.value.offer != null || page != null) return
         state.value = PluginState(busy = true, progress = message)
         viewModelScope.launch {
             try {
@@ -63,7 +84,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(plugin: Extension) {
-        if (!foreground || state.value.busy || page != null) return
+        if (!foreground || state.value.busy || state.value.offer != null || page != null) return
         val session = PanelSession(viewModelScope, plugin.key, state, ::closePanel)
         page = session
         session.open { owner.host().openPanel(plugin.key) }
@@ -75,6 +96,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
 
     fun hide() {
         foreground = false
+        sync.leave()
         page?.hide()
     }
 
@@ -91,6 +113,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        sync.leave()
         page?.dispose()
     }
 }

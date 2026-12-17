@@ -17,23 +17,6 @@ function Set-BuildVariable([string]$Name, [string]$Value) {
 function Assert-BuildStep([string]$Name) {
     if ($LASTEXITCODE) { throw "$Name failed with code $LASTEXITCODE" }
 }
-function Test-NativeArchive([string]$Path) {
-    $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $Path).Path)
-    try {
-        if ($zip.GetEntry('assets/hotkey.synra')) { throw "Test fixture bundled in $Path" }
-        foreach ($abi in $targets.Values) {
-            foreach ($lib in 'libsynra_mobile.so','libjnidispatch.so') {
-                $entry = $zip.GetEntry("lib/$abi/$lib")
-                if (!$entry -or !$entry.Length) { throw "$abi/$lib missing from $Path" }
-                Write-Output "$abi/$lib  $($entry.Length) bytes"
-            }
-        }
-    } finally {
-        $zip.Dispose()
-    }
-    Get-FileHash $Path | Select-Object Hash, Path
-}
-
 Push-Location $root
 try {
     $temp = (New-Item -ItemType Directory -Force -Path 'target/p-temp').FullName
@@ -74,11 +57,11 @@ try {
             if ($Release) {
                 .\gradlew.bat :app:assembleRelease
                 Assert-BuildStep 'Assemble unsigned release'
-                Test-NativeArchive 'app/build/outputs/apk/release/app-release-unsigned.apk'
+                & "$PSScriptRoot/android-verify.ps1" -Variant $variant -Path 'app/build/outputs/apk/release/app-release-unsigned.apk'
             } else {
                 .\gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest
                 Assert-BuildStep 'Assemble debug and instrumentation'
-                Test-NativeArchive 'app/build/outputs/apk/debug/app-debug.apk'
+                & "$PSScriptRoot/android-verify.ps1" -Variant $variant -Path 'app/build/outputs/apk/debug/app-debug.apk'
             }
         } finally { Pop-Location }
     }

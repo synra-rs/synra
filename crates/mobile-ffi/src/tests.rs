@@ -1,5 +1,7 @@
 mod hotkey;
 mod packages;
+mod peers;
+mod sync;
 use super::*;
 use smol::block_on;
 

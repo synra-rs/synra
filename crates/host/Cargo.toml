@@ -33,5 +33,9 @@ ed25519-dalek = "2"
 smol = "2"
 synra-testkit.workspace = true
 
+[[example]]
+name = "android_peer"
+required-features = ["test-peer"]
+
 [lints]
 workspace = true

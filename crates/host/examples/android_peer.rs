@@ -1,0 +1,189 @@
+//! Disposable peer for a local Android Emulator. All approvals come from stdin.
+//! No test routes or simulated input are built into the mobile app.
+use anyhow::{Context, Result, ensure};
+use std::{fs, io::BufRead, path::Path, sync::Arc, time::Duration};
+use synra_host::{
+    Host, HostConfig, Network, Pairing, PairingAction, PluginAction, PluginCard, RequestId,
+    TransferAction, TransferState,
+};
+
+const ID: &str = "@synra-plugin/hotkey";
+
+fn status(host: &Host) -> Result<()> {
+    let s = host.snapshot();
+    println!(
+        "host={} paired={} transfers={} keys={:?}",
+        s.local_id,
+        s.paired_count,
+        s.transfers.len(),
+        host.simulated_keys()?
+    );
+    for peer in s.nearby.iter() {
+        println!("mobile={peer} tcp={:?}", host.test_port(*peer));
+    }
+    if let Some(Pairing::Incoming(p)) = &s.pairing {
+        println!("pair {} {} from {}", p.id, p.code, p.peer);
+    }
+    for item in s.transfers.iter().take(4) {
+        println!(
+            "bundle {} {:?} {} bytes from {}",
+            item.id, item.status, item.total, item.peer
+        );
+    }
+    if let Some(review) = &s.plugins.review {
+        println!(
+            "install {} {} {} {:?}",
+            review.request, review.id, review.version, review.fingerprint
+        );
+    }
+    if let Some(p) = s.plugins.installed.first() {
+        println!(
+            "{} approved={} active={} grants={:?}",
+            p.key.id,
+            p.approved,
+            p.active,
+            p.capabilities
+                .iter()
+                .filter(|c| c.granted)
+                .map(|c| &c.name)
+                .collect::<Vec<_>>()
+        );
+    }
+    Ok(())
+}
+
+fn plugin(host: &Host) -> Result<PluginCard> {
+    host.snapshot()
+        .plugins
+        .installed
+        .iter()
+        .find(|p| p.key.id.as_str() == ID)
+        .cloned()
+        .context("no Hotkey")
+}
+
+fn review(host: &Host, id: RequestId, expected: &Path) -> Result<()> {
+    let s = host.snapshot();
+    let item = s
+        .transfers
+        .iter()
+        .find(|row| row.id == id && row.is_plugin() && row.status == TransferState::Received)
+        .context("no matching package")?;
+    let path = item.saved_path.as_deref().context("missing saved bundle")?;
+    ensure!(
+        fs::read(path)? == fs::read(expected)?,
+        "package differs from local signed fixture"
+    );
+    host.manage_plugin(PluginAction::ReviewReceived(id))?;
+    println!("received package matches local bytes");
+    Ok(())
+}
+
+fn handle(host: &Host, cmd: &[&str], expected: &Path) -> Result<()> {
+    let s = host.snapshot();
+    match cmd {
+        [] | ["status"] => return status(host),
+        ["pair", id, code] => {
+            let Some(Pairing::Incoming(p)) = &s.pairing else {
+                anyhow::bail!("no pairing")
+            };
+            ensure!(
+                p.id.to_string() == *id && p.code.to_string() == *code,
+                "check both codes"
+            );
+            host.pairing(PairingAction::Accept(p.id))?;
+        }
+        ["accept" | "decline", id] => {
+            let id = id.parse()?;
+            ensure!(
+                s.transfers
+                    .iter()
+                    .any(|row| row.id == id && row.is_plugin()),
+                "expected a package"
+            );
+            host.transfer(if cmd[0] == "accept" {
+                TransferAction::Accept(id)
+            } else {
+                TransferAction::Decline(id)
+            })?;
+        }
+        ["local-review"] => host.manage_plugin(PluginAction::Review(expected.to_owned()))?,
+        ["send", peer] => {
+            let target = peer.parse()?;
+            host.test_port(target)?;
+            let plan = host.plan_sync_to(plugin(host)?.key, target)?;
+            println!("waiting for recipient {}", plan.target());
+            plan.confirm()?;
+        }
+        ["review", id] => review(host, id.parse()?, expected)?,
+        ["install", id] => {
+            let p = s.plugins.review.as_ref().context("no package in review")?;
+            ensure!(
+                p.request.to_string() == *id && p.id.as_str() == ID && p.fingerprint.is_some(),
+                "expected signed Hotkey"
+            );
+            host.manage_plugin(PluginAction::Install(p.request))?;
+        }
+        ["grant" | "grant-keys"] => {
+            let p = plugin(host)?;
+            let grants = p
+                .capabilities
+                .into_iter()
+                .filter(|cap| cmd[0] == "grant-keys" || cap.name != "platform:simulate-keys")
+                .map(|cap| cap.name)
+                .collect();
+            host.manage_plugin(PluginAction::Consent(p.key, grants))?;
+        }
+        ["enable"] => host.manage_plugin(PluginAction::Enable(plugin(host)?.key))?,
+        ["revoke"] => host.manage_plugin(PluginAction::Revoke(plugin(host)?.key))?,
+        _ => anyhow::bail!(
+            "status | pair ID CODE | accept ID | decline ID | local-review | review ID | send DEVICE | install ID | grant | grant-keys | enable | revoke | quit"
+        ),
+    }
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    let port = args.next().context("expected local UDP port")?.parse()?;
+    let expected = args.next().context("expected signed Hotkey fixture path")?;
+    let expected = Path::new(&expected);
+    ensure!(expected.is_file(), "missing fixture");
+    let dir = tempfile::tempdir()?;
+    let host = Arc::new(Host::start(HostConfig {
+        directory: dir.path().to_owned(),
+        network: Network::Loopback,
+        display_name: Some("Synra Lab".into()),
+    })?);
+    host.record_simulated_keys()?;
+    let weak = Arc::downgrade(&host);
+    let probe = std::thread::spawn(move || {
+        while let Some(host) = weak.upgrade() {
+            if host.query_test_port(port).is_err() {
+                break;
+            }
+            drop(host);
+            std::thread::park_timeout(Duration::from_secs(2));
+        }
+    });
+    status(&host)?;
+    for line in std::io::stdin().lock().lines() {
+        let line = line?;
+        if line.trim() == "quit" {
+            break;
+        }
+        if let Err(error) = handle(
+            &host,
+            &line.split_whitespace().collect::<Vec<_>>(),
+            expected,
+        ) {
+            eprintln!("{error:#}");
+        } else if !line.trim().is_empty() && line.trim() != "status" {
+            println!("OK");
+        }
+    }
+    host.shutdown(Duration::from_secs(8))?;
+    probe.thread().unpark();
+    probe.join().expect("test query worker");
+    Ok(())
+}

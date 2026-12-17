@@ -10,7 +10,7 @@ pub struct PanelTree {
     pub token: String,
     pub root: u32,
     pub nodes: Vec<Control>,
-    pub sync_unavailable: bool,
+    pub sync_offer: Option<crate::SyncOffer>,
 }
 
 #[derive(uniffi::Record)]
@@ -34,7 +34,7 @@ impl PanelTree {
     pub(super) fn project(
         page: &PluginPage,
         token: &str,
-        sync_unavailable: bool,
+        sync_offer: Option<crate::SyncOffer>,
     ) -> Result<Self, MobileError> {
         let view = page
             .session()
@@ -46,7 +46,7 @@ impl PanelTree {
             token: token.to_owned(),
             root: view.root(),
             nodes,
-            sync_unavailable,
+            sync_offer,
         })
     }
 }

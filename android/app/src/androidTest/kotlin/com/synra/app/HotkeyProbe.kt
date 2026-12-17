@@ -1,0 +1,120 @@
+package com.synra.app
+
+import android.app.UiAutomation
+import android.graphics.Rect
+import android.os.Build
+import android.os.SystemClock
+import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Optional black-box check. The foreground release APK is separate from the test runner. */
+@RunWith(AndroidJUnit4::class)
+@SdkSuppress(minSdkVersion = 33)
+class HotkeyProbe {
+    private val args = InstrumentationRegistry.getArguments()
+    private val ui: UiAutomation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
+
+    private data class Button(val bounds: Rect, val ready: Boolean, val receipt: Boolean)
+
+    private fun read(target: String): Button? {
+        ui.clearCache()
+        val root = ui.rootInActiveWindow ?: return null
+        check(root.packageName?.toString() == "com.synra.app")
+        var matched = false
+        var receipt = false
+        var key: AccessibilityNodeInfo? = null
+        fun visit(node: AccessibilityNodeInfo) {
+            when (node.text?.toString()) {
+                "目标电脑 · Synra Lab · $target" -> matched = true
+                "Synra Lab · 复制 · 已执行" -> receipt = true
+                "复制", "复制…" -> key = node
+            }
+            repeat(node.childCount) { i -> node.getChild(i)?.let { visit(it) } }
+        }
+        visit(root)
+        if (!matched || key == null) return null
+        var item = checkNotNull(key)
+        val ready = item.text.toString() == "复制"
+        item = item.parent ?: return null
+        if (ready && !item.isClickable) return null
+        return Button(Rect().also { item.getBoundsInScreen(it) }, ready && item.isEnabled, receipt)
+    }
+
+    private fun tap(bounds: Rect) {
+        val start = SystemClock.uptimeMillis()
+        for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(
+                start, SystemClock.uptimeMillis(), action, bounds.exactCenterX(), bounds.exactCenterY(), 0,
+            )
+            try {
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                check(ui.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
+        }
+    }
+
+    @Test(timeout = 240000)
+    fun measureOnTestPeer() {
+        val target = args.getString("recordingPeer")
+        assumeTrue(target != null)
+        check(target != null && target.matches(Regex("[0-9a-f]{8}")))
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE == "goldfish")
+        val count = args.getString("samples", "10").toInt()
+        val gap = args.getString("intervalMs", "0").toLong()
+        check(count in 1..100 && gap in 0..2000)
+        ui.waitForIdle(250, 3000)
+        val initial = checkNotNull(read(target)) { "Open the release Hotkey panel on the recording peer" }
+        check(initial.ready)
+        var pending: Long? = null
+        var next = SystemClock.elapsedRealtime()
+        var sent = 0
+        var blocked = 0
+        var observedWait = false
+        var confirmed = 0
+        while (sent < count || pending != null) {
+            val button = read(target)
+            val now = SystemClock.elapsedRealtime()
+            if (button == null) {
+                check(now < next + 6000) { "Lost test panel" }
+                SystemClock.sleep(20)
+                continue
+            }
+            val start = pending
+            if (start != null) {
+                if (!button.ready) observedWait = true
+                if (observedWait && button.ready && button.receipt) {
+                    Log.i("SynraProbe", "receiptMs=" + (now - start))
+                    pending = null
+                    confirmed++
+                } else if (now - start > 5500) {
+                    Log.i("SynraProbe", "unconfirmed")
+                    pending = null
+                }
+            }
+            if (sent < count && now >= next && (gap > 0 || pending == null)) {
+                check(initial.bounds == button.bounds) { "Button moved" }
+                if (!button.ready || pending != null) {
+                    blocked++
+                } else {
+                    pending = now
+                    observedWait = false
+                }
+                tap(button.bounds)
+                next = now + gap
+                sent++
+            }
+            SystemClock.sleep(20)
+        }
+        Log.i("SynraProbe", "taps=$sent busy=$blocked confirmed=$confirmed")
+    }
+}

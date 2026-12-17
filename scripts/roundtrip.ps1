@@ -16,6 +16,8 @@ try {
     if ($LASTEXITCODE) { throw 'SDK guest build failed' }
     cargo "+$GuestToolchain" run @cli verify --dir fixtures/roundtrip/dist
     if ($LASTEXITCODE) { throw 'SDK component verification failed' }
+    cargo "+$GuestToolchain" run @cli pack --dir fixtures/roundtrip/dist --out fixtures/roundtrip/dist/roundtrip.synra
+    if ($LASTEXITCODE) { throw 'SDK package build failed' }
     if ($GuestOnly) { return }
     $env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path 'fixtures/roundtrip/dist/plugin.wasm').Path
     cargo test --locked -p synra-host --all-features live::tests::plugins:: -- --include-ignored --test-threads=1

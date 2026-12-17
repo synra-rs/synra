@@ -1,16 +1,20 @@
 //! Mobile adapters for the shared native Host. No platform UI objects cross this boundary.
+mod inbox;
 mod library;
 mod package;
 mod panel;
 mod snapshot;
+mod sync;
 #[cfg(test)]
 mod tests;
 mod updates;
 
+pub use inbox::*;
 pub use library::*;
 pub use panel::*;
 pub use snapshot::{Device, Home, PairPrompt};
 use std::{path::PathBuf, sync::Arc, time::Duration};
+pub use sync::SyncOffer;
 use synra_host::{Host, HostConfig, Network, PairingAction, Profile};
 pub use updates::Updates;
 
@@ -36,6 +40,8 @@ pub enum MobileError {
     Package,
     #[error("package is too large")]
     TooLarge,
+    #[error("package delivery was not confirmed")]
+    Delivery,
     #[error("page could not be rendered")]
     Page,
 }
@@ -54,6 +60,7 @@ pub enum DeviceAction {
 #[derive(uniffi::Object)]
 pub struct MobileHost {
     imports: package::Imports,
+    outbound: parking_lot::Mutex<Option<sync::PendingSync>>,
     host: Host,
 }
 
@@ -78,7 +85,11 @@ impl MobileHost {
         .ok_or(MobileError::InUse)?;
         imports.clear_abandoned()?;
         let host = profile.start().map_err(|_| MobileError::Start)?;
-        Ok(Arc::new(Self { host, imports }))
+        Ok(Arc::new(Self {
+            host,
+            imports,
+            outbound: Default::default(),
+        }))
     }
 }
 
@@ -122,6 +133,7 @@ impl MobileHost {
     /// Call on an IO worker when the process owner releases its host.
     pub fn shutdown(&self) -> Result<(), MobileError> {
         self.imports.close();
+        self.outbound.lock().take();
         self.host
             .shutdown(Duration::from_secs(8))
             .map_err(|_| MobileError::Shutdown)

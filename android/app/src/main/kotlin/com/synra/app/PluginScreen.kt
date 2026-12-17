@@ -14,10 +14,12 @@ import androidx.compose.ui.unit.dp
 import com.synra.app.bindings.*
 
 @Composable
-internal fun ColumnScope.PluginScreen(catalog: PluginCatalog, state: PluginState, model: PluginViewModel) {
+internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state: PluginState, model: PluginViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importPackage(uri)
     }
+    state.offer?.let { ConfirmSync(it, model::resolve) }
+    state.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     state.progress?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -26,17 +28,23 @@ internal fun ColumnScope.PluginScreen(catalog: PluginCatalog, state: PluginState
         if (plugin != null) {
             Text(plugin.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(plugin.key.id, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.tree?.let { PluginPanel(it, !state.busy, model::submit) }
+            state.tree?.let { PluginPanel(it, !state.busy && state.offer == null, model::submit) }
         } else {
             LaunchedEffect(state.opened) { model.closePanel("插件状态已变化。") }
         }
         return
     }
+    var recent by remember { mutableStateOf(false) }
     val review = catalog.review
+    val inbox = home.packages.groupBy {
+        it.status == PackageStatus.PENDING || it.status == PackageStatus.RECEIVING ||
+            it.status == PackageStatus.CANCELLING
+    }
+    val ready = !state.busy && state.offer == null
     when {
         catalog.failed -> Text("无法读取插件目录。")
         !catalog.ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
-        review != null -> PackageReview(review, !state.busy) { model.decide(review, it) }
+        review != null -> PackageReview(review, ready) { model.decide(review, it) }
         else -> LazyColumn(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 24.dp),
@@ -44,7 +52,24 @@ internal fun ColumnScope.PluginScreen(catalog: PluginCatalog, state: PluginState
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("插件", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    Button({ picker.launch(arrayOf("*/*")) }, enabled = !state.busy) { Text("导入插件包") }
+                    Button({ picker.launch(arrayOf("*/*")) }, enabled = ready) { Text("导入插件包") }
+                }
+            }
+            items(inbox[true].orEmpty(), key = { it.token }) { row ->
+                PackageRow(row, ready) { model.receive(home.epoch, row, it) }
+            }
+            val history = inbox[false].orEmpty()
+            if (history.isNotEmpty()) {
+                item {
+                    TextButton({ recent = !recent }) {
+                        val received = history.count { it.status == PackageStatus.RECEIVED }
+                        Text(if (recent) "收起接收记录" else "接收记录 · 已接收 $received 个插件包")
+                    }
+                }
+                if (recent) {
+                    items(history, key = { it.token }) { row ->
+                        PackageRow(row, ready) { model.receive(home.epoch, row, it) }
+                    }
                 }
             }
             if (catalog.installed.isEmpty()) {
@@ -53,14 +78,15 @@ internal fun ColumnScope.PluginScreen(catalog: PluginCatalog, state: PluginState
                 }
             }
             items(catalog.installed, key = { it.key.id }) { plugin ->
-                key(plugin.key) { PluginCard(plugin, !state.busy, model) }
+                key(plugin.key) { PluginCard(plugin, home.devices, ready, model) }
             }
         }
     }
 }
 
 @Composable
-private fun PluginCard(plugin: Extension, ready: Boolean, model: PluginViewModel) {
+private fun PluginCard(plugin: Extension, devices: List<Device>, ready: Boolean, model: PluginViewModel) {
+    var picking by remember { mutableStateOf(false) }
     var permissions by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<ExtensionAction?>(null) }
     val status = when {
@@ -88,6 +114,9 @@ private fun PluginCard(plugin: Extension, ready: Boolean, model: PluginViewModel
                     Button({ model.change(plugin, ExtensionAction.Enable) }, enabled = ready) { Text("启用") }
                 }
             }
+            if (plugin.active) {
+                OutlinedButton({ picking = true }, enabled = ready) { Text("同步到其他设备") }
+            }
             Row {
                 if (plugin.approved) {
                     TextButton({ confirm = ExtensionAction.Revoke }, enabled = ready) { Text("撤销授权") }
@@ -96,6 +125,12 @@ private fun PluginCard(plugin: Extension, ready: Boolean, model: PluginViewModel
                     TextButton({ confirm = ExtensionAction.Remove }, enabled = ready) { Text("卸载") }
                 }
             }
+        }
+    }
+    if (picking) {
+        ChoosePeer(devices, { picking = false }) {
+            picking = false
+            model.prepare(plugin.key, it)
         }
     }
     if (permissions) {

@@ -1,6 +1,7 @@
 //! One revocable host page per mobile handle. Never hold a lock during Wasm execution.
 mod tree;
 use super::{ExtensionKey, MobileError, MobileHost};
+use crate::sync::PendingSync;
 use parking_lot::Mutex;
 use std::sync::Arc;
 use synra_host::{PageChanges, PageUpdate, PluginPage, RequestId};
@@ -8,6 +9,7 @@ pub use tree::{Control, ControlKind, PanelTree};
 
 struct Publication {
     page: PluginPage,
+    sync: Option<PendingSync>,
     token: String,
 }
 
@@ -28,6 +30,7 @@ impl MobileHost {
         let changes = page.take_changes().ok_or(MobileError::Page)?;
         let current = Mutex::new(Some(Publication {
             page,
+            sync: None,
             token: RequestId::new().to_string(),
         }));
         Ok(Arc::new(Panel { current, changes }))
@@ -40,7 +43,12 @@ impl Panel {
         let live = guard.as_mut().ok_or(MobileError::Stale)?;
         let plan = live.page.apply(update).map_err(|_| MobileError::Page)?;
         live.token = RequestId::new().to_string();
-        PanelTree::project(&live.page, &live.token, plan.is_some())
+        live.sync = plan.map(PendingSync::new);
+        PanelTree::project(
+            &live.page,
+            &live.token,
+            live.sync.as_ref().map(PendingSync::offer),
+        )
     }
 
     fn gesture(
@@ -54,6 +62,9 @@ impl Panel {
             .as_mut()
             .filter(|p| !token.is_empty() && p.token == token)
             .ok_or(MobileError::Stale)?;
+        if live.sync.is_some() {
+            return Err(MobileError::Unavailable);
+        }
         let event = live
             .page
             .session()
@@ -86,7 +97,11 @@ impl Panel {
             .as_ref()
             .filter(|p| !p.token.is_empty())
             .ok_or(MobileError::Stale)?;
-        PanelTree::project(&live.page, &live.token, false)
+        PanelTree::project(
+            &live.page,
+            &live.token,
+            live.sync.as_ref().map(PendingSync::offer),
+        )
     }
 
     pub async fn dispatch(
@@ -103,6 +118,7 @@ impl Panel {
         let pending = {
             let mut guard = self.current.lock();
             let live = guard.as_mut().ok_or(MobileError::Stale)?;
+            live.sync = None;
             live.token.clear();
             live.page.refresh().map_err(|_| MobileError::Page)?
         };
@@ -131,12 +147,23 @@ impl Panel {
             return Ok(None);
         }
         live.token = RequestId::new().to_string();
-        PanelTree::project(&live.page, &live.token, false).map(Some)
+        live.sync = None;
+        PanelTree::project(&live.page, &live.token, None).map(Some)
+    }
+
+    pub fn decide_sync(&self, token: String, send: bool) -> Result<(), MobileError> {
+        let pending = {
+            let mut guard = self.current.lock();
+            let live = guard.as_mut().ok_or(MobileError::Stale)?;
+            PendingSync::claim(&mut live.sync, &token)?
+        };
+        pending.decide(send)
     }
 
     pub fn hide(&self) {
         if let Some(live) = self.current.lock().as_mut() {
             live.token.clear();
+            live.sync = None;
             live.page.suspend();
         }
     }

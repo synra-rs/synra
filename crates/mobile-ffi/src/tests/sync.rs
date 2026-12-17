@@ -1,0 +1,140 @@
+use super::{peers::*, *};
+use std::{fs, thread};
+
+fn hosts(root: &tempfile::TempDir) -> (Arc<MobileHost>, Arc<MobileHost>) {
+    let start = |name: &str| MobileHost::start(root.path().join(name), Network::Loopback).unwrap();
+    let a = start("sender");
+    let b = start("recipient");
+    pair(&a, &b);
+    (a, b)
+}
+
+fn incoming(host: &MobileHost, status: PackageStatus) -> IncomingPackage {
+    let matches = |p: &IncomingPackage| p.status == status;
+    until(&host.subscribe(), |s| s.packages.iter().any(matches))
+        .packages
+        .into_iter()
+        .find(matches)
+        .unwrap()
+}
+
+#[test]
+#[ignore = "requires SYNRA_HOTKEY_PACKAGE"]
+fn same_package_requires_independent_local_decisions() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = hosts(&dir);
+    let key = hotkey(&a, false);
+    let prepare = || a.prepare_sync(key.clone(), b.snapshot().local_id);
+    let cancelled = prepare().unwrap();
+    assert_eq!(cancelled.peer_id, b.snapshot().local_id);
+    assert_eq!(cancelled.plugin_id, key.id);
+    assert!(cancelled.remaining_ms > 0 && cancelled.remaining_ms <= 120000);
+    assert!(prepare().is_err());
+    a.decide_sync(cancelled.token.clone(), false).unwrap();
+    assert_eq!(
+        a.decide_sync(cancelled.token, true),
+        Err(MobileError::Stale)
+    );
+    assert!(b.snapshot().packages.is_empty());
+
+    for accept in [false, true] {
+        let offer = prepare().unwrap();
+        let sender = a.clone();
+        let join = thread::spawn(move || sender.decide_sync(offer.token, true));
+        let row = incoming(&b, PackageStatus::Pending);
+        assert_eq!(row.peer_id, a.snapshot().local_id);
+        assert_eq!(row.received, 0);
+        assert!(row.label.contains(&key.id));
+        let act = |action| b.incoming_package(b.snapshot().epoch, row.token.clone(), action);
+        assert!(act(PackageAction::Review).is_err());
+        assert_eq!(
+            b.incoming_package(a.snapshot().epoch, row.token.clone(), PackageAction::Accept),
+            Err(MobileError::Stale)
+        );
+        if accept {
+            act(PackageAction::Accept).unwrap();
+            join.join().unwrap().unwrap();
+        } else {
+            act(PackageAction::Decline).unwrap();
+            assert_eq!(join.join().unwrap(), Err(MobileError::Delivery));
+            incoming(&b, PackageStatus::Declined);
+        }
+        assert!(act(PackageAction::Accept).is_err());
+    }
+    let receipt = incoming(&b, PackageStatus::Received);
+    assert_eq!(receipt.received, receipt.total);
+    assert!(b.library().installed.is_empty() && b.library().review.is_none());
+    let state = b.host.snapshot();
+    let file = state
+        .transfers
+        .iter()
+        .find(|t| t.id.to_string() == receipt.token)
+        .unwrap()
+        .saved_path
+        .as_deref()
+        .unwrap();
+    let original = std::env::var_os("SYNRA_HOTKEY_PACKAGE").unwrap();
+    assert!(
+        fs::read(original).unwrap() == fs::read(file).unwrap(),
+        "sync changed package bytes"
+    );
+    b.incoming_package(b.snapshot().epoch, receipt.token, PackageAction::Review)
+        .unwrap();
+    let review = catalog(&b, |s| s.review.is_some()).review.unwrap();
+    assert_eq!(review.fingerprint, card(&a, |_| true).fingerprint);
+    b.decide_install(review.token, true).unwrap();
+    let installed = card(&b, |_| true);
+    assert!(!installed.approved && !installed.enabled && !installed.active);
+    assert!(prepare().is_err());
+    a.shutdown().unwrap();
+    b.shutdown().unwrap();
+}
+
+#[test]
+#[ignore = "requires scripts/roundtrip.ps1 -GuestOnly"]
+fn guest_prompt_belongs_to_the_current_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = hosts(&dir);
+    let path = std::path::PathBuf::from(std::env::var_os("SYNRA_ROUNDTRIP_WASM").unwrap());
+    let key = install(
+        &a,
+        &path.with_file_name("roundtrip.synra"),
+        "@acme/roundtrip",
+        false,
+    );
+    let panel = block_on(a.open_panel(key.clone())).unwrap();
+    let click = |node| block_on(panel.dispatch(panel.tree().unwrap().token, node, None));
+    let request = || {
+        let prior = a.host.plugin_events().unwrap().1.delivered;
+        click(7).unwrap();
+        let start = std::time::Instant::now();
+        while a.host.plugin_events().unwrap().1.delivered == prior {
+            assert!(start.elapsed() < Duration::from_secs(7));
+            thread::sleep(Duration::from_millis(10));
+        }
+        block_on(panel.refresh()).unwrap();
+        click(9).unwrap().sync_offer.unwrap()
+    };
+    let first = request();
+    assert_eq!(first.peer_id, b.snapshot().local_id);
+    assert!(a.decide_sync(first.token.clone(), true).is_err());
+    panel.decide_sync(first.token, false).unwrap();
+    let second = request();
+    panel.hide();
+    assert_eq!(
+        panel.decide_sync(second.token, true),
+        Err(MobileError::Stale)
+    );
+    block_on(panel.refresh()).unwrap();
+    let offer = request();
+    let sender = panel.clone();
+    let join = thread::spawn(move || sender.decide_sync(offer.token, true));
+    let task = incoming(&b, PackageStatus::Pending);
+    b.incoming_package(b.snapshot().epoch, task.token, PackageAction::Accept)
+        .unwrap();
+    join.join().unwrap().unwrap();
+    incoming(&b, PackageStatus::Received);
+    panel.dismiss();
+    a.shutdown().unwrap();
+    b.shutdown().unwrap();
+}

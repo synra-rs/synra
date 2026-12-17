@@ -1,0 +1,64 @@
+# Check the final APK, including transitive native libraries added by Android dependencies.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Path,
+    [Parameter(Mandatory)][ValidateSet('debug','release')][string]$Variant
+)
+
+$ErrorActionPreference = 'Stop'
+$apk = (Resolve-Path -LiteralPath $Path).Path
+$tools = Join-Path $env:ANDROID_HOME 'build-tools/36.0.0'
+$bin = Join-Path $env:ANDROID_HOME 'ndk/28.2.13676358/toolchains/llvm/prebuilt/windows-x86_64/bin'
+$architectures = @{ 'x86_64' = 'x86_64'; 'arm64-v8a' = 'aarch64' }
+
+function Test-SynraLibrary([IO.Compression.ZipArchiveEntry]$Entry, [string]$Arch) {
+    # Never use a path from an archive as an extraction destination.
+    $temp = Join-Path ([IO.Path]::GetTempPath()) "synra-elf-$([guid]::NewGuid()).so"
+    try {
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($Entry, $temp)
+        $headers = & "$bin/llvm-objdump.exe" -p -f $temp
+        if ($LASTEXITCODE -or $headers -notcontains "architecture: $Arch") {
+            throw "Wrong ELF architecture in $($Entry.FullName)"
+        }
+        $segments = @($headers -match '^\s*LOAD\s')
+        if (!$segments.Count) { throw "No load segments in $($Entry.FullName)" }
+        foreach ($row in $segments) {
+            if ($row -notmatch 'align 2\*\*(\d+)' -or [int]$Matches[1] -lt 14) {
+                throw "Load segment below 16 KiB in $($Entry.FullName)"
+            }
+        }
+        Write-Output "$($Entry.FullName)  $($Entry.Length) bytes  $Arch"
+    } finally {
+        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp }
+    }
+}
+
+$expected = if ($Variant -eq 'debug') { 'com.synra.app.nativepreview' } else { 'com.synra.app' }
+$manifest = & "$tools/aapt2.exe" dump badging $apk
+if ($LASTEXITCODE -or !($manifest -match "^package: name='$([regex]::Escape($expected))'")) {
+    throw "Expected $expected in $apk"
+}
+if ($Variant -eq 'release' -and $manifest -match '^application-debuggable') {
+    throw 'Release APK is debuggable'
+}
+$zip = [IO.Compression.ZipFile]::OpenRead($apk)
+try {
+    if ($zip.Entries.FullName -match '\.synra$') { throw "Bundled plugin package found in $apk" }
+    foreach ($abi in $architectures.Keys) {
+        foreach ($lib in 'libsynra_mobile.so','libjnidispatch.so') {
+            $entry = $zip.GetEntry("lib/$abi/$lib")
+            if (!$entry -or !$entry.Length) { throw "$abi/$lib missing from $apk" }
+        }
+    }
+    foreach ($entry in $zip.Entries) {
+        if ($entry.FullName -notmatch '^lib/([^/]+)/[^/]+\.so$') { continue }
+        $arch = $architectures[$Matches[1]]
+        if (!$arch) { throw "Unexpected ABI in $($entry.FullName)" }
+        Test-SynraLibrary $entry $arch
+    }
+} finally {
+    $zip.Dispose()
+}
+& "$tools/zipalign.exe" -c -P 16 4 $apk
+if ($LASTEXITCODE) { throw "APK alignment failed for $apk" }
+Get-FileHash -LiteralPath $apk | Select-Object Hash, Path

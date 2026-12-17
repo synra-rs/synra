@@ -15,7 +15,7 @@ cargo test --locked -p synra-mobile -- --test-threads=1
 .\android\gradlew.bat -p android :app:lintDebug
 ```
 
-- 脚本构建 arm64-v8a 和 x86_64，生成 Kotlin 和 Swift 绑定，打包后检查每个 ABI 的宿主与 JNA 动态库。不会自动安装、发布或上传包。
+- 脚本构建 arm64-v8a 和 x86_64，生成 Kotlin 和 Swift 绑定，打包后检查包名、测试资源、每个 ABI 的宿主与 JNA 动态库、所有原生库的 ELF 架构和 [16 KiB 对齐](https://developer.android.com/guide/practices/page-sizes)。不会自动安装、发布或上传包。
 - 预览版标识为 `com.synra.app.nativepreview`。默认 APK 位于 `android/app/build/outputs/apk/debug/app-debug.apk`。最低 API 24，目标 API 37。只在可信局域网测试，连接未加密。
 - 加 `-NativeOnly` 仅构建双架构库并生成绑定。Rust 源码或绑定配置改变、执行 Gradle clean 后，重新运行脚本。生成文件留在 `android/app/build/generated/synra` 和 `target/mobile-swift`。
 - `-Release` 生成未签名的 `com.synra.app` 包。它与旧应用正式标识相同。不要将其直接安装到存有旧资料的设备上。
@@ -47,6 +47,9 @@ Hotkey 的移动端控制页需要设备列表、设备发送和两项事件订�
 在仓库根目录使用 PowerShell 7.2 以上版本。将匹配 Core 的独立 Hotkey 仓库放到 `../synra-plugin-hotkey`。下面的脚本用一次性测试密钥签名独立副本，仅加入测试 APK。每次重签都会改变摘要与指纹。测试签名不能作为发布者身份证明。
 
 ```powershell
+rustup target add --toolchain 1.99.1 wasm32-unknown-unknown
+.\scripts\roundtrip.ps1 -GuestOnly
+$env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path fixtures/roundtrip/dist/plugin.wasm).Path
 .\scripts\hotkey.ps1 -HostOnly
 .\scripts\android-fixture.ps1
 $env:SYNRA_HOTKEY_PACKAGE = (Resolve-Path android/app/build/generated/synra/fixtures/hotkey.synra).Path
@@ -61,8 +64,16 @@ adb -s $serial shell am instrument -w -e requireHotkey true com.synra.app.native
 
 未生成测试包时常规仪器测试跳过 `signedController`。传入 `requireHotkey true` 会在缺包时报错。该测试创建独立资料，检查损坏包、签名、安装、权限、启用、移动端视图、隐藏与恢复、带订阅退出、撤权和卸载。Rust 回环测试另验网格、一次性操作和模拟按键回执。执行 Gradle clean 后需重新生成测试包和绑定。
 
+## 插件同步
+
+在运行中的插件卡片选择「同步到其他设备」。选择在线的已配对设备，检查对方是否已经安装。核对目标 ID、插件 ID 和版本后再发送。退出选择页、切至后台或确认超时均放弃尚未提交的请求。插件页面也可以在同一次前台交互中，凭宿主返回的缺失凭据请求确认。
+
+接收端进入「插件」处理待收请求。接收后打开「接收记录」，选择「审核安装」。接收、安装、授予运行权限和启用分开进行。记录保留在本次宿主会话的近期传输列表。收到的内容未通过校验时不允许安装。传输不含本机私有数据和授权。
+
+[模拟器与 Windows 测试宿主联调](./peer.md)包含 Release 临时签名、冷启动、转发和双向同步步骤。手动触发 Android 工作流时，另行检出固定版本的 Hotkey，构建签名测试包，运行含忽略用例的移动宿主测试并打包未签名 Release。CI 不会自动操作手机。
+
 ## 当前边界
 
 - 首页显示本机信息、附近设备、已配对设备、屏蔽记录与插件数。配对确认使用本地请求编号，解除配对与解除屏蔽需再次确认。双方要核对配对码。
-- Rust 测试使用两个独立回环资料。模拟器覆盖应用启动、生命周期、签名包管理和控制页。真机与 Windows 联调、插件附件选择与审批、跨设备插件同步、发布者密钥管理和后台策略仍待完成。
+- Rust 测试使用两个独立回环资料。模拟器覆盖应用启动、生命周期、签名包管理和控制页。模拟器和 Windows 测试宿主可双向同步插件包。真机与 Windows 联调、插件附件选择与审批、发布者密钥管理和后台策略仍待完成。
 - Swift 绑定已能生成，仍需对应 Apple 目标的库和 macOS 工具链验证。

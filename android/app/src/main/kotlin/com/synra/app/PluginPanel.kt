@@ -18,7 +18,6 @@ internal fun PluginPanel(tree: PanelTree, enabled: Boolean, send: (String, UInt,
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (tree.syncUnavailable) Text("此版本暂不支持发起插件同步。")
         key(tree.token) {
             RenderNode(tree.root, controls, enabled) { id, value -> send(tree.token, id, value) }
         }

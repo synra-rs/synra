@@ -9,6 +9,8 @@ on:
       - 'crates/mobile-ffi/**'
       - 'tools/bindings/**'
       - 'scripts/android*.ps1'
+      - 'scripts/roundtrip.ps1'
+      - 'fixtures/roundtrip/**'
       - 'Cargo.*'
       - 'rust-toolchain.toml'
       - '.github/workflows/android.yml'
@@ -37,6 +39,13 @@ jobs:
           ref: d5b620937b511ee54af12a5117c8e1c3cd8e328a
           path: synra-core
           persist-credentials: false
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          repository: synra-rs/synra-plugin-hotkey
+          ref: 9a75e48f41c6a1a141c56d730efe1c80d7462dbc
+          path: synra-plugin-hotkey
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -53,6 +62,19 @@ jobs:
           cargo fmt -p synra-host -p synra-mobile -p synra-bindings --check
           if ($LASTEXITCODE) { throw 'format' }
           cargo test --locked -p synra-mobile -- --test-threads=1
+      - name: Exercise signed Hotkey and SDK guest sync in isolated hosts
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          rustup target add --toolchain 1.99.1 wasm32-unknown-unknown
+          if ($LASTEXITCODE) { throw 'Wasm target' }
+          rustup component add --toolchain 1.99.1 clippy rustfmt
+          if ($LASTEXITCODE) { throw 'Wasm toolchain' }
+          .\scripts\roundtrip.ps1 -GuestOnly
+          .\scripts\hotkey.ps1 -HostOnly
+          .\scripts\android-fixture.ps1
+          $env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path fixtures/roundtrip/dist/plugin.wasm).Path
+          $env:SYNRA_HOTKEY_PACKAGE = (Resolve-Path android/app/build/generated/synra/fixtures/hotkey.synra).Path
+          cargo test --locked -p synra-mobile -- --include-ignored --test-threads=1
       - name: Build both ABIs and verify APK contents
         run: .\scripts\android.ps1
       - name: Android lint

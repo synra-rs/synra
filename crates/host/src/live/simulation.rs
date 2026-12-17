@@ -50,6 +50,30 @@ impl Host {
         Ok(state)
     }
 
+    /// Ask a forwarded emulator discovery socket. Never send a LAN broadcast.
+    pub fn query_test_port(&self, port: u16) -> Result<()> {
+        self.loopback_state()?
+            .discovery
+            .lock()
+            .query_loopback(port)?;
+        Ok(())
+    }
+
+    /// Return only a loopback TCP endpoint for the matching local device bridge.
+    pub fn test_port(&self, peer: crate::DeviceId) -> Result<u16> {
+        let state = self.loopback_state()?;
+        let addr = state
+            .kernel
+            .lock()
+            .recent_address(peer, synra_store::sqlite::now_ms())
+            .context("test peer offline")?;
+        anyhow::ensure!(
+            addr.ip().is_loopback(),
+            "expected local emulator forwarding"
+        );
+        Ok(addr.port())
+    }
+
     /// Present this isolated host as a mobile controller to its guests.
     pub fn emulate_controller(&self, enabled: bool) -> Result<()> {
         let state = self.loopback_state()?;

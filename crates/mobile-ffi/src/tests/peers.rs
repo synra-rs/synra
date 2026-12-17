@@ -1,0 +1,76 @@
+//! Shared fixture setup uses only the mobile APIs for pairing, install and consent.
+use super::*;
+use ExtensionAction::*;
+
+pub(super) fn hotkey(host: &MobileHost, receiver: bool) -> ExtensionKey {
+    let path = std::env::var_os("SYNRA_HOTKEY_PACKAGE").expect("run scripts/hotkey.ps1");
+    install(
+        host,
+        std::path::Path::new(&path),
+        "@synra-plugin/hotkey",
+        receiver,
+    )
+}
+
+pub(super) fn catalog(host: &MobileHost, ready: impl Fn(&PluginCatalog) -> bool) -> PluginCatalog {
+    until(&host.subscribe(), |_| ready(&host.library()));
+    host.library()
+}
+
+pub(super) fn card(host: &MobileHost, ready: impl Fn(&Extension) -> bool) -> Extension {
+    catalog(host, |s| s.installed.first().is_some_and(&ready))
+        .installed
+        .remove(0)
+}
+
+pub(super) fn install(
+    host: &MobileHost,
+    path: &std::path::Path,
+    expected: &str,
+    receiver: bool,
+) -> ExtensionKey {
+    let token = host.begin_package().unwrap();
+    for chunk in std::fs::read(path).unwrap().chunks(8192) {
+        host.append_package(token.clone(), chunk.to_vec()).unwrap();
+    }
+    host.review_package(token).unwrap();
+    let review = catalog(host, |s| s.review.is_some()).review.unwrap();
+    assert_eq!(review.id, expected);
+    host.decide_install(review.token.clone(), true).unwrap();
+    assert!(host.decide_install(review.token, false).is_err());
+    let fresh = card(host, |_| true);
+    assert!(!fresh.approved && !fresh.enabled && !fresh.active);
+    assert!(host.manage(fresh.key.clone(), Enable).is_err());
+    let grants = fresh
+        .permissions
+        .into_iter()
+        .filter(|p| receiver || p.available)
+        .map(|p| p.name)
+        .collect();
+    host.manage(fresh.key.clone(), Consent { grants }).unwrap();
+    let approved = card(host, |p| p.approved);
+    assert_eq!(host.manage(fresh.key, Enable), Err(MobileError::Stale));
+    host.manage(approved.key, Enable).unwrap();
+    card(host, |p| p.active).key
+}
+
+pub(super) fn pair(a: &MobileHost, b: &MobileHost) {
+    a.host.discover_local(&b.host).unwrap();
+    let near = |s: &Home| s.devices.iter().any(|p| p.nearby);
+    let home = until(&a.subscribe(), near);
+    until(&b.subscribe(), near);
+    a.device_action(home.epoch, DeviceAction::Pair, b.snapshot().local_id)
+        .unwrap();
+    let ask = until(&b.subscribe(), |s| s.pairing.is_some());
+    b.device_action(
+        ask.epoch,
+        DeviceAction::Accept,
+        ask.pairing.unwrap().request,
+    )
+    .unwrap();
+    for host in [a, b] {
+        until(&host.subscribe(), |s| {
+            s.pairing.is_none() && s.devices.iter().any(|p| p.paired)
+        });
+    }
+}

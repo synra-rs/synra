@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.synra.app.bindings.DeviceAction
 import com.synra.app.bindings.Home
+import com.synra.app.bindings.PackageStatus
 
 private val palette = darkColorScheme(
     primary = Color(0xFFC8B9FF),
@@ -44,7 +45,12 @@ fun SynraScreen(
     val pluginState by plugins.screen.collectAsStateWithLifecycle()
     val opened = pluginState.opened
     fun back() {
-        if (opened != null) plugins.closePanel() else library = false
+        if (opened != null) {
+            plugins.closePanel()
+        } else {
+            plugins.leaveLibrary()
+            library = false
+        }
     }
     BackHandler(library) { back() }
     MaterialTheme(colorScheme = palette) {
@@ -69,6 +75,8 @@ fun SynraScreen(
                             Text(when {
                                 opened != null -> "返回插件"
                                 library -> "返回设备"
+                                state.home.packages.any { it.status == PackageStatus.PENDING } ->
+                                    "插件 · 待接收"
                                 else -> "插件"
                             })
                         }
@@ -82,7 +90,7 @@ fun SynraScreen(
                         "继续",
                         requestPermission,
                     )
-                    library && state.catalog != null -> PluginScreen(state.catalog, pluginState, plugins)
+                    library && state.catalog != null && home != null -> PluginScreen(home, state.catalog, pluginState, plugins)
                     home != null -> Devices(home, state, send)
                     state.error != null -> ActionMessage("无法连接", state.error, "重试", retry)
                     else -> LinearProgressIndicator(Modifier.fillMaxWidth())

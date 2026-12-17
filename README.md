@@ -2,7 +2,7 @@
 
 原生桌面应用使用 Rust 和官方 GPUI，桌面组件由 Synra 维护。默认启动独立的设备宿主，支持局域网发现、配对、屏蔽和本地设备管理。无需插件即可配对，在首页查看并处理附件接收请求。
 
-[Android 原生预览](./android/README.md)使用 Kotlin、Compose 与相同的 Rust 宿主。已接入设备配对、插件包审核、逐项授权、启停与原生插件面板。已在模拟器执行签名 Hotkey 组件，真机与 Windows 联调待验。
+[Android 原生预览](./android/README.md)使用 Kotlin、Compose 与相同的 Rust 宿主。已接入设备配对、插件包审核、逐项授权、启停与原生插件面板。Android 15 模拟器与 Windows 测试宿主已跑通双向同步和签名 Hotkey 回执。[联调步骤](./android/peer.md)使用本机转发和按键记录器，真机与系统按键仍待验证。
 
 ## 在 Windows 上运行
 

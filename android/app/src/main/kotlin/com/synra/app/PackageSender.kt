@@ -1,0 +1,83 @@
+package com.synra.app
+
+import com.synra.app.bindings.ExtensionKey
+import com.synra.app.bindings.MobileHost
+import com.synra.app.bindings.SyncOffer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal const val sendingPackage = "等待对方接收插件包…"
+
+internal fun packageResult(send: Boolean, decide: () -> Unit): PluginState {
+    return try {
+        decide()
+        PluginState(notice = if (send) "插件包已送达。对方仍需审核安装并授权。" else null)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        PluginState(error = "未确认送达，请核对设备状态和对方的接收记录。")
+    }
+}
+
+/** Outgoing requests made from the trusted manager, separate from guest page leases. */
+internal class PackageSender(
+    private val owner: SynraApplication,
+    private val scope: CoroutineScope,
+    private val state: MutableStateFlow<PluginState>,
+) {
+    private var generation = 0L
+    private var pending: MobileHost? = null
+
+    fun prepare(key: ExtensionKey, peer: String) {
+        if (state.value.busy || state.value.offer != null) return
+        val started = generation
+        state.value = PluginState(busy = true, progress = "正在检查对方是否已安装…")
+        scope.launch {
+            try {
+                val host = owner.host()
+                // A completed probe owns a Rust slot. Always release it on a late return.
+                withContext(NonCancellable) {
+                    val offer = withContext(Dispatchers.IO) { host.prepareSync(key, peer) }
+                    if (started == generation) {
+                        pending = host
+                        state.value = PluginState(offer = offer)
+                    } else {
+                        host.decideSync(offer.token, false)
+                        state.value = PluginState()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state.value = if (started == generation) {
+                    PluginState(error = "对方已安装或检查失败，请在对方设备上核对。")
+                } else PluginState()
+            }
+        }
+    }
+
+    fun resolve(offer: SyncOffer, send: Boolean) {
+        val host = pending ?: return
+        pending = null
+        if (!send) {
+            state.value = packageResult(false) { host.decideSync(offer.token, false) }
+            return
+        }
+        state.value = PluginState(busy = true, progress = sendingPackage)
+        scope.launch {
+            state.value = withContext(Dispatchers.IO) {
+                packageResult(true) { host.decideSync(offer.token, true) }
+            }
+        }
+    }
+
+    fun leave() {
+        generation++
+        state.value.offer?.let { resolve(it, false) }
+    }
+}

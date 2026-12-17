@@ -3,12 +3,14 @@ package com.synra.app
 import com.synra.app.bindings.ExtensionKey
 import com.synra.app.bindings.Panel
 import com.synra.app.bindings.PanelTree
+import com.synra.app.bindings.SyncOffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -54,7 +56,7 @@ internal class PanelSession(
     }
 
     private fun publish(tree: PanelTree) {
-        state.value = PluginState(opened = key, tree = tree)
+        state.value = PluginState(opened = key, tree = tree, offer = tree.syncOffer)
     }
 
     private suspend fun update(start: Long, request: suspend () -> PanelTree?) {
@@ -75,12 +77,32 @@ internal class PanelSession(
     fun submit(token: String, node: UInt, value: String?) {
         val lease = panel ?: return
         val screen = state.value
-        if (!visible || screen.busy || screen.tree?.token != token) return
+        if (!visible || screen.busy || screen.offer != null || screen.tree?.token != token) return
         val start = generation
         state.value = screen.copy(busy = true)
         scope.launch {
             update(start) {
                 if (state.value.tree?.token == token) lease.dispatch(token, node, value) else null
+            }
+        }
+    }
+
+    fun resolve(offer: SyncOffer, send: Boolean) {
+        val lease = panel ?: return
+        if (!visible || state.value.offer?.token != offer.token) return
+        val start = generation
+        state.value = state.value.copy(offer = null, busy = true, progress = if (send) sendingPackage else null)
+        scope.launch {
+            gate.withLock {
+                if (disposed || start != generation || state.value.tree?.syncOffer?.token != offer.token) {
+                    return@withLock
+                }
+                val result = withContext(Dispatchers.IO) {
+                    packageResult(send) { lease.decideSync(offer.token, send) }
+                }
+                if (!disposed && start == generation) {
+                    state.value = result.copy(opened = key, tree = state.value.tree?.copy(syncOffer = null))
+                }
             }
         }
     }
