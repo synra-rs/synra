@@ -16,8 +16,9 @@ pub use live::{
     Host, HostConfig, Network, PairingAction, PluginSyncPlan, Profile, Snapshot, Subscription,
     Transfer, TransferAction, TransferState,
 };
-pub use session::{Activation, ViewSession};
+pub use session::{Activation, PublicationError, ReadTicket, ViewSession};
 pub use synra_core::pairing::Pending as Pairing;
 pub use synra_ipc::DeviceCard;
+pub use synra_plugin_ui::view;
 pub use synra_protocol::DeviceId;
 pub use synra_protocol::RequestId;

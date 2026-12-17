@@ -1,8 +1,8 @@
 //! Development fixture only. No guest runtime or system effects.
 use crate::{renderer, workspace::Workspace};
 use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb};
+use synra_host::view::{Component, Node, Tree};
 use synra_host::{Activation, ViewSession};
-use synra_plugin_view::{Component, Node};
 use synra_ui::{ButtonStyle, button, caption, column, palette::*, row, text};
 
 pub struct Preview {
@@ -26,28 +26,37 @@ impl Preview {
     }
 
     fn publish(&mut self) {
-        let tree = vec![
+        let ticket = self.session.begin_read();
+        let nodes = vec![
+            Node {
+                id: 0,
+                component: Component::Column(Box::new([1, 2, 3])),
+            },
             Node {
                 id: 1,
                 component: Component::Text("点击按钮，查看组件状态如何更新。".into()),
             },
             Node {
                 id: 2,
-                component: Component::Status(format!("已点击 {} 次", self.count)),
+                component: Component::Status(format!("已点击 {} 次", self.count).into()),
             },
             Node {
                 id: 3,
                 component: Component::Button {
                     label: "增加一次".into(),
                     enabled: true,
+                    binding: "increment".into(),
                 },
             },
         ];
-        self.session.publish(tree).expect("valid built-in preview");
+        let view = Tree { root: 0, nodes }.validate(&["increment"]);
+        self.session
+            .publish(ticket, view)
+            .expect("valid built-in preview");
     }
 
     fn activate(&mut self, event: &Activation) {
-        if self.session.resolve(event) == Some(3) {
+        if self.session.take_activation(event) == Some("increment") {
             self.count = self.count.saturating_add(1);
             self.publish();
         }

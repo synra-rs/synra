@@ -5796,7 +5796,6 @@ dependencies = [
  "parking_lot",
  "raw-window-handle",
  "synra-host",
- "synra-plugin-view",
  "synra-ui",
  "tempfile",
  "tray-icon",
@@ -5819,7 +5818,7 @@ dependencies = [
  "synra-ipc",
  "synra-plugin-api",
  "synra-plugin-host",
- "synra-plugin-view",
+ "synra-plugin-ui",
  "synra-protocol",
  "synra-store",
  "synra-testkit",
@@ -5932,10 +5931,6 @@ dependencies = [
  "thiserror 2.0.21",
  "zip",
 ]
-
-[[package]]
-name = "synra-plugin-view"
-version = "0.1.0"
 
 [[package]]
 name = "synra-protocol"

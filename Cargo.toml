@@ -24,7 +24,7 @@ synra-store = { path = "../synra-core/crates/synra-store" }
 synra-protocol = { path = "../synra-core/crates/synra-protocol" }
 synra-host = { path = "crates/host" }
 synra-ui = { path = "crates/ui" }
-synra-plugin-view = { path = "crates/plugin-view" }
+synra-plugin-ui = { path = "../synra-core/crates/synra-plugin-ui" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

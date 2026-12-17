@@ -1,101 +1,101 @@
+//! Presentation state shared by native adapters. These local capabilities stay in the host.
+use crate::view::{InvalidView, View};
 use std::sync::{Arc, Weak};
-use synra_plugin_view::{InvalidView, Node, View};
 
-/// Local handle captured by a renderer callback. Never passed into a plugin.
+#[cfg(test)]
+mod tests;
+
+/// Identifies exactly one outstanding read. Closing or refreshing invalidates it.
+pub struct ReadTicket(Weak<()>);
+
+/// Captured by the renderer, with no event name supplied by the caller.
 #[derive(Clone)]
 pub struct Activation {
     publication: Weak<()>,
     node: u32,
 }
 
-/// Each published view has its own identity even after closing and reopening the same plugin.
+#[derive(Debug, PartialEq, Eq)]
+pub enum PublicationError {
+    Superseded,
+    Invalid(InvalidView),
+}
+
+#[derive(Default)]
+enum State {
+    #[default]
+    Inactive,
+    Reading(Arc<()>),
+    Active(Arc<()>),
+}
+
+/// The last good snapshot can remain visible while its actions are frozen.
 #[derive(Default)]
 pub struct ViewSession {
-    active: Option<(Arc<()>, View)>,
+    state: State,
+    snapshot: Option<View>,
 }
 
 impl ViewSession {
-    pub fn publish(&mut self, nodes: Vec<Node>) -> Result<(), InvalidView> {
-        // On validation failure leave no stale actions live.
-        self.revoke();
-        self.active = Some((Arc::new(()), View::validate(nodes)?));
+    /// Freeze the current publication before starting background work.
+    pub fn begin_read(&mut self) -> ReadTicket {
+        let request = Arc::new(());
+        let ticket = ReadTicket(Arc::downgrade(&request));
+        self.state = State::Reading(request);
+        ticket
+    }
+
+    /// Late results cannot replace a newer snapshot, even across close and reopen.
+    pub fn publish(
+        &mut self,
+        ticket: ReadTicket,
+        result: Result<View, InvalidView>,
+    ) -> Result<(), PublicationError> {
+        let State::Reading(request) = &self.state else {
+            return Err(PublicationError::Superseded);
+        };
+        let publication = ticket
+            .0
+            .upgrade()
+            .filter(|id| Arc::ptr_eq(id, request))
+            .ok_or(PublicationError::Superseded)?;
+        self.state = State::Inactive;
+        self.snapshot = Some(result.map_err(PublicationError::Invalid)?);
+        self.state = State::Active(publication);
         Ok(())
     }
 
     pub fn view(&self) -> Option<&View> {
-        self.active.as_ref().map(|(_, view)| view)
+        self.snapshot.as_ref()
     }
 
     pub fn activation(&self, node: u32) -> Option<Activation> {
-        let (publication, view) = self.active.as_ref()?;
-        view.can_activate(node).then(|| Activation {
+        let State::Active(publication) = &self.state else {
+            return None;
+        };
+        self.view()?.activation(node)?;
+        Some(Activation {
             publication: Arc::downgrade(publication),
             node,
         })
     }
 
-    /// Resolve only a current, enabled button. This does not grant any system capability.
-    pub fn resolve(&self, event: &Activation) -> Option<u32> {
-        let (publication, view) = self.active.as_ref()?;
-        (Arc::ptr_eq(publication, &event.publication.upgrade()?) && view.can_activate(event.node))
-            .then_some(event.node)
-    }
-
-    pub fn revoke(&mut self) {
-        self.active = None;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use synra_plugin_view::Component;
-
-    fn nodes() -> Vec<Node> {
-        vec![
-            Node {
-                id: 1,
-                component: Component::Status("等待".into()),
-            },
-            Node {
-                id: 2,
-                component: Component::Button {
-                    label: "继续".into(),
-                    enabled: true,
-                },
-            },
-            Node {
-                id: 3,
-                component: Component::Button {
-                    label: "暂停".into(),
-                    enabled: false,
-                },
-            },
-        ]
-    }
-
-    #[test]
-    fn click_cannot_cross_publications_or_sessions() {
-        let mut a = ViewSession::default();
-        let mut b = ViewSession::default();
-        a.publish(nodes()).unwrap();
-        b.publish(nodes()).unwrap();
-        let click = a.activation(2).unwrap();
-        assert_eq!(a.resolve(&click), Some(2));
-        assert_eq!(b.resolve(&click), None);
-        for id in [1, 3, 4] {
-            assert!(a.activation(id).is_none());
+    /// Consume a single publication before dispatch, including when the action fails.
+    /// A fresh read is required to resume interaction.
+    pub fn take_activation(&mut self, event: &Activation) -> Option<&str> {
+        let State::Active(publication) = &self.state else {
+            return None;
+        };
+        if !Arc::ptr_eq(publication, &event.publication.upgrade()?) {
+            return None;
         }
-        a.publish(nodes()).unwrap();
-        assert_eq!(a.resolve(&click), None);
-        let click = a.activation(2).unwrap();
-        a.revoke();
-        assert!(a.view().is_none());
-        assert_eq!(a.resolve(&click), None);
-        a.publish(nodes()).unwrap();
-        assert_eq!(a.resolve(&click), None);
-        let click = a.activation(2).unwrap();
-        assert!(a.publish(Vec::new()).is_err());
-        assert_eq!(a.resolve(&click), None);
+        let binding = self.snapshot.as_ref()?.activation(event.node)?;
+        self.state = State::Inactive;
+        Some(binding)
+    }
+
+    /// Permission changes and close must also discard any previously visible data.
+    pub fn revoke(&mut self) {
+        *self = Self::default();
     }
 }

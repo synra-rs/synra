@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前验证使用 [Core 6e7cdf7](https://github.com/synra-rs/synra-core/commit/6e7cdf713364562f80884df0e8220215d34065d3)。编译插件时请使用同一修订的 SDK 和 CLI。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前应用使用 [Core deaeb11](https://github.com/synra-rs/synra-core/commit/deaeb11c761cd41279a7f3e3ba810ec8fa2131d8)。这次只改了宿主侧的视图模型，三个独立插件的 SDK 和 CLI 仍统一锁定 [6e7cdf7](https://github.com/synra-rs/synra-core/commit/6e7cdf713364562f80884df0e8220215d34065d3)。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -98,18 +98,18 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 | crate | 持有的职责 |
 | --- | --- |
 | `synra-host` | 管理资料和身份、发现、监听、配对、附件确认与存储、状态快照、取消与退出。管理插件安装、授权、Wasm 实例、动作和定向事件。校验和撤销视图会话。无窗口依赖 |
-| `synra-plugin-view` | 平台无关的受限组件描述和验证。无 GPUI 依赖 |
+| `synra-plugin-ui::view`（Core） | 约束视图结构、文本和按钮事件，输出平台无关的只读快照 |
 | `synra-ui` | 统一主题、文本、按钮、状态标签、原生单行搜索框 |
 | `synra-desktop` | 窗口与 Windows 系统入口、键盘导航、首页、设备页与插件管理、可取消的后台读取、插件节点到自建组件的映射 |
 
-插件只能表达开放的语义组件。首版为单列的 Text、Status、Button。宿主校验节点数量、唯一 ID、文本预算与按钮状态，桌面渲染器穷举映射到同一套 `synra-ui` 控件。没有自定义脚本、样式、绘制回调、任意宿主命令或可信授权弹层入口。
+视图只开放 Column、Text、Status、Button 四类组件。Core 校验树结构、嵌套深度、可见文本与本地事件绑定。桌面渲染器按列的子节点顺序映射到同一套 `synra-ui` 控件。没有自定义脚本、样式、绘制回调、任意宿主命令或可信授权弹层入口。
 
-`preview.rs` 使用本地计数示例演练交互。撤销后旧点击失效。这里的事件句柄只在宿主进程内使用。视图尚未接入 Wasm 的 WIT 接口。后续执行系统动作前还要复核身份、授权和预算。
+`preview.rs` 用本地计数器演练 `increment` 事件。每次读取都冻结旧按钮，只有最新结果可发布。刷新失败保留只读画面，撤销会话则清空内容。事件句柄只在宿主进程内使用。视图尚未接入 Wasm 的 WIT 接口。后续执行系统动作前还要复核身份、授权和预算。
 
 ## 验证
 
 ```powershell
-cargo fmt -p synra-host -p synra-ui -p synra-desktop -p synra-plugin-view --check
+cargo fmt -p synra-host -p synra-ui -p synra-desktop --check
 cargo test --locked --workspace --all-features
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo tree --locked -p synra-desktop -e normal,build

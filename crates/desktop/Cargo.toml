@@ -17,7 +17,6 @@ gpui.workspace = true
 gpui_platform.workspace = true
 synra-host.workspace = true
 synra-ui.workspace = true
-synra-plugin-view.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 global-hotkey = "0.8"
