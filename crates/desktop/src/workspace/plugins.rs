@@ -24,6 +24,7 @@ pub(crate) struct Panel {
     pub confirm: Option<PluginAction>,
     pub choosing: Option<PluginKey>,
     pub sync: Option<synra_host::PluginSyncPlan>,
+    sync_expiry: Option<Task<()>>,
     pub notice: Option<String>,
     planning: Option<Task<()>>,
     pub error: Option<String>,
@@ -33,6 +34,7 @@ pub(crate) struct Panel {
 
 impl Panel {
     pub fn clear_draft(&mut self) {
+        self.clear_sync();
         self.page_watch = None;
         self.deferred_refresh = false;
         self.page_request = None;
@@ -41,10 +43,14 @@ impl Panel {
         self.surface = None;
         self.draft = None;
         self.confirm = None;
-        self.choosing = None;
-        self.sync = None;
         self.notice = None;
+    }
+
+    fn clear_sync(&mut self) {
+        self.sync_expiry = None;
         self.planning = None;
+        self.sync = None;
+        self.choosing = None;
     }
 
     pub fn busy(&self) -> bool {

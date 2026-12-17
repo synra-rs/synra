@@ -1,15 +1,17 @@
 use std::sync::Arc;
 
+use crate::live::State;
 use anyhow::{Context, Result, bail, ensure};
 use synra_plugin_api::view::{ViewCall, ViewEffect};
 use synra_plugin_host::{CallOutcome, Work};
-use synra_protocol::PluginId;
+use synra_protocol::{PluginId, RequestId};
 
 use super::super::{Manager, PluginKey};
 use super::{Frame, Lease, Operation, Request, ViewSignals};
 use crate::view::{Component, Tree, View};
 
 pub(crate) struct Page {
+    probe: Option<(u64, RequestId)>,
     generation: u64,
     id: u64,
     key: PluginKey,
@@ -28,12 +30,16 @@ impl Drop for Page {
 }
 
 impl Manager {
-    pub(in crate::live::plugins) fn handle_view(&mut self, mut request: Request) {
-        let result = self.view_operation(&mut request);
+    pub(in crate::live::plugins) fn handle_view(
+        &mut self,
+        mut request: Request,
+        state: &Arc<State>,
+    ) {
+        let result = self.view_operation(&mut request, state);
         let _ = request.reply.try_send(result);
     }
 
-    fn view_operation(&mut self, request: &mut Request) -> Result<Frame> {
+    fn view_operation(&mut self, request: &mut Request, state: &Arc<State>) -> Result<Frame> {
         let (id, approved, enabled) = self.current(request.key.clone())?;
         ensure!(
             approved && enabled && request.lease.current(request.generation),
@@ -49,7 +55,7 @@ impl Manager {
         );
         let mut page = self.pages.remove(&id).context("页面已关闭")?;
         page.generation = request.generation;
-        let result = page.update(self, &mut request.operation);
+        let result = page.update(self, &mut request.operation, state);
         if !page.lease.discarded() {
             self.pages.insert(id, page);
         }
@@ -71,6 +77,7 @@ impl Manager {
             .is_some_and(|auth| super::super::permits(&auth.grants, &read));
         self.views.attach(&request.key, &request.lease, progress);
         let mut page = Page {
+            probe: None,
             generation: request.generation,
             id: self.next_page,
             key: request.key.clone(),
@@ -121,7 +128,12 @@ impl Manager {
 }
 
 impl Page {
-    fn update(&mut self, manager: &Manager, operation: &mut Operation) -> Result<Frame> {
+    fn update(
+        &mut self,
+        manager: &Manager,
+        operation: &mut Operation,
+        state: &Arc<State>,
+    ) -> Result<Frame> {
         if let Operation::Activate {
             revision,
             node,
@@ -140,20 +152,46 @@ impl Page {
                 }
                 _ => bail!("文件选择与当前按钮不匹配"),
             };
-            let outcome = self.call(
-                manager,
-                ViewCall::Interact {
-                    id: self.id,
-                    node: *node,
-                    binding: binding.into(),
-                    request: *revision,
-                    attachment: approved.as_ref().map(crate::ApprovedFile::handle),
-                },
-            )?;
+            let (outcome, probe) = super::sync::capture(|| {
+                self.call(
+                    manager,
+                    ViewCall::Interact {
+                        id: self.id,
+                        node: *node,
+                        binding: binding.into(),
+                        request: *revision,
+                        attachment: approved.as_ref().map(crate::ApprovedFile::handle),
+                    },
+                )
+            });
+            let file_gesture = approved.is_some();
             drop(approved);
-            match outcome {
+            if let Some(ticket) = probe {
+                self.probe = None;
+                if !file_gesture
+                    && matches!(
+                        outcome,
+                        Ok(CallOutcome::Effect(
+                            ViewEffect::Refresh | ViewEffect::Unchanged
+                        ))
+                    )
+                {
+                    self.probe = Some((self.generation, ticket));
+                }
+            }
+            match outcome? {
                 CallOutcome::Effect(ViewEffect::Unchanged) => return self.publish(tree),
                 CallOutcome::Effect(ViewEffect::Refresh) => {}
+                CallOutcome::Effect(ViewEffect::RequestSync(ticket)) => {
+                    ensure!(
+                        !file_gesture && self.probe.take() == Some((self.generation, ticket)),
+                        "请在当前插件页面重新检查设备"
+                    );
+                    let plan = state.plan_for_receipt(self.key.clone(), ticket)?;
+                    let mut frame = self.read(manager, ViewCall::Read(self.id))?;
+                    frame.sync = Some(Box::new(plan));
+                    return Ok(frame);
+                }
                 _ => bail!("插件未能处理操作，请刷新页面"),
             }
         }
@@ -181,6 +219,7 @@ impl Page {
         if let Some(view) = previous.filter(|old| **old == tree) {
             self.tree = Some(view.clone());
             return Ok(Frame {
+                sync: None,
                 revision: self.revision,
                 view,
             });
@@ -193,6 +232,7 @@ impl Page {
         self.revision = self.revision.checked_add(1).context("页面修订耗尽")?;
         self.tree = Some(view.clone());
         Ok(Frame {
+            sync: None,
             revision: self.revision,
             view,
         })

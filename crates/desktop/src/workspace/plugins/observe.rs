@@ -24,7 +24,7 @@ impl Workspace {
                     if page.suspended() {
                         return None;
                     }
-                    if panel.page_request.is_some() || panel.file.is_some() {
+                    if panel.busy() || panel.file.is_some() || panel.sync.is_some() {
                         panel.deferred_refresh = true;
                         return None;
                     }

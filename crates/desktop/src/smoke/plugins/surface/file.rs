@@ -85,7 +85,7 @@ pub(super) async fn run(
     until(view, cx, "automatic receipt", |v| {
         matches!(v.plugins.surface.as_ref()
             .and_then(|p| p.session()).and_then(|s| s.view())
-            .and_then(|tree| tree.component(30)),
+            .and_then(|tree| tree.component(50)),
             Some(Component::Status(text)) if text.starts_with("已送达"))
     })
     .await?;

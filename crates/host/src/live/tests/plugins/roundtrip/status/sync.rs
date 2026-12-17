@@ -3,6 +3,8 @@ use super::*;
 use crate::{PluginSyncPlan, TransferAction, TransferState};
 use std::thread;
 
+mod views;
+
 fn missing(a: &Host, key: &PluginKey, b: &Host) -> Result<RequestId> {
     let target = b.snapshot().local_id;
     let token = begin(a, key, target, None)?;
@@ -62,6 +64,7 @@ fn missing_receipt_opens_one_bound_confirmation_and_never_installs_or_grants() -
     let request = || a.invoke_plugin(key.clone(), "requestSync", json!({}));
     assert!(request().is_err());
     let ticket = missing(&a, &key, &b)?;
+    let (_, expires) = state(&a).events.missing_peer_until(&key.id, ticket)?;
     let intent = request()?;
     assert_eq!(intent, json!({"requestPluginSync":ticket}));
     assert!(a.plan_plugin_sync(key.clone(), RequestId::new()).is_err());
@@ -70,6 +73,8 @@ fn missing_receipt_opens_one_bound_confirmation_and_never_installs_or_grants() -
         serde_json::from_value(intent["requestPluginSync"].clone())?,
     )?;
     assert_eq!(plan.target(), target);
+    let remaining = expires.saturating_duration_since(Instant::now());
+    assert!(plan.remaining() <= remaining);
     assert_eq!(plan.key(), &key);
     assert_eq!(plan.version(), plugin.version);
     assert!(a.plan_sync_to(key.clone(), target).is_err());

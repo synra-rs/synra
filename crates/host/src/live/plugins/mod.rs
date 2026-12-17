@@ -28,6 +28,7 @@ pub use catalog::{
 pub(super) use events::send_events;
 pub use events::{SendDecision, SendReport};
 pub use publishers::{KeyDecision, SigningKey};
+pub(super) use views::PageApproval;
 pub(super) use views::ViewSignals;
 pub use views::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
 
@@ -103,7 +104,7 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
         }
         manager.sweep_pages();
         match command {
-            Command::View(request) => manager.handle_view(request),
+            Command::View(request) => manager.handle_view(request, state),
             Command::Sweep => {}
             Command::Manage(action, reply) => {
                 let outcome = manager.apply(state, action);

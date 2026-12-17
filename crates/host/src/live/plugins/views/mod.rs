@@ -1,6 +1,7 @@
 //! The UI owns the lease. The worker owns the guest, the current tree and event ordering.
 mod file;
 mod signals;
+mod sync;
 mod worker;
 
 use std::sync::Arc;
@@ -11,15 +12,19 @@ use async_channel::{Sender, WeakSender};
 use super::{Command, Host, PluginKey};
 use crate::{Activation, ReadTicket, ViewSession, view::View};
 
+use crate::PluginSyncPlan;
 pub use file::{FileChoice, FileDialog, FileRequest};
 pub use signals::PageChanges;
 use signals::Signal;
 pub(in crate::live) use signals::ViewSignals;
+pub(in crate::live) use sync::PageApproval;
+pub(super) use sync::record_probe;
 pub(crate) use worker::Page;
 
 type Lease = Arc<Signal>;
 
 struct Frame {
+    sync: Option<Box<PluginSyncPlan>>,
     revision: u64,
     view: Arc<View>,
 }
@@ -80,7 +85,7 @@ impl Host {
             session: ViewSession::default(),
         };
         let update = page.submit(Operation::Open)?.await;
-        page.apply(update)?;
+        ensure!(page.apply(update)?.is_none(), "打开页面时不允许发起同步");
         Ok(page)
     }
 }
@@ -182,15 +187,21 @@ impl PluginPage {
         })
     }
 
-    pub fn apply(&mut self, update: PageUpdate) -> Result<()> {
-        self.apply_change(update).map(|_| ())
+    /// Only a successful foreground gesture may replace the guest with a confirmation.
+    pub fn apply(&mut self, update: PageUpdate) -> Result<Option<PluginSyncPlan>> {
+        self.publish(update).map(|(_, plan)| plan)
     }
 
     /// False leaves the current publication and its controls intact.
     pub fn apply_change(&mut self, update: PageUpdate) -> Result<bool> {
+        ensure!(update.passive, "需要后台页面读取");
+        self.publish(update).map(|(changed, _)| changed)
+    }
+
+    fn publish(&mut self, update: PageUpdate) -> Result<(bool, Option<PluginSyncPlan>)> {
         let ticket = if update.passive {
             if !self.session.current(&update.ticket) {
-                return Ok(false);
+                return Ok((false, None));
             }
             if update
                 .result
@@ -198,7 +209,7 @@ impl PluginPage {
                 .is_ok_and(|frame| frame.revision == self.revision)
                 && self.lease.active()
             {
-                return Ok(false);
+                return Ok((false, None));
             }
             self.session.begin_read()
         } else {
@@ -206,11 +217,14 @@ impl PluginPage {
         };
         let frame = update.result?;
         ensure!(self.session().is_some(), "插件页面已失效");
+        let plan = frame
+            .sync
+            .map(|plan| plan.bind_page(PageApproval::new(self, &ticket)));
         self.session
             .publish_shared(ticket, Ok(frame.view))
             .map_err(|_| anyhow::anyhow!("页面响应已过期"))?;
         self.revision = frame.revision;
-        Ok(true)
+        Ok((true, plan))
     }
 }
 

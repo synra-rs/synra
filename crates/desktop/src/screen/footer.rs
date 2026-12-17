@@ -6,6 +6,8 @@ impl Workspace {
             "Esc  返回设备"
         } else if self.page == Page::Home {
             "Ctrl + 2  查看设备      Ctrl + 3  管理插件"
+        } else if self.plugins.choosing.is_some() {
+            "Tab  切换控件      Esc  取消同步"
         } else if self.plugins.file.is_some() {
             "Tab  切换控件      Esc  取消发送"
         } else if self.plugins.surface.is_some() {

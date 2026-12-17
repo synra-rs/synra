@@ -6,7 +6,7 @@ use std::sync::{Arc, Weak};
 mod tests;
 
 /// Identifies exactly one outstanding read. Closing or refreshing invalidates it.
-pub struct ReadTicket(Weak<()>);
+pub struct ReadTicket(pub(crate) Weak<()>);
 
 /// Captured by the renderer, with no event name supplied by the caller.
 #[derive(Clone)]

@@ -77,6 +77,7 @@ impl State {
                 tracing::debug!(request = %ticket, code = error.code.as_str(), "discarded plugin status");
             }
         }).map_err(|_| busy())?;
+        super::views::record_probe(ticket);
         Ok(ticket)
     }
 }

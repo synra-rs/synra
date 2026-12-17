@@ -13,7 +13,8 @@ fn begin(page: &mut PluginPage) -> Result<FileDialog> {
 
 fn refresh(page: &mut PluginPage) -> Result<()> {
     let result = block_on(page.refresh()?);
-    page.apply(result)
+    assert!(page.apply(result)?.is_none());
+    Ok(())
 }
 
 #[test]
@@ -47,7 +48,7 @@ fn only_explicit_confirmation_delivers_a_single_file_and_the_guest_can_read_prog
     assert_eq!(fs::read(saved)?, fs::read(path)?);
     refresh(&mut page)?;
     assert!(
-        matches!(page.session().unwrap().view().unwrap().component(30),
+        matches!(page.session().unwrap().view().unwrap().component(50),
         Some(Component::Status(text)) if text.starts_with("已送达"))
     );
     Ok(())

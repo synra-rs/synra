@@ -6,6 +6,7 @@ use super::{Source, Workspace};
 impl Workspace {
     #[cfg(any(windows, feature = "smoke"))]
     pub(crate) fn suspend_surface(&mut self, cx: &mut Context<Self>) {
+        self.plugins.clear_sync();
         self.plugins.page_request = None;
         self.plugins.file_expiry = None;
         self.plugins.file = None;
@@ -18,13 +19,11 @@ impl Workspace {
 
     #[cfg(any(windows, feature = "smoke"))]
     pub(crate) fn resume_surface(&mut self, cx: &mut Context<Self>) {
-        if self
-            .plugins
-            .surface
-            .as_ref()
-            .is_some_and(|page| page.suspended())
-        {
-            self.refresh_surface(cx);
+        // A confirmed transfer can still be unwinding after suspension.
+        // Restore the publication even while that command keeps controls disabled.
+        if let Some(page) = self.plugins.surface.as_mut().filter(|p| p.suspended()) {
+            let request = page.refresh();
+            self.await_surface(request, cx);
         }
     }
 
@@ -102,10 +101,14 @@ impl Workspace {
                     let _ = weak.update(cx, |this, cx| {
                         this.plugins.page_request = None;
                         if let Some(page) = &mut this.plugins.surface {
-                            if let Err(error) = page.apply(update) {
-                                this.plugins.error = Some(error.to_string());
-                            } else if std::mem::take(&mut this.plugins.deferred_refresh) {
-                                page.request_refresh();
+                            match page.apply(update) {
+                                Err(error) => this.plugins.error = Some(error.to_string()),
+                                Ok(Some(plan)) => this.review_sync(plan, cx),
+                                Ok(None) => {
+                                    if std::mem::take(&mut this.plugins.deferred_refresh) {
+                                        page.request_refresh();
+                                    }
+                                }
                             }
                         }
                         cx.notify();

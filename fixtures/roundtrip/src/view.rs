@@ -4,6 +4,7 @@ use synra_plugin_sdk::views::{
     Guest, Interaction, ViewContext, ViewEffect, ViewError, ViewNode, ViewTree,
 };
 use synra_plugin_sdk::{Outcome, host};
+mod peer;
 
 thread_local! {
     static STATE: Cell<Option<(u64, u32)>> = const { Cell::new(None) };
@@ -42,15 +43,9 @@ impl Guest for super::Guest {
             ViewNode::status(3, format!("已点击 {n} 次")),
             ViewNode::button(4, "增加一次", "increment", true),
         ];
-        if let Ok(peers) = host::device_list() {
-            for (index, peer) in peers.into_iter().filter(|p| p.online).take(8).enumerate() {
-                let base = 5 + index as u32 * 2;
-                nodes.push(ViewNode::text(base, peer.name));
-                nodes.push(ViewNode::select_file(base + 1, peer.id, "attach"));
-            }
-        }
+        peer::append(&mut nodes);
         if let Some(status) = transfer_status() {
-            nodes.push(ViewNode::status(30, status));
+            nodes.push(ViewNode::status(50, status));
         }
         nodes.push(ViewNode::column(
             1,
@@ -62,6 +57,9 @@ impl Guest for super::Guest {
     fn interact(event: Interaction) -> Result<ViewEffect, ViewError> {
         let n = count(event.id)?;
         check_event_fault();
+        if matches!(event.binding.as_str(), "checkPeer" | "syncPeer") {
+            return peer::activate(event);
+        }
         if event.binding == "attach" {
             let handle = event.attachment.ok_or(ViewError::Rejected)?;
             let Outcome::Ok(id) = host::transfer_send(&handle) else {
@@ -86,6 +84,7 @@ impl Guest for super::Guest {
             STATE.set(None);
             TRAP.set(false);
             TRANSFER.replace(None);
+            peer::close();
         }
     }
 }

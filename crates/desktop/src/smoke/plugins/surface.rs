@@ -2,6 +2,7 @@
 use super::*;
 use synra_host::{PluginAction, view::Component};
 mod file;
+mod sync;
 
 pub(super) async fn run(
     view: WindowHandle<Workspace>,
@@ -83,6 +84,8 @@ pub(super) async fn run(
             check(cx, 1)?;
             draw(cx, "view-clicked.png")?;
             file::run(view, peer, cx, &draw, &click, &key).await?;
+            check(cx, 1)?;
+            sync::run(view, peer, cx, &draw, &click, &key).await?;
             check(cx, 1)?;
             view.update(cx, |v, _, cx| v.suspend_surface(cx))?;
             ensure!(

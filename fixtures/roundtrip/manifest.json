@@ -12,7 +12,7 @@
   "runtime": {
     "view": {
       "entry": "counter",
-      "bindings": ["increment", "attach"]
+      "bindings": ["increment", "attach", "checkPeer", "syncPeer"]
     },
     "headless": {
       "artifact": "plugin.wasm",

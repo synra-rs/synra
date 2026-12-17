@@ -1,8 +1,31 @@
 //! GPUI owns the choice and confirmation. Core owns the peer and package binding.
 use super::{Context, PluginKey, Source, Workspace};
-use synra_host::DeviceId;
+use synra_host::{DeviceId, PluginSyncPlan};
 
 impl Workspace {
+    pub(super) fn review_sync(&mut self, plan: PluginSyncPlan, cx: &mut Context<Self>) {
+        let timeout = cx.background_executor().timer(plan.remaining());
+        self.plugins.notice = None;
+        self.plugins.choosing = Some(plan.key().clone());
+        self.plugins.sync = Some(plan);
+        self.plugins.sync_expiry = Some(cx.spawn(async move |weak, cx| {
+            timeout.await;
+            let _ = weak.update(cx, |this, cx| {
+                this.cancel_sync(cx);
+                this.plugins.notice = Some("同步确认已过期，请重新检查设备。".into());
+            });
+        }));
+    }
+
+    pub(crate) fn cancel_sync(&mut self, cx: &mut Context<Self>) {
+        self.plugins.clear_sync();
+        self.plugins.error = None;
+        if self.plugins.surface.is_some() {
+            self.refresh_surface(cx);
+        }
+        cx.notify();
+    }
+
     pub(crate) fn check_sync_target(
         &mut self,
         key: PluginKey,
@@ -12,10 +35,13 @@ impl Workspace {
         let Source::Live(_, slot) = &self.source else {
             return;
         };
-        if self.plugins.busy() || self.plugins.choosing.as_ref() != Some(&key) {
+        if self.plugins.busy()
+            || self.plugins.choosing.as_ref() != Some(&key)
+            || self.plugins.surface.is_some()
+            || self.plugins.sync.is_some()
+        {
             return;
         }
-        self.plugins.sync = None;
         self.plugins.error = None;
         let slot = slot.clone();
         let job = cx.background_executor().spawn(async move {
@@ -28,7 +54,7 @@ impl Workspace {
             let _ = weak.update(cx, |this, cx| {
                 this.plugins.planning = None;
                 match result {
-                    Ok(plan) => this.plugins.sync = Some(plan),
+                    Ok(plan) => this.review_sync(plan, cx),
                     Err(error) => this.plugins.error = Some(format!("{error:#}")),
                 }
                 cx.notify();
@@ -44,7 +70,7 @@ impl Workspace {
         let Some(plan) = self.plugins.sync.take() else {
             return;
         };
-        self.plugins.clear_draft();
+        self.plugins.clear_sync();
         self.plugins.error = None;
         self.plugins.notice = Some("正在发送插件包，等待对方确认接收…".into());
         let job = cx
@@ -55,6 +81,14 @@ impl Workspace {
             let _ = weak.update(cx, |this, cx| {
                 this.plugins.command = None;
                 this.plugins.notice = None;
+                if this
+                    .plugins
+                    .surface
+                    .as_ref()
+                    .is_some_and(|page| !page.suspended())
+                {
+                    this.refresh_surface(cx);
+                }
                 match result {
                     Ok(()) => {
                         this.plugins.notice =

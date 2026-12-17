@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [Core 700e80e](https://github.com/synra-rs/synra-core/commit/700e80e0a218994fa0143d29bf7dcfd7937a350e) 放在相邻的 `../synra-core`。三个独立插件使用的 SDK 和 CLI 固定在 [ea73364](https://github.com/synra-rs/synra-core/commit/ea73364308c060f7f5e89fdad76b2e2c6e7e5e8b)，两个版本的 WIT 相同。早于文件按钮契约的插件需重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core e598589](https://github.com/synra-rs/synra-core/commit/e59858961d221b0bb60b8217f1abdf8bc4d5b48a) 放在相邻的 `../synra-core`。三个独立插件的 SDK 和 CLI 也固定到这一版。WIT 的 `view-effect` 已改为支持同步请求的变体，旧组件需重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -49,14 +49,14 @@ cargo build --locked --release -p synra-desktop
 声明 `runtime.view` 并启用后，在详情页点击“打开插件”。使用 Tab 和 Enter 操作，Esc 返回详情。刷新会重读状态，关闭后重新打开会创建新会话。页面运行在当前插件的 Wasm 实例中，控件由宿主提供。见 `fixtures/roundtrip/src/view.rs`。
 
 ```json
-{ "headless": { "artifact": "plugin.wasm", "stateful": true }, "view": { "entry": "counter", "bindings": ["increment", "attach"] } }
+{ "headless": { "artifact": "plugin.wasm", "stateful": true }, "view": { "entry": "counter", "bindings": ["increment", "attach", "checkPeer", "syncPeer"] } }
 ```
 
 上面是清单的 `runtime` 字段。入口和本地事件名由插件声明。使用 `synra_plugin_sdk::export!(Guest, views)`，实现打开、读取、交互和关闭。无页面插件沿用 `export!(Guest)`，SDK 自动给出不可用的页面响应。只有交互可以调用产生外部效果的宿主能力，仍需相应权限。
 
 后台事件或动作执行后，宿主通知该插件的可见页面合并重读。设备变更仍须声明事件并获得对应权限。发送进度只通知有 `file:transfer:read` 的当前发送插件。页面内容没变时保留原有控件。前台文件选择和确认优先，后台通知不会替用户操作。刷新出错时可手动重试。
 
-Windows 关闭到托盘时丢弃未确认的文件选择，清空页面并暂停刷新。唤醒时重新核对权限，读取仍在运行的插件。插件失权或实例异常退出后旧按钮立即失效，需重新打开。
+Windows 关闭到托盘时丢弃未确认的文件选择和同步请求，清空页面并暂停刷新。唤醒时重新核对权限，读取仍在运行的插件。插件失权或实例异常退出后旧按钮立即失效，需重新打开。
 
 ## 无界面插件通讯
 
@@ -88,7 +88,11 @@ Windows 关闭到托盘时丢弃未确认的文件选择，清空页面并暂停
 2. 核实设备后点击“确认发送”。宿主重新检查版本、授权、配对和地址。只传输原始清单、已安装的 Wasm 和对应的发布者签名。本地设置、密钥与授权记录留在本机。当前连接未加密，请只在可信测试环境使用。
 3. 对方在首页点击“接收插件包”，发送端才开始发送包内容。收到回执只代表文件校验通过。接收方可在接收记录中选择“审核插件包”，再次检查来源、签名及权限，再分别决定安装、授权和启用。暂不通过同步覆盖现有插件。
 
-插件使用 `device_plugin_status` 查询所选设备上自身的状态。需要 `device:list` 和对应的 `device:send` 授权。可选的具体权限须在本插件清单内声明。返回值为请求 ID，私有回调 `_synra.plugin.status.checked` 提供 `missing`、`awaitingConsent`、`disabled`、`permissionRequired` 或 `enabled`。错误单独返回，不能据此判断缺包。只有最新查询明确缺包时，前台才可用该请求 ID 调用 `Host::plan_plugin_sync`。组件无法指定其他包、替换目标或自行确认发送。插件业务视图的前台交互尚未接入。
+插件使用 `device_plugin_status` 查询所选设备上自身的状态。需要 `device:list` 和对应的 `device:send` 授权。可选的具体权限须在本插件清单内声明。返回值为请求 ID，私有回调 `_synra.plugin.status.checked` 提供 `missing`、`awaitingConsent`、`disabled`、`permissionRequired` 或 `enabled`。错误单独返回，不能据此判断缺包。
+
+从插件页面发起时，用户先点击“检查对端插件”。插件在这次交互中查询并保留设备和请求 ID。收到匹配的 `missing` 后显示“同步插件…”。用户再次点击时，插件返回 `ViewEffect::request_sync(ticket)`。见 `fixtures/roundtrip/src/view/peer.rs`。宿主只接受同一页面本次可见期间的查询，每次查询只能打开一次确认。Esc 取消后需重新检查。
+
+确认期限为缺包回执送达后 120 秒。暂停、关闭、刷新确认所属的页面或授权变化会使确认失效。无页面动作可由可信调用方通过 `Host::plan_plugin_sync` 处理，其请求 ID 无法挪用到插件页面。两条路径都由宿主决定包和目标，发送前必须由用户核对并确认。
 
 ### 两个真实组件的回环测试
 
@@ -118,7 +122,7 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 | `synra-ui` | 统一主题、文本、按钮、状态标签、原生单行搜索框 |
 | `synra-desktop` | 窗口与 Windows 系统入口、键盘导航、首页、设备页与插件管理、可取消的后台读取、插件节点到自建组件的映射 |
 
-视图只开放 Column、Text、Status、Button 四类组件。Core 校验树结构、嵌套深度、可见文本与本地事件绑定。桌面渲染器按列的子节点顺序映射到同一套 `synra-ui` 控件。没有自定义脚本、样式、绘制回调、任意宿主命令或可信授权弹层入口。
+视图开放 Column、Text、Status、Button 和 SelectFile。Core 校验树结构、嵌套深度、可见文本和本地事件绑定。桌面渲染器按列的子节点顺序映射到同一套 `synra-ui` 控件。插件无法提交脚本、样式、绘制回调或任意宿主命令。可信确认面板由宿主独立绘制。
 
 `preview.rs` 和真实的 Wasm 页面共用渲染器。每次读取都冻结旧按钮，只有最新结果可发布。刷新失败保留只读画面，撤销会话则清空内容。事件句柄只在宿主进程内使用。打开真实插件时由工作线程调用 WIT，GPUI 只读取已校验的快照。
 
@@ -134,18 +138,22 @@ cargo tree --locked -p synra-desktop -e normal,build
 cargo tree --locked -p synra-host -e normal
 ```
 
-在有 Windows 图形会话的机器上，用可选的 `smoke` 特性验证原生窗口和键盘交互。演示测试至少需要 8 条记录，生成 3 张截图。`--smoke-pair` 创建两份临时资料，仅通过回环地址收发 UDP 和 TCP 数据，核对配对码，用键盘确认配对，再拒绝和接收同名附件，逐字节核对内容。随后注入本地包路径，跳过系统选取框，用键盘完成安装、授权、启用和撤权，共生成 14 张截图。测试结束自动退出。真实资料和快照不可用于截图测试。
+在有 Windows 图形会话的机器上，用可选的 `smoke` 特性验证原生窗口和键盘交互。演示测试至少需要 8 条记录，生成 3 张截图。`--smoke-pair` 创建两份临时资料，仅通过回环地址收发 UDP 和 TCP 数据，核对配对码，用键盘确认配对，再拒绝和接收同名附件，逐字节核对内容。随后注入本地包路径，跳过系统选取框，用键盘完成安装、授权、启用和撤权。提供测试组件后还会从插件页面检查、取消、再次确认同步，并核对对端只收包。测试结束自动退出。真实资料和快照不可用于截图测试。
 
 输出目录还包含未签名测试包 `activation-check.synra`。可用独立的 `--profile` 手动选择此包，授予“写入和删除此插件的本地数据”后启用。组件将激活配置写入自身 SQLite 存储的 `activation` 键。拒绝写入时激活失败，适合核对错误状态。
 
 ```powershell
 $previous = $env:SYNRA_SMOKE_DIR
+$previousGuest = $env:SYNRA_ROUNDTRIP_WASM
 try {
+    .\scripts\roundtrip.ps1 -GuestOnly
+    $env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path 'fixtures/roundtrip/dist/plugin.wasm').Path
     $env:SYNRA_SMOKE_DIR = Join-Path (Get-Location) 'target/render'
     cargo run --locked -p synra-desktop --features smoke -- --demo 10000
     cargo run --locked -p synra-desktop --features smoke -- --smoke-pair
 } finally {
     $env:SYNRA_SMOKE_DIR = $previous
+    $env:SYNRA_ROUNDTRIP_WASM = $previousGuest
 }
 ```
 

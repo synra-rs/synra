@@ -11,10 +11,8 @@ impl Workspace {
     ) -> Div {
         let cancel = button("cancel-sync", "取消", ButtonStyle::Quiet).on_click(cx.listener(
             |this, _, window, cx| {
-                this.plugins.clear_draft();
-                this.plugins.error = None;
                 this.focus_page(window, cx);
-                cx.notify();
+                this.cancel_sync(cx);
             },
         ));
         let body = column()
@@ -23,7 +21,12 @@ impl Workspace {
             .min_h_0()
             .child(title("同步插件"))
             .child(text(key.id.to_string()));
-        if !snapshot
+        if self.plugins.surface.as_ref().is_some_and(|page| {
+            page.key() != key
+                || page.session().is_none()
+                || page.suspended()
+                || self.plugins.sync.is_none()
+        }) || !snapshot
             .plugins
             .installed
             .iter()

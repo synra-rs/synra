@@ -11,10 +11,12 @@ use anyhow::{Context, Result, ensure};
 use synra_protocol::{DeviceId, RequestId};
 use synra_store::sqlite::now_ms;
 
+use super::plugins::PageApproval;
 use super::{Host, State, plugins::PluginKey};
 
 /// Only the native UI can own a plan. Neither a guest nor an event can confirm it.
 pub struct PluginSyncPlan {
+    page: Option<PageApproval>,
     state: Weak<State>,
     key: PluginKey,
     version: String,
@@ -29,12 +31,7 @@ pub struct PluginSyncPlan {
 impl Host {
     /// Resolve an opaque missing result from one guest action. Called off the UI thread.
     pub fn plan_plugin_sync(&self, key: PluginKey, ticket: RequestId) -> Result<PluginSyncPlan> {
-        let state = self.sync_state()?;
-        let peer = state
-            .events
-            .missing_peer(&key.id, ticket)
-            .map_err(|_| anyhow::anyhow!("对端检查已失效，请重新检查"))?;
-        state.plan(key, peer, Some(ticket))
+        self.sync_state()?.plan_for_receipt(key, ticket)
     }
 
     /// An explicit device selection in the host's own plugin manager.
@@ -56,6 +53,20 @@ impl Host {
 }
 
 impl State {
+    pub(super) fn plan_for_receipt(
+        self: &Arc<Self>,
+        key: PluginKey,
+        ticket: RequestId,
+    ) -> Result<PluginSyncPlan> {
+        let (peer, expires) = self
+            .events
+            .missing_peer_until(&key.id, ticket)
+            .map_err(|_| anyhow::anyhow!("对端检查已失效，请重新检查"))?;
+        let mut plan = self.plan(key, peer, Some(ticket))?;
+        plan.expires = expires;
+        Ok(plan)
+    }
+
     fn plan(
         self: &Arc<Self>,
         key: PluginKey,
@@ -89,6 +100,7 @@ impl State {
             "请先处理当前插件同步"
         );
         let plan = PluginSyncPlan {
+            page: None,
             state: Arc::downgrade(self),
             key,
             target,
@@ -105,6 +117,15 @@ impl State {
 }
 
 impl PluginSyncPlan {
+    pub(super) fn bind_page(mut self, page: PageApproval) -> Self {
+        self.page = Some(page);
+        self
+    }
+
+    pub fn remaining(&self) -> Duration {
+        self.expires.saturating_duration_since(Instant::now())
+    }
+
     pub fn key(&self) -> &PluginKey {
         &self.key
     }
@@ -122,6 +143,10 @@ impl PluginSyncPlan {
     }
 
     fn validate(&self, state: &State) -> Result<()> {
+        ensure!(
+            self.page.as_ref().is_none_or(PageApproval::current),
+            "插件页面已失效"
+        );
         ensure!(!state.stop.is_cancelled(), "宿主正在停止");
         ensure!(Instant::now() < self.expires, "同步确认已过期");
         if let Some(ticket) = self.ticket {
