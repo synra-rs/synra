@@ -2,6 +2,8 @@
 
 原生桌面应用使用 Rust 和官方 GPUI，桌面组件由 Synra 维护。默认启动独立的设备宿主，支持局域网发现、配对、屏蔽和本地设备管理。无需插件即可配对，在首页查看并处理附件接收请求。
 
+[Android 原生预览](./android/README.md)使用 Kotlin、Compose 与相同的 Rust 宿主。已接入首页、设备快照和配对操作。移动插件管理和跨端热键仍在开发。
+
 ## 在 Windows 上运行
 
 仓库根目录是 Cargo workspace。将 [Core d5b6209](https://github.com/synra-rs/synra-core/commit/d5b620937b511ee54af12a5117c8e1c3cd8e328a) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到这一版。新模板使用 [SDK 075a3c4](https://github.com/synra-rs/synra-core/commit/075a3c4a33451b6ae39491726d2109d62fd9447f)，两版 WIT 相同。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
@@ -32,7 +34,7 @@ cargo build --locked --release -p synra-desktop
 3. 选择“接收附件”后才创建独立目录，保存到 `<资料目录>/inbox/incoming-*/file-<原文件名>`。同名文件分开存放。取消、断线、解除配对和校验失败会清理未完成的文件。
 4. 首页显示进度和本次运行最近 32 条结束记录。重启后历史清空，已保存的文件仍在收件箱。宿主不自动打开文件。
 
-普通构建支持从原生插件页面选择文件。宿主在独立确认页显示插件 ID、配对设备、设备 ID、文件名和大小。Esc 放弃本次选择。发送后仍需对端同意接收。外部打开包、分享链接和移动端尚未接入。
+普通构建支持从原生插件页面选择文件。宿主在独立确认页显示插件 ID、配对设备、设备 ID、文件名和大小。Esc 放弃本次选择。发送后仍需对端同意接收。外部打开包、分享链接和移动端文件选择尚未接入。
 
 ## 本地 Wasm 插件
 

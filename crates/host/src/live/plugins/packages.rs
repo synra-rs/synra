@@ -79,7 +79,7 @@ impl Manager {
             .tempdir_in(&state.directory)?;
         let facts = HostFacts {
             wit: synra_plugin_host::host_world(),
-            platform: "desktop".into(),
+            platform: super::HOST_KIND.into(),
             has_network: false,
             actions: Vec::new(),
         };

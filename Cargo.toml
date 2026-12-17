@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*"]
+members = ["crates/*", "tools/bindings"]
 resolver = "3"
 
 [workspace.package]
@@ -8,6 +8,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+uniffi = { version = "=0.33.0", default-features = false }
 anyhow = "1"
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"

@@ -28,15 +28,9 @@ impl Host {
         let mut identity = Identity::load(&db, os, now_ms())?;
         let display_name = display_name.or_else(|| {
             (identity.display_name == synra_core::identity::DEFAULT_DISPLAY_NAME).then(|| {
-                format!(
-                    "Synra · {}",
-                    identity
-                        .device_id
-                        .to_string()
-                        .chars()
-                        .take(6)
-                        .collect::<String>()
-                )
+                // The UUIDv7 prefix is a timestamp shared by devices set up together.
+                let suffix = identity.device_id.as_uuid().as_u128() as u32;
+                format!("Synra · {suffix:08x}")
             })
         });
         if let Some(name) = display_name {

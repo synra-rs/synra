@@ -32,6 +32,13 @@ pub(super) use views::PageApproval;
 pub(super) use views::ViewSignals;
 pub use views::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
 
+// Never derive the controller role from the package or a peer message.
+const HOST_KIND: &str = if cfg!(any(target_os = "android", target_os = "ios")) {
+    "mobile"
+} else {
+    "desktop"
+};
+
 #[derive(Clone, Debug)]
 pub enum PluginAction {
     Review(PathBuf),

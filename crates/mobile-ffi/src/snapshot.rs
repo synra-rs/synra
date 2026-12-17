@@ -1,0 +1,74 @@
+use synra_host::{Pairing, Snapshot};
+
+#[derive(uniffi::Record)]
+pub struct Home {
+    pub epoch: String,
+    pub revision: u64,
+    pub local_id: String,
+    pub local_name: String,
+    pub devices: Vec<Device>,
+    pub pairing: Option<PairPrompt>,
+    pub installed_plugins: u32,
+    pub notice: Option<String>,
+}
+
+#[derive(uniffi::Record)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub platform: String,
+    pub nearby: bool,
+    pub paired: bool,
+    pub blocked: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct PairPrompt {
+    pub request: String,
+    pub incoming: bool,
+    pub peer_id: String,
+    pub peer_name: String,
+    pub code: String,
+}
+
+impl From<&Pairing> for PairPrompt {
+    fn from(value: &Pairing) -> Self {
+        let (peer, name, code) = match value {
+            Pairing::Incoming(p) => (p.peer, &p.peer_name, p.code),
+            Pairing::Outgoing(p) => (p.peer, &p.peer_name, p.code),
+        };
+        Self {
+            request: value.id().to_string(),
+            incoming: matches!(value, Pairing::Incoming(_)),
+            peer_id: peer.to_string(),
+            peer_name: name.clone(),
+            code: code.to_string(),
+        }
+    }
+}
+
+impl From<&Snapshot> for Home {
+    fn from(value: &Snapshot) -> Self {
+        Self {
+            epoch: value.epoch.to_string(),
+            revision: value.revision,
+            local_id: value.local_id.to_string(),
+            local_name: value.local_name.clone(),
+            devices: value
+                .devices
+                .iter()
+                .map(|d| Device {
+                    id: d.device_id.to_string(),
+                    name: d.display_name.clone(),
+                    platform: d.platform.clone(),
+                    nearby: value.nearby.contains(&d.device_id),
+                    paired: d.paired,
+                    blocked: d.blocked,
+                })
+                .collect(),
+            pairing: value.pairing.as_ref().map(PairPrompt::from),
+            installed_plugins: value.plugins.installed.len() as u32,
+            notice: value.notice.clone(),
+        }
+    }
+}

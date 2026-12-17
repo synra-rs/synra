@@ -1,0 +1,8 @@
+[bindings.kotlin]
+package_name = "com.synra.app.bindings"
+android = true
+# Reference.reachabilityFence is unavailable on Android API 24 through 27.
+java_8_compatible = true
+
+[bindings.swift]
+module_name = "SynraMobile"

@@ -1,0 +1,69 @@
+package com.synra.app
+
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.synra.app.bindings.MobileException
+import com.synra.app.bindings.startMobileHost
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class HostTest {
+    private val app = InstrumentationRegistry.getInstrumentation()
+        .targetContext.applicationContext as SynraApplication
+
+    @Test
+    fun nativeLifecycle() = runBlocking {
+        val path = app.cacheDir.resolve("ffi-lifecycle").absolutePath
+        val host = startMobileHost(path)
+        val initial = host.snapshot()
+        try {
+            assertTrue(initial.localId.isNotEmpty())
+            assertThrows(MobileException.InUse::class.java) { startMobileHost(path) }
+            val feed = host.subscribe()
+            try {
+                assertEquals(initial.epoch, withTimeout(5000) { feed.nextSnapshot() }?.epoch)
+                val waiting = async {
+                    while (feed.nextSnapshot() != null) {
+                        // An installation or discovery can publish during startup.
+                    }
+                }
+                kotlinx.coroutines.yield()
+                feed.cancel()
+                feed.cancel()
+                withTimeout(5000) { waiting.await() }
+            } finally {
+                feed.close()
+            }
+        } finally {
+            host.shutdown()
+            host.shutdown()
+            host.close()
+        }
+        val reopened = startMobileHost(path)
+        try {
+            val next = reopened.snapshot()
+            assertEquals(initial.localId, next.localId)
+            assertNotEquals(initial.epoch, next.epoch)
+        } finally {
+            reopened.shutdown()
+            reopened.close()
+        }
+    }
+
+    @Test
+    fun recreationKeepsTheProcessHost() {
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            val first = runBlocking { app.host().snapshot() }
+            activity.recreate()
+            val second = runBlocking { app.host().snapshot() }
+            assertEquals(first.localId, second.localId)
+            assertEquals(first.epoch, second.epoch)
+        }
+    }
+}

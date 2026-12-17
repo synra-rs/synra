@@ -1,0 +1,80 @@
+package com.synra.app
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.ReportDrawnWhen
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+class MainActivity : ComponentActivity() {
+    private val model by viewModels<HomeViewModel>()
+    private var allowed by mutableStateOf(false)
+    private var multicast: WifiManager.MulticastLock? = null
+    private val created = SystemClock.elapsedRealtime()
+    private val permission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { refreshPermission() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
+        allowed = canDiscover()
+        setContent {
+            val screen by model.screen.collectAsStateWithLifecycle()
+            ReportDrawnWhen { screen.home != null }
+            SynraScreen(screen, allowed, model::send, model::connect) {
+                if (Build.VERSION.SDK_INT >= 37) {
+                    permission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+                }
+            }
+        }
+    }
+
+    private fun canDiscover() = Build.VERSION.SDK_INT < 37 ||
+        checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+
+    private fun refreshPermission() {
+        allowed = canDiscover()
+        if (!allowed) return
+        if (multicast == null) {
+            val wifi = applicationContext.getSystemService(WifiManager::class.java)
+            multicast = wifi?.createMulticastLock("synra-discovery")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }
+        model.connect()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        refreshPermission()
+    }
+
+    override fun onStop() {
+        multicast?.release()
+        multicast = null
+        super.onStop()
+    }
+
+    override fun reportFullyDrawn() {
+        super.reportFullyDrawn()
+        Log.i("SynraStartup", "homeReadyMs=" + (SystemClock.elapsedRealtime() - created))
+    }
+}

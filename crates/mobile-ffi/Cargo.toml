@@ -1,0 +1,20 @@
+[package]
+name = "synra-mobile"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+uniffi = { workspace = true, features = ["macro-scaffolding"] }
+synra-host.workspace = true
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
+smol = "2"
+
+[lints]
+workspace = true

@@ -76,7 +76,7 @@ impl Host for NativeAccess {
         {
             return "mobile".into();
         }
-        "desktop".into()
+        super::HOST_KIND.into()
     }
     fn locale(&self) -> String {
         "zh-CN".into()
