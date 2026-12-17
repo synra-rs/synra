@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前验证使用 [Core bac92f5](https://github.com/synra-rs/synra-core/commit/bac92f568f1b4b74ff66de73bccc60df48290025) 的 `listener::receive_request`、`install::review_package`、`plugin::load_authorized` 和 `plugin_events::EventService`。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前验证使用 [Core b97bbe7](https://github.com/synra-rs/synra-core/commit/b97bbe758b1c785e05ad3528929e94d0ed4158b9)。编译插件时请使用同一修订的 SDK 和 CLI。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -48,6 +48,8 @@ cargo build --locked --release -p synra-desktop
 
 从可信宿主代码在后台调用 `Host::invoke_plugin`，传入当前插件修订、清单中声明的动作和 JSON 参数。插件自行选择设备、定义事件内容、匹配响应。宿主负责检查配对、授权、目标、事件格式和期限。当前链路为明文，请只在可信网络中使用，切勿将收到的消息直接映射为系统操作。
 
+- `device:list` 返回已配对且未屏蔽设备的 ID、名称、种类、平台和在线状态。上次连接的地址不能证明设备在线。插件应区分空列表、授权被拒和读取失败。
+- 需要持续刷新时，声明 `handles` 匹配 `_synra.device.changed`，并同时申请 `event:subscribe:_synra.device.changed` 和 `device:list`。本机提示只携带空对象，收到后重新读取列表。多次变化可能合并，打开选择器时应主动查询。
 - `device:send:<设备 ID>` 或 `device:send:*` 控制定向发送。只允许发送本插件声明的事件。`device_send` 成功表示进入本机发送队列。设备离线、权限失效或队列满时可立即拒绝。
 - `event:subscribe:…` 控制订阅。接收插件必须已启用，声明对应的 `handles`，并在实际执行时仍然获准。`event:emit:…` 用于本机事件。订阅和发送独立授权。
 - `Host::plugin_events` 分别提供对端入队结果与本机回调记录。诊断只保留近期请求、追踪 ID、目标和状态等元数据。确定业务结果还需组件收到并匹配对应响应。超时后宿主不重发。

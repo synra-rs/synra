@@ -2,7 +2,8 @@
 //! boundary too. Unsupported interfaces report an explicit refusal.
 use std::sync::{Arc, Weak};
 
-use synra_capability::{Capability, CapabilitySet};
+use synra_capability::Capability;
+use synra_plugin_api::DeviceTarget;
 use synra_plugin_host::host_calls::{CallError, Host, PlatformAction};
 use synra_protocol::PluginId;
 use synra_store::{SynraDb, sqlite::now_ms};
@@ -11,6 +12,13 @@ use super::State;
 
 pub(super) struct NativeAccess(pub(super) Weak<State>);
 type Reply<T> = Result<T, CallError>;
+
+fn permits(grants: &[synra_store::PluginGrantRow], requested: &Capability) -> bool {
+    grants.iter().any(|row| {
+        row.granted
+            && Capability::parse(&row.capability).is_ok_and(|grant| grant.matches(requested))
+    })
+}
 
 fn unsupported<T>(name: &str) -> Reply<T> {
     Err(CallError::new(
@@ -68,14 +76,7 @@ impl Host for NativeAccess {
         let Ok(Some(auth)) = state.db.lock().plugin_ui_snapshot(id.as_str()) else {
             return false;
         };
-        if !auth.authority.permits_ui() {
-            return false;
-        }
-        let mut grants = CapabilitySet::new();
-        for row in auth.grants.into_iter().filter(|g| g.granted) {
-            let _ = grants.insert_str(&row.capability);
-        }
-        grants.grants(&capability)
+        auth.authority.permits_ui() && permits(&auth.grants, &capability)
     }
 
     fn platform_capabilities(&self) -> Vec<String> {
@@ -88,25 +89,9 @@ impl Host for NativeAccess {
         Ok(())
     }
 
-    fn devices(&self) -> Vec<(String, String, String)> {
-        self.state()
-            .ok()
-            .and_then(|s| s.db.lock().paired_devices().ok())
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|row| row.is_usable())
-            .filter_map(|row| {
-                // WIT accepts a device kind, not the platform stored at pairing.
-                // An unknown platform must not invalidate the entire result.
-                let kind = match row.platform.as_str() {
-                    "desktop" | "windows" | "macos" | "linux" => "desktop",
-                    "mobile" | "android" | "ios" => "mobile",
-                    "headless" => "headless",
-                    _ => return None,
-                };
-                Some((row.device_id, row.display_name, kind.to_owned()))
-            })
-            .collect()
+    fn devices(&self, id: &PluginId) -> Reply<Vec<DeviceTarget>> {
+        let state = self.state()?;
+        synra_core::plugin::device_targets(&state.db, Some(&state.kernel), id)
     }
 
     fn storage_get(&self, id: &PluginId, key: &str) -> Reply<Option<String>> {

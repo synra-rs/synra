@@ -1,6 +1,7 @@
 //! Run scripts/roundtrip.ps1 to encode the SDK guest with the matching Core CLI.
 mod devices;
 mod incoming;
+mod notifications;
 
 use serde_json::{Value, json};
 use std::time::Instant;
@@ -9,23 +10,24 @@ use synra_store::DB_FILE_NAME;
 use super::*;
 
 const ORIGINAL: &str = "@acme/roundtrip";
+const MANIFEST: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../fixtures/roundtrip/manifest.json"
+));
 
 fn prepare(root: &Path) -> Result<std::path::PathBuf> {
     prepare_as(root, ORIGINAL)
 }
 
 fn prepare_as(root: &Path, id: &str) -> Result<std::path::PathBuf> {
+    package_guest(root, &MANIFEST.replace(ORIGINAL, id))
+}
+
+fn package_guest(root: &Path, manifest: &str) -> Result<std::path::PathBuf> {
     let component = std::env::var_os("SYNRA_ROUNDTRIP_WASM")
         .ok_or_else(|| anyhow::anyhow!("run scripts/roundtrip.ps1 to build the SDK component"))?;
     let source = tempfile::tempdir_in(root)?;
-    fs::write(
-        source.path().join("manifest.json"),
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../fixtures/roundtrip/manifest.json"
-        ))
-        .replace(ORIGINAL, id),
-    )?;
+    fs::write(source.path().join("manifest.json"), manifest)?;
     fs::copy(component, source.path().join("plugin.wasm"))?;
     let package = root.join("roundtrip.synra");
     synra_core::install::package_directory(source.path(), &package)
@@ -82,6 +84,15 @@ fn roundtrip(owner: &str) -> Result<()> {
     discover(&a, &b)?;
     let target = b.snapshot().local_id;
     assert_eq!(first.key.id.as_str(), owner);
+    let targets = a.invoke_plugin(first.key.clone(), "targets", json!({}))?;
+    assert_eq!(
+        targets,
+        json!({
+            (target.to_string()): {
+                "name": b.snapshot().local_name, "kind":"desktop", "platform":"desktop", "online":true
+            }
+        })
+    );
     let args = json!({"target": target,"token":"alpha","owner":owner});
     for action in ["nonexistent", "invalid", "foreign", "undeclared"] {
         assert!(
@@ -147,10 +158,16 @@ fn sender_and_subscriber_make_independent_permission_decisions() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let package = prepare(dir.path())?;
     let (a, b) = hosts(&dir)?;
-    let no_send = approve(&a, install(&a, &package)?, "device:send:")?;
+    let no_list = approve(&a, install(&a, &package)?, "device:list")?;
+    let refused = a.manage_plugin(Enable(no_list.key)).unwrap_err();
+    assert!(refused.to_string().contains("device-list"));
+    let failed = card(&a, |p| p.failure.is_some());
+    let no_send = approve(&a, failed, "device:send:")?;
     let refused = a.manage_plugin(Enable(no_send.key.clone())).unwrap_err();
     assert!(refused.to_string().contains("device-send"));
-    let failed = card(&a, |p| p.failure.is_some());
+    let failed = card(&a, |p| {
+        p.failure.is_some() && p.key.revision != no_send.key.revision
+    });
     assert!(!failed.active && !failed.enabled);
     run(&b, install(&b, &package)?, "event:subscribe:")?;
     let args = json!({"target": b.snapshot().local_id, "token":"beta","owner":ORIGINAL});

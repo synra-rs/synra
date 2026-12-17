@@ -2,7 +2,9 @@
 use std::cell::RefCell;
 
 use serde_json::{Value, json};
-use synra_plugin_sdk::{DeviceKind, Error, Outcome, exports, host};
+use synra_plugin_sdk::{Error, Outcome, exports, host};
+
+mod devices;
 
 struct Guest;
 
@@ -18,23 +20,10 @@ fn reject(reason: &str) -> Outcome {
     })
 }
 
-fn targets() -> Outcome {
-    let mut peers = json!({});
-    for device in host::device_list() {
-        let kind = match device.kind {
-            DeviceKind::Mobile => "mobile",
-            DeviceKind::Desktop => "desktop",
-            DeviceKind::Headless => "headless",
-        };
-        peers[device.id] = json!(kind);
-    }
-    Outcome::Ok(peers.to_string())
-}
-
 impl exports::synra::plugin::actions::Guest for Guest {
     fn invoke(name: String, args_json: String) -> Outcome {
         if name == "targets" {
-            return targets();
+            return devices::targets();
         }
         let Ok(args) = serde_json::from_str::<Value>(&args_json) else {
             return reject("invalid arguments");
@@ -42,8 +31,12 @@ impl exports::synra::plugin::actions::Guest for Guest {
         let (Some(target), Some(token)) = (args["target"].as_str(), args["token"].as_str()) else {
             return reject("target and token are required");
         };
-        if name == "probe" && !host::device_list().iter().any(|d| d.id == target) {
-            return reject("not a paired target");
+        if name == "probe" {
+            match host::device_list() {
+                Ok(devices) if devices.iter().any(|d| d.id == target) => {}
+                Ok(_) => return reject("not a paired target"),
+                Err(error) => return Outcome::Err(error),
+            }
         }
         // The caller can suggest any namespace. Only the installed plugin's
         // own declarations may pass through the host's send boundary.
@@ -93,6 +86,15 @@ impl exports::synra::plugin::lifecycle::Guest for Guest {
             return reject("invalid event");
         };
         let payload = &ctx["payload"];
+        if ctx["event"] == "_synra.device.changed" {
+            if ctx.get("senderPluginId").is_some() || payload != &json!({}) {
+                return reject("unexpected device details");
+            }
+            return match devices::targets() {
+                Outcome::Ok(rows) => host::storage_set("picker", &rows),
+                failure => failure,
+            };
+        }
         let (Some(from), Some(token), Some(value)) = (
             ctx["from"].as_str(),
             payload["token"].as_str(),

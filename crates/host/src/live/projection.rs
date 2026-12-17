@@ -27,6 +27,24 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    // Only fields visible to device-list participate. Discovery timestamps, addresses,
+    // hidden peers and private management activity must never trigger a guest.
+    fn visible_targets(
+        &self,
+    ) -> impl Iterator<Item = (DeviceId, &str, synra_plugin_api::DevicePlatform, bool)> {
+        self.devices.iter().filter_map(|card| {
+            if !card.paired || card.blocked {
+                return None;
+            }
+            Some((
+                card.device_id,
+                card.display_name.as_str(),
+                synra_plugin_api::DevicePlatform::parse(&card.platform)?,
+                self.nearby.contains(&card.device_id),
+            ))
+        })
+    }
+
     fn read(state: &State, epoch: RequestId, revision: u64) -> Result<Self> {
         let devices = stored_cards(&state.db.lock(), || Ok(()))?;
         let (local_id, local_name, nearby, desk) = {
@@ -122,6 +140,9 @@ impl Hub {
 }
 
 pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
+    // The empty error screen is never a device snapshot. Keep at most one
+    // comparison point across failed reads or a full notification queue.
+    let mut pending: Option<Arc<Snapshot>> = None;
     // A change during a read leaves a dirty bit in the single-slot channel.
     // Only this thread assigns revisions. No hub lock is held during I/O.
     while changes.recv_blocking().is_ok() && !state.stop.is_cancelled() {
@@ -138,7 +159,14 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             });
             continue;
         }
-        let next = Snapshot::read(state, previous.epoch, revision).unwrap_or_else(|e| Snapshot {
+        let read = Snapshot::read(state, previous.epoch, revision);
+        let baseline = pending.take().unwrap_or_else(|| previous.clone());
+        let watching = state.events.watches_devices();
+        let changed = read
+            .as_ref()
+            .is_ok_and(|next| watching && baseline.visible_targets().ne(next.visible_targets()));
+        let failed = read.is_err();
+        let next = read.unwrap_or_else(|e| Snapshot {
             revision,
             devices: Arc::default(),
             paired_count: 0,
@@ -150,5 +178,14 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             ..(*previous).clone()
         });
         hub.lock().publish(next);
+        if changed && let Err(error) = state.events.notify_devices_changed(previous.local_id) {
+            pending = Some(baseline);
+            tracing::warn!(
+                code = error.code.as_str(),
+                "device change notification refused"
+            );
+        } else if failed && watching {
+            pending = Some(baseline);
+        }
     }
 }
