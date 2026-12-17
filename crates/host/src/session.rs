@@ -43,6 +43,19 @@ pub struct ViewSession {
 }
 
 impl ViewSession {
+    /// Background observations may be superseded by any foreground gesture.
+    pub(crate) fn observe(&self) -> Option<ReadTicket> {
+        let State::Active(publication) = &self.state else {
+            return None;
+        };
+        Some(ReadTicket(Arc::downgrade(publication)))
+    }
+
+    pub(crate) fn current(&self, ticket: &ReadTicket) -> bool {
+        matches!(&self.state, State::Active(publication)
+            if ticket.0.ptr_eq(&Arc::downgrade(publication)))
+    }
+
     /// Freeze the current publication before starting background work.
     pub fn begin_read(&mut self) -> ReadTicket {
         let request = Arc::new(());

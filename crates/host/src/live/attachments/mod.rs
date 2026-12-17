@@ -123,6 +123,7 @@ impl State {
         let job = self.owned_job(plugin, id, "file:transfer:send")?;
         if !job.done() {
             job.cancel.store(true, Ordering::Release);
+            self.views.transfer(&job.binding.key);
         }
         Ok(())
     }

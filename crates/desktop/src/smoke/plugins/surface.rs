@@ -84,11 +84,57 @@ pub(super) async fn run(
             draw(cx, "view-clicked.png")?;
             file::run(view, peer, cx, &draw, &click, &key).await?;
             check(cx, 1)?;
+            view.update(cx, |v, _, cx| v.suspend_surface(cx))?;
+            ensure!(
+                view.read_with(cx, |v, _| v.plugins.surface.as_ref().is_some_and(
+                    |page| page.suspended() && page.session().unwrap().view().is_none()
+                ))?
+            );
+            view.update(cx, |v, _, cx| v.resume_surface(cx))?;
+            ready(view, cx, "resume view", |_| true).await?;
+            check(cx, 1)?;
+            println!("OK: resuming the cleared page reads state from the same guest");
+        } else {
+            forget_target(view, peer.snapshot().local_id, cx).await?;
+            check(cx, 0)?;
+            draw(cx, "view-unpaired.png")?;
         }
         key(cx, "escape")?;
         ensure!(view.read_with(cx, |v, _| v.plugins.surface.is_none())?);
         draw(cx, "view-closed.png")?;
     }
     println!("OK: real SDK guest, native controls, keyboard activation, close and reopen");
+    Ok(())
+}
+
+async fn forget_target(
+    view: WindowHandle<Workspace>,
+    peer: synra_host::DeviceId,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    let crate::Source::Live(_, slot) = view.read_with(cx, |v, _| v.source.clone())? else {
+        anyhow::bail!("expected an isolated host")
+    };
+    let has_file = |v: &Workspace| {
+        v.plugins
+            .surface
+            .as_ref()
+            .and_then(|p| p.session())
+            .and_then(|s| s.view())
+            .map(|tree| tree.component(6).is_some())
+    };
+    ensure!(view.read_with(cx, |v, _| has_file(v))? == Some(true));
+    cx.background_executor()
+        .spawn(async move {
+            slot.get()
+                .ok_or_else(|| anyhow::anyhow!("host stopped"))?
+                .pairing(synra_host::PairingAction::Forget(peer))
+        })
+        .await?;
+    until(view, cx, "automatic device change", |v| {
+        has_file(v) == Some(false)
+    })
+    .await?;
+    println!("OK: unpairing removes the target through the subscribed guest, without a click");
     Ok(())
 }

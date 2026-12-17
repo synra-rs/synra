@@ -4,6 +4,30 @@ use synra_host::{Activation, PageUpdate, PluginKey};
 use super::{Source, Workspace};
 
 impl Workspace {
+    #[cfg(any(windows, feature = "smoke"))]
+    pub(crate) fn suspend_surface(&mut self, cx: &mut Context<Self>) {
+        self.plugins.page_request = None;
+        self.plugins.file_expiry = None;
+        self.plugins.file = None;
+        self.plugins.deferred_refresh = false;
+        if let Some(page) = &mut self.plugins.surface {
+            page.suspend();
+            cx.notify();
+        }
+    }
+
+    #[cfg(any(windows, feature = "smoke"))]
+    pub(crate) fn resume_surface(&mut self, cx: &mut Context<Self>) {
+        if self
+            .plugins
+            .surface
+            .as_ref()
+            .is_some_and(|page| page.suspended())
+        {
+            self.refresh_surface(cx);
+        }
+    }
+
     pub(crate) fn open_surface(&mut self, key: PluginKey, cx: &mut Context<Self>) {
         let Source::Live(_, slot) = &self.source else {
             return;
@@ -22,7 +46,12 @@ impl Workspace {
             let _ = weak.update(cx, |this, cx| {
                 this.plugins.page_request = None;
                 match result {
-                    Ok(page) => this.plugins.surface = Some(page),
+                    Ok(mut page) => {
+                        if let Some(changes) = page.take_changes() {
+                            this.watch_surface(changes, cx);
+                        }
+                        this.plugins.surface = Some(page);
+                    }
                     Err(error) => this.plugins.error = Some(error.to_string()),
                 }
                 cx.notify();
@@ -72,10 +101,12 @@ impl Workspace {
                     let update = request.await;
                     let _ = weak.update(cx, |this, cx| {
                         this.plugins.page_request = None;
-                        if let Some(page) = &mut this.plugins.surface
-                            && let Err(error) = page.apply(update)
-                        {
-                            this.plugins.error = Some(error.to_string());
+                        if let Some(page) = &mut this.plugins.surface {
+                            if let Err(error) = page.apply(update) {
+                                this.plugins.error = Some(error.to_string());
+                            } else if std::mem::take(&mut this.plugins.deferred_refresh) {
+                                page.request_refresh();
+                            }
                         }
                         cx.notify();
                     });

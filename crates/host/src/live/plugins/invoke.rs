@@ -41,7 +41,7 @@ impl Manager {
             name: name.to_owned(),
             args_json: args.to_string(),
         };
-        let result = self.call_guest(&id, &work)?;
+        let result = self.call_guest(&id, &work, || true)?;
         let output = result.into_result().map_err(|e| anyhow::anyhow!("{e}"))?;
         ensure!(
             output.len() <= payload::MAX_PAYLOAD_BYTES,
@@ -59,8 +59,15 @@ impl Manager {
         Ok(value)
     }
 
-    pub(super) fn call_guest(&self, id: &PluginId, work: &Work) -> Result<CallOutcome> {
+    pub(super) fn call_guest(
+        &self,
+        id: &PluginId,
+        work: &Work,
+        current: impl FnOnce() -> bool,
+    ) -> Result<CallOutcome> {
         let mut set = self.runtime.as_ref().context("插件未启动")?.lock();
+        // An event may have discarded the instance while this worker waited for the set.
+        ensure!(current(), "插件页面已关闭");
         let quota = set.quota(id).context("插件未激活")?;
         Ok(set.call_traced(
             id,

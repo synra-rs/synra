@@ -69,6 +69,7 @@ struct State {
     send_report: Mutex<plugins::SendReport>,
     outbound_workers: Mutex<Workers>,
     attachments: Mutex<attachments::Ledger>,
+    views: Arc<plugins::ViewSignals>,
     syncing: AtomicBool,
     directory: PathBuf,
     discovery: Arc<Mutex<DiscoveryService>>,

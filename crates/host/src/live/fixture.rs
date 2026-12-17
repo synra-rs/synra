@@ -27,15 +27,29 @@ pub fn storage_fixture(root: &Path, id: &str) -> Result<std::path::PathBuf> {
     package(root, id, "1.0.0", &["storage:local:write"], component)
 }
 
-/// Package the SDK fixture in an isolated smoke profile.
+pub(crate) fn watched_manifest(entry: &str) -> Result<String> {
+    let mut manifest: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/roundtrip/manifest.json"
+    )))?;
+    manifest["runtime"]["view"]["entry"] = entry.into();
+    manifest["capabilities"]
+        .as_array_mut()
+        .context("missing capabilities")?
+        .push(serde_json::json!({"cap":"event:subscribe:_synra.device.changed"}));
+    manifest["handles"]
+        .as_array_mut()
+        .context("missing handles")?
+        .push(serde_json::json!({"event":"_synra.device.changed"}));
+    Ok(manifest.to_string())
+}
+
+/// Package the SDK fixture with explicit device notifications in an isolated profile.
 pub fn view_fixture(root: &Path, component: &Path) -> Result<std::path::PathBuf> {
     let source = tempfile::tempdir_in(root)?;
     std::fs::write(
         source.path().join("manifest.json"),
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../fixtures/roundtrip/manifest.json"
-        )),
+        watched_manifest("counter")?,
     )?;
     std::fs::copy(component, source.path().join("plugin.wasm"))?;
     let package = root.join("view.synra");

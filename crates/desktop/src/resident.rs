@@ -98,7 +98,8 @@ impl Resident {
             if self.requests.is_closed() {
                 break;
             }
-            let result = current.get().update(cx, |_, window, _| {
+            let result = current.get().update(cx, |view, window, cx| {
+                view.resume_surface(cx);
                 if wake == Wake::Prompt && native::visible(window)? {
                     return Ok(());
                 }

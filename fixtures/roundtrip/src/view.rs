@@ -11,6 +11,12 @@ thread_local! {
     static TRANSFER: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
+pub(super) fn check_event_fault() {
+    if TRAP.get() {
+        core::arch::wasm32::unreachable();
+    }
+}
+
 fn count(id: u64) -> Result<u32, ViewError> {
     STATE
         .get()
@@ -55,9 +61,7 @@ impl Guest for super::Guest {
 
     fn interact(event: Interaction) -> Result<ViewEffect, ViewError> {
         let n = count(event.id)?;
-        if TRAP.get() {
-            core::arch::wasm32::unreachable();
-        }
+        check_event_fault();
         if event.binding == "attach" {
             let handle = event.attachment.ok_or(ViewError::Rejected)?;
             let Outcome::Ok(id) = host::transfer_send(&handle) else {
@@ -80,6 +84,7 @@ impl Guest for super::Guest {
     fn close(id: u64) {
         if count(id).is_ok() {
             STATE.set(None);
+            TRAP.set(false);
             TRANSFER.replace(None);
         }
     }

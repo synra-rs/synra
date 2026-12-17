@@ -24,6 +24,7 @@ impl State {
 impl Manager {
     pub(super) fn open(state: &Arc<State>) -> Result<Self> {
         let mut manager = Self {
+            views: state.views.clone(),
             pages: Default::default(),
             next_page: 0,
             db: SynraDb::open(&state.directory.join(DB_FILE_NAME))?,
@@ -53,8 +54,10 @@ impl Manager {
         let backend = Backend::new(Arc::new(engine));
         engine::check_enforceable(&backend, &Quota::default())?;
         let access = Arc::new(NativeAccess(Arc::downgrade(state)));
+        let views = state.views.clone();
         self.runtime = Some(
             PluginSet::new(backend.clone(), access)
+                .with_change_sink(Arc::new(move |id, change| views.guest(id, change)))
                 .with_event_delivery(state.events.clone())
                 .into_shared()
                 .map_err(|error| anyhow::anyhow!("{error}"))?,

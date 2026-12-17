@@ -1,0 +1,140 @@
+//! One replaceable hint per open page. Shutdown always wins over a queued hint.
+use super::{Lease, PluginKey};
+use async_channel::{Receiver, Sender};
+use parking_lot::Mutex;
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+};
+use synra_core::dispatch::plugins::PluginChange;
+use synra_protocol::PluginId;
+
+#[cfg(test)]
+mod tests;
+
+pub struct PageChanges(Receiver<()>);
+
+impl PageChanges {
+    /// False means the lease ended. A true result calls for a fresh, authorized read.
+    pub async fn changed(&self) -> bool {
+        self.0.recv().await.is_ok() && !self.0.is_closed()
+    }
+
+    /// After a coalescing delay, a single read covers all hints received so far.
+    pub fn coalesce(&self) -> bool {
+        let _ = self.0.try_recv();
+        !self.0.is_closed()
+    }
+}
+
+pub(super) struct Signal {
+    wake: Sender<()>,
+    active: AtomicBool,
+    // Even generations are visible, odd generations are hidden. Only the foreground
+    // changes visibility. Hiding and immediately resuming still invalidates queued work.
+    visibility: AtomicU64,
+    discarded: AtomicBool,
+}
+
+impl Signal {
+    pub(super) fn new() -> (Lease, PageChanges) {
+        let (wake, rx) = async_channel::bounded(1);
+        let lease = Arc::new(Self {
+            wake,
+            active: AtomicBool::new(true),
+            visibility: AtomicU64::new(0),
+            discarded: AtomicBool::new(false),
+        });
+        (lease, PageChanges(rx))
+    }
+
+    pub(super) fn active(&self) -> bool {
+        self.active.load(Ordering::Acquire)
+    }
+
+    pub(super) fn discarded(&self) -> bool {
+        self.discarded.load(Ordering::Acquire)
+    }
+
+    pub(super) fn suspended(&self) -> bool {
+        self.generation() & 1 != 0
+    }
+
+    pub(super) fn generation(&self) -> u64 {
+        self.visibility.load(Ordering::Acquire)
+    }
+
+    pub(super) fn current(&self, generation: u64) -> bool {
+        self.active() && generation & 1 == 0 && self.generation() == generation
+    }
+
+    pub(super) fn set_suspended(&self, suspended: bool) {
+        if self.suspended() != suspended {
+            self.visibility.fetch_add(1, Ordering::Release);
+        }
+    }
+
+    pub(super) fn close(&self) {
+        self.active.store(false, Ordering::Release);
+        self.wake.close();
+    }
+
+    pub(super) fn dirty(&self) {
+        if !self.suspended() {
+            let _ = self.wake.try_send(());
+        }
+    }
+}
+
+struct Watch {
+    key: PluginKey,
+    lease: Lease,
+    progress: bool,
+}
+
+/// Entries are installed and removed by the plugin worker. No guest or host lock
+/// is acquired under this mutex. An idle profile has no per-plugin queues.
+#[derive(Default)]
+pub(in crate::live) struct ViewSignals(Mutex<HashMap<PluginId, Watch>>);
+
+impl ViewSignals {
+    pub(super) fn attach(&self, key: &PluginKey, lease: &Lease, progress: bool) {
+        self.0.lock().insert(
+            key.id.clone(),
+            Watch {
+                key: key.clone(),
+                lease: lease.clone(),
+                progress,
+            },
+        );
+    }
+
+    pub(super) fn detach(&self, id: &PluginId) {
+        self.0.lock().remove(id);
+    }
+
+    pub(in crate::live::plugins) fn guest(&self, id: &PluginId, change: PluginChange) {
+        let pages = self.0.lock();
+        let Some(page) = pages.get(id) else { return };
+        match change {
+            PluginChange::Updated => page.lease.dirty(),
+            PluginChange::Discarded => {
+                page.lease.discarded.store(true, Ordering::Release);
+                page.lease.close();
+            }
+        }
+    }
+
+    pub(in crate::live) fn transfer(&self, owner: &PluginKey) {
+        let pages = self.0.lock();
+        if let Some(page) = pages.get(&owner.id)
+            && page.progress
+            && page.key == *owner
+        {
+            page.lease.dirty();
+        }
+    }
+}

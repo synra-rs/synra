@@ -1,4 +1,4 @@
-use std::sync::{Arc, atomic::Ordering};
+use std::sync::Arc;
 
 use anyhow::{Context, Result, bail, ensure};
 use synra_plugin_api::view::{ViewCall, ViewEffect};
@@ -6,22 +6,24 @@ use synra_plugin_host::{CallOutcome, Work};
 use synra_protocol::PluginId;
 
 use super::super::{Manager, PluginKey};
-use super::{Frame, Lease, Operation, Request};
+use super::{Frame, Lease, Operation, Request, ViewSignals};
 use crate::view::{Component, Tree, View};
 
 pub(crate) struct Page {
+    generation: u64,
     id: u64,
     key: PluginKey,
     lease: Lease,
     bindings: Vec<String>,
     revision: u64,
     tree: Option<Arc<View>>,
-    faulted: bool,
+    signals: Arc<ViewSignals>,
 }
 
 impl Drop for Page {
     fn drop(&mut self) {
-        self.lease.store(false, Ordering::Release);
+        self.signals.detach(&self.key.id);
+        self.lease.close();
     }
 }
 
@@ -34,7 +36,7 @@ impl Manager {
     fn view_operation(&mut self, request: &mut Request) -> Result<Frame> {
         let (id, approved, enabled) = self.current(request.key.clone())?;
         ensure!(
-            approved && enabled && request.lease.load(Ordering::Acquire),
+            approved && enabled && request.lease.current(request.generation),
             "插件页面已失效"
         );
         if matches!(request.operation, Operation::Open) {
@@ -46,8 +48,9 @@ impl Manager {
             "页面已重开"
         );
         let mut page = self.pages.remove(&id).context("页面已关闭")?;
+        page.generation = request.generation;
         let result = page.update(self, &mut request.operation);
-        if !page.faulted {
+        if !page.lease.discarded() {
             self.pages.insert(id, page);
         }
         result
@@ -61,14 +64,21 @@ impl Manager {
         let (manifest, _) = self.manifest(id, &version.version)?;
         let entry = manifest.runtime.view.context("插件没有原生页面")?;
         self.next_page = self.next_page.checked_add(1).context("页面编号耗尽")?;
+        let read = synra_capability::Capability::parse("file:transfer:read")?;
+        let progress = self
+            .db
+            .plugin_ui_snapshot(id.as_str())?
+            .is_some_and(|auth| super::super::permits(&auth.grants, &read));
+        self.views.attach(&request.key, &request.lease, progress);
         let mut page = Page {
+            generation: request.generation,
             id: self.next_page,
             key: request.key.clone(),
             lease: request.lease.clone(),
             bindings: entry.bindings,
             revision: 0,
             tree: None,
-            faulted: false,
+            signals: self.views.clone(),
         };
         let call = ViewCall::Open {
             id: page.id,
@@ -92,7 +102,7 @@ impl Manager {
         while let Some(id) = self
             .pages
             .iter()
-            .find_map(|(id, page)| (!page.lease.load(Ordering::Acquire)).then(|| id.clone()))
+            .find_map(|(id, page)| (!page.lease.active()).then(|| id.clone()))
         {
             if let Some(page) = self.pages.remove(&id) {
                 page.close(self);
@@ -147,22 +157,20 @@ impl Page {
                 _ => bail!("插件未能处理操作，请刷新页面"),
             }
         }
-        self.tree = None;
         self.read(manager, ViewCall::Read(self.id))
     }
 
-    fn call(&mut self, manager: &Manager, call: ViewCall) -> Result<CallOutcome> {
-        ensure!(self.lease.load(Ordering::Acquire), "插件页面已关闭");
-        let outcome = manager.call_guest(&self.key.id, &Work::View(call))?;
-        // Core discards the instance. Never send close or another event to a replacement.
-        if outcome.is_misbehaviour() {
-            self.faulted = true;
-            bail!("插件运行异常，页面已关闭");
-        }
+    fn call(&self, manager: &Manager, call: ViewCall) -> Result<CallOutcome> {
+        let outcome = manager.call_guest(&self.key.id, &Work::View(call), || {
+            self.lease.current(self.generation)
+        })?;
+        ensure!(!outcome.is_misbehaviour(), "插件运行异常，页面已关闭");
         Ok(outcome)
     }
 
     fn read(&mut self, manager: &Manager, call: ViewCall) -> Result<Frame> {
+        // Detach first so an invalid read cannot leave old controls actionable.
+        let previous = self.tree.take();
         let CallOutcome::View { root, nodes } = self.call(manager, call)? else {
             bail!("无法读取插件页面");
         };
@@ -170,11 +178,18 @@ impl Page {
         let tree = Tree { root, nodes }
             .validate(&bindings)
             .context("页面校验失败")?;
+        if let Some(view) = previous.filter(|old| **old == tree) {
+            self.tree = Some(view.clone());
+            return Ok(Frame {
+                revision: self.revision,
+                view,
+            });
+        }
         self.publish(Arc::new(tree))
     }
 
     fn publish(&mut self, view: Arc<View>) -> Result<Frame> {
-        ensure!(self.lease.load(Ordering::Acquire), "插件页面已关闭");
+        ensure!(self.lease.active(), "插件页面已关闭");
         self.revision = self.revision.checked_add(1).context("页面修订耗尽")?;
         self.tree = Some(view.clone());
         Ok(Frame {
@@ -184,8 +199,8 @@ impl Page {
     }
 
     fn close(&self, manager: &Manager) {
-        if !self.faulted {
-            let _ = manager.call_guest(&self.key.id, &Work::View(ViewCall::Close(self.id)));
-        }
+        let _ = manager.call_guest(&self.key.id, &Work::View(ViewCall::Close(self.id)), || {
+            !self.lease.discarded()
+        });
     }
 }

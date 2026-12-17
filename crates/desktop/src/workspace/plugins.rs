@@ -5,6 +5,7 @@ use synra_host::{PluginAction, PluginCard, PluginKey, PluginLibrary};
 
 use super::{Source, Workspace};
 mod file;
+mod observe;
 mod surface;
 mod sync;
 
@@ -16,6 +17,8 @@ pub(crate) struct Panel {
     #[cfg(feature = "smoke")]
     pub smoke_selection: Option<PathBuf>,
     page_request: Option<Task<()>>,
+    page_watch: Option<Task<()>>,
+    deferred_refresh: bool,
     pub selected: Option<String>,
     pub draft: Option<(PluginKey, BTreeSet<String>)>,
     pub confirm: Option<PluginAction>,
@@ -30,6 +33,8 @@ pub(crate) struct Panel {
 
 impl Panel {
     pub fn clear_draft(&mut self) {
+        self.page_watch = None;
+        self.deferred_refresh = false;
         self.page_request = None;
         self.file = None;
         self.file_expiry = None;

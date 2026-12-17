@@ -4,7 +4,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [synra-core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。当前应用及三个独立插件的 SDK 和 CLI 使用 [Core ea73364](https://github.com/synra-rs/synra-core/commit/ea73364308c060f7f5e89fdad76b2e2c6e7e5e8b)。新版 WIT 的 `views` 新增文件按钮与可选附件句柄，所有插件都需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core 700e80e](https://github.com/synra-rs/synra-core/commit/700e80e0a218994fa0143d29bf7dcfd7937a350e) 放在相邻的 `../synra-core`。三个独立插件使用的 SDK 和 CLI 固定在 [ea73364](https://github.com/synra-rs/synra-core/commit/ea73364308c060f7f5e89fdad76b2e2c6e7e5e8b)，两个版本的 WIT 相同。早于文件按钮契约的插件需重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -40,7 +40,7 @@ cargo build --locked --release -p synra-desktop
 
 1. 按 Ctrl+3，点击“选择插件包”。检查来源、插件 ID、版本、发布者和权限。未签名包无法验证作者身份，只在了解来源时继续。选择“确认安装”后插件仍处于停用状态。
 2. 点击“审核权限”，逐项选择能力，点击“保存并允许运行”。即使不请求能力也需明确同意。再点“启用”，只有组件激活成功才会显示运行状态。下次启动时宿主会尝试重新加载已启用的插件。
-3. 宿主提供插件私有存储、已配对且未屏蔽的设备列表、日志元数据、本机事件和定向设备消息。没有接入的能力显示“暂不支持”。插件还不能广播、调用系统动作或打开原生业务页面。
+3. 宿主提供插件私有存储、已配对且未屏蔽的设备列表、日志元数据、本机事件和定向设备消息。没有接入的能力显示“暂不支持”。插件还不能广播或调用系统动作。
 4. 停用后可调整授权、卸载或选择更高版本的包升级。升级须保持发布者 ID 和签名指纹一致，未签名包也必须重新审核。升级后清空旧授权。撤销权限会停止运行，卸载还会删除插件文件及该插件的本地数据。
 5. 对已签名的包可单独信任或吊销密钥。信任密钥不会授予插件能力。吊销会停用使用这把密钥的全部插件。
 
@@ -53,6 +53,10 @@ cargo build --locked --release -p synra-desktop
 ```
 
 上面是清单的 `runtime` 字段。入口和本地事件名由插件声明。使用 `synra_plugin_sdk::export!(Guest, views)`，实现打开、读取、交互和关闭。无页面插件沿用 `export!(Guest)`，SDK 自动给出不可用的页面响应。只有交互可以调用产生外部效果的宿主能力，仍需相应权限。
+
+后台事件或动作执行后，宿主通知该插件的可见页面合并重读。设备变更仍须声明事件并获得对应权限。发送进度只通知有 `file:transfer:read` 的当前发送插件。页面内容没变时保留原有控件。前台文件选择和确认优先，后台通知不会替用户操作。刷新出错时可手动重试。
+
+Windows 关闭到托盘时丢弃未确认的文件选择，清空页面并暂停刷新。唤醒时重新核对权限，读取仍在运行的插件。插件失权或实例异常退出后旧按钮立即失效，需重新打开。
 
 ## 无界面插件通讯
 
@@ -68,7 +72,7 @@ cargo build --locked --release -p synra-desktop
 
 用 `device:list` 读取配对设备。插件返回 `ViewNode::select_file(node, peer.id, "attach")`，其中 `attach` 必须出现在 `runtime.view.bindings`。宿主核对授权、配对和在线地址后打开系统文件选择器。确认后仅本次 `interact` 的 `event.attachment` 携带句柄，在本次调用内消费。普通按钮没有句柄。
 
-从打开选择器前的校验开始，选择最多有效 120 秒。超时、取消、换页或刷新后需重新选择。发送时再次核对目标和插件授权修订。已提交任务由宿主管理。示例插件在重读页面时查询最近一次发送的状态，关闭页面后不保存任务 ID。
+从打开选择器前的校验开始，选择最多有效 120 秒。超时、取消或换页后需重新选择。发送时再次核对目标和插件授权修订。已提交任务由宿主管理。示例插件自动显示最近一次发送的状态，退出页面后不保存任务 ID。
 
 | SDK 调用 | 授权 | 结果 |
 | --- | --- | --- |
@@ -101,7 +105,7 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 
 `check` 和 `requestSync` 用例验证异步检查及请求宿主确认。覆盖切换目标、失权、超时、用户拒收、磁盘篡改、签名校验、送达后单独安装和授权。`--smoke-pair` 还通过真实 GPUI 窗口测试键盘选设备、取消和重新确认。
 
-`sendFile`、`fileStatus`、`cancelFile` 用例通过真实 SDK 组件和回环连接验证传输、取消和隔离。用 `SYNRA_ROUNDTRIP_WASM` 指向重建的测试组件运行 `--smoke-pair`，可验证键盘选择文件、Esc 取消、确认发送、对端接收和刷新回执。自动化仅用临时文件代替系统选框的返回值。
+`sendFile`、`fileStatus`、`cancelFile` 用例通过真实 SDK 组件和回环连接验证传输、取消和隔离。用 `SYNRA_ROUNDTRIP_WASM` 指向重建的测试组件运行 `--smoke-pair`，可验证键盘选择文件、Esc 取消、确认发送、接收后自动显示回执、页面恢复和解除配对后移除目标。隔离夹具额外声明设备变更订阅，以临时文件代替系统选框的返回值。
 
 运行 `.\scripts\measure-plugin.ps1 -Samples 20` 测量 Release 宿主。每次启动独立测试进程，使用全新资料，依次记录审核到安装、授权到激活、停用后重新启用三段耗时。各段计到宿主发布对应状态，包含等待快照的时间，排除外部构建、设备配对和人工操作。输出 `target/plugin-*.csv`，含组件摘要与每次耗时，单位为毫秒。该测试使用无窗口宿主。
 

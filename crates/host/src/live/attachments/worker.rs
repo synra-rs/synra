@@ -21,6 +21,7 @@ impl Job {
             Err(outcome) => outcome,
         };
         self.progress.lock().finish(outcome, now_ms().max(0) as u64);
+        state.views.transfer(&self.binding.key);
     }
 
     fn send(
@@ -84,8 +85,15 @@ impl Job {
         options.interactive_review = true;
         options.idle_timeout = Duration::from_secs(120);
         self.progress.lock().start();
+        state.views.transfer(&binding.key);
+        let mut next_progress = Instant::now() + Duration::from_millis(100);
         send_prepared(&mut link, &mut sender, options, cancelled, |confirmed| {
             self.progress.lock().acknowledge(confirmed);
+            let now = Instant::now();
+            if now >= next_progress {
+                state.views.transfer(&binding.key);
+                next_progress = now + Duration::from_millis(100);
+            }
         })
         .map_err(|error| TransferOutcome::from(&error))?;
         Ok(())

@@ -26,6 +26,10 @@ fn only_explicit_confirmation_delivers_a_single_file_and_the_guest_can_read_prog
     let normal = page.session().unwrap().activation(4).unwrap();
     assert!(page.begin_file(&normal)?.is_none());
     let choice = begin(&mut page)?.choose(&path)?;
+    assert!(
+        page.observe().is_err(),
+        "a passive read must not displace confirmation"
+    );
     assert_eq!(choice.file_name(), "给朋友的笔记.txt");
     assert_eq!(choice.size(), fs::metadata(&path)?.len());
     assert_eq!(choice.peer(), b.snapshot().local_id);
@@ -57,8 +61,15 @@ fn refresh_reopen_and_revocation_discard_pending_selections() -> Result<()> {
     let open = || block_on(a.open_plugin_page(key.clone()));
     let mut page = open()?;
     let late = begin(&mut page)?;
+    page.suspend();
+    assert!(page.session().unwrap().view().is_none());
+    assert!(page.observe().is_err());
     refresh(&mut page)?;
     assert!(late.choose(&path).is_err());
+    let held = begin(&mut page)?.choose(&path)?;
+    page.suspend();
+    refresh(&mut page)?;
+    assert!(page.confirm_file(held).is_err());
     let stale = begin(&mut page)?.choose(&path)?;
     refresh(&mut page)?;
     assert!(page.confirm_file(stale).is_err());

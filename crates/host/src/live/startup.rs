@@ -82,6 +82,7 @@ impl Host {
             send_report: Mutex::default(),
             outbound_workers: Mutex::default(),
             attachments: Mutex::default(),
+            views: Arc::default(),
             syncing: AtomicBool::new(false),
             directory,
             discovery: Arc::new(Mutex::new(discovery)),

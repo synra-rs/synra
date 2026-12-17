@@ -81,28 +81,17 @@ pub(super) async fn run(
         .find(|row| row.id == offer.id)
         .unwrap();
     ensure!(std::fs::read_to_string(row.saved_path.as_ref().unwrap())? == contents);
-    // The receipt can reach the sender just after the receiver has saved the file.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    loop {
-        click(cx, 4)?;
-        ready(view, cx, "read status", |_| true).await?;
-        if view.read_with(cx, |v, _| {
-            matches!(v.plugins.surface.as_ref()
+    // No click or manual refresh between acceptance and rendering the receipt.
+    until(view, cx, "automatic receipt", |v| {
+        matches!(v.plugins.surface.as_ref()
             .and_then(|p| p.session()).and_then(|s| s.view())
             .and_then(|tree| tree.component(30)),
             Some(Component::Status(text)) if text.starts_with("已送达"))
-        })? {
-            break;
-        }
-        ensure!(
-            std::time::Instant::now() < deadline,
-            "missing guest receipt"
-        );
-        cx.background_executor()
-            .timer(std::time::Duration::from_millis(50))
-            .await;
-    }
+    })
+    .await?;
     draw(cx, "view-receipt.png")?;
-    println!("OK: file dialog fixture, cancel, confirmed guest transfer and byte comparison");
+    println!("OK: guest file confirmation, byte comparison and automatic receipt");
+    click(cx, 4)?;
+    ready(view, cx, "manual refresh after receipt", |_| true).await?;
     Ok(())
 }

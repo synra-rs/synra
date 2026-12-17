@@ -35,6 +35,9 @@ impl Desktop {
             return;
         }
         if self.entries.available() && native::hide(window).is_ok() {
+            if let Some(Some(root)) = window.root::<Workspace>() {
+                root.update(cx, |view, cx| view.suspend_surface(cx));
+            }
             return;
         }
         // A vanished tray must never strand a hidden window. Keep this one
@@ -67,7 +70,11 @@ impl Desktop {
                     false
                 });
                 if let Some(workspace) = workspace {
-                    workspace.update(cx, |view, cx| view.focus_page(window, cx));
+                    workspace.update(cx, |view, cx| {
+                        view.suspend_surface(cx);
+                        view.resume_surface(cx);
+                        view.focus_page(window, cx);
+                    });
                     workspace
                 } else {
                     cx.new(|cx| {

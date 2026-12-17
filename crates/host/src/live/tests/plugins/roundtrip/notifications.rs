@@ -1,18 +1,14 @@
 //! Only a manifest declaring the local event has a reason to refresh the picker.
 use super::*;
 use synra_store::sqlite::now_ms;
+mod views;
 
 fn watcher(root: &Path) -> Result<std::path::PathBuf> {
-    let mut manifest: Value = serde_json::from_str(MANIFEST)?;
-    manifest["capabilities"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"cap":"event:subscribe:_synra.device.changed"}));
-    manifest["handles"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"event":"_synra.device.changed"}));
-    package_guest(root, &manifest.to_string())
+    watcher_entry(root, "counter")
+}
+
+fn watcher_entry(root: &Path, entry: &str) -> Result<std::path::PathBuf> {
+    package_guest(root, &crate::live::fixture::watched_manifest(entry)?)
 }
 
 #[test]

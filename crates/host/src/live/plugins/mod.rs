@@ -28,7 +28,8 @@ pub use catalog::{
 pub(super) use events::send_events;
 pub use events::{SendDecision, SendReport};
 pub use publishers::{KeyDecision, SigningKey};
-pub use views::{FileChoice, FileDialog, FileRequest, PageUpdate, PluginPage};
+pub(super) use views::ViewSignals;
+pub use views::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
 
 #[derive(Clone, Debug)]
 pub enum PluginAction {
@@ -77,6 +78,7 @@ impl Host {
 }
 
 struct Manager {
+    views: Arc<ViewSignals>,
     pages: HashMap<PluginId, views::Page>,
     next_page: u64,
     db: SynraDb,

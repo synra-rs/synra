@@ -102,6 +102,7 @@ impl exports::synra::plugin::lifecycle::Guest for Guest {
             return status::accept(&ctx, &event_json);
         }
         if ctx["event"] == "_synra.device.changed" {
+            view::check_event_fault();
             if ctx.get("senderPluginId").is_some() || payload != &json!({}) {
                 return reject("unexpected device details");
             }
