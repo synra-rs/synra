@@ -140,22 +140,10 @@ impl Drop for Integrations {
 }
 
 fn icon() -> Result<Icon> {
-    use synra_ui::palette::DARK;
-    let mut pixels = Vec::with_capacity(34 * 34 * 4);
-    for y in 0..34_i32 {
-        for x in 0..34_i32 {
-            let ring = |a: i32, b: i32| (16..=49).contains(&((x - a).pow(2) + (y - b).pow(2)));
-            let color = if ring(21, 20) {
-                0xc9baff
-            } else if ring(13, 14) {
-                DARK.ink
-            } else {
-                DARK.primary_deep
-            };
-            let corner = (x - x.clamp(10, 23)).pow(2) + (y - y.clamp(10, 23)).pow(2);
-            pixels.extend_from_slice(&color.to_be_bytes()[1..]);
-            pixels.push(if corner <= 100 { 255 } else { 0 });
-        }
-    }
-    Ok(Icon::from_rgba(pixels, 34, 34)?)
+    Ok(Icon::from_resource(1, None)?)
+}
+
+#[test]
+fn tray_loads_the_window_icon_without_explorer() {
+    icon().expect("Synra icon group 1 must be linked into the application");
 }

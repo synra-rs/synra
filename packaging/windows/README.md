@@ -16,7 +16,7 @@
 
 ## 构建与隔离测试
 
-在 Windows x64 MSVC 开发者环境的 PowerShell 7 中，从仓库根目录运行。要求 Rust 工具链、相邻的 [Core 工作区](../../README.md)、Windows SDK 的 `fxc.exe`、MSVC 的 `dumpbin.exe` 和 Unicode NSIS 3 的 `makensis.exe`。本机用 NSIS 3.13 验证。工具路径可通过 `-MakeNSIS` 和 `-Dumpbin` 指定。
+在 Windows x64 MSVC 开发者环境的 PowerShell 7 中，从仓库根目录运行。要求 Rust 工具链、相邻的 [Core 工作区](../../README.md)、Windows SDK 的 `fxc.exe` 和 `rc.exe`、MSVC 的 `dumpbin.exe` 和 Unicode NSIS 3 的 `makensis.exe`。本机用 NSIS 3.13 验证。工具路径可通过 `-MakeNSIS` 和 `-Dumpbin` 指定。
 
 ```powershell
 cargo fetch --locked --target x86_64-pc-windows-msvc
@@ -24,6 +24,12 @@ cargo fetch --locked --target x86_64-pc-windows-msvc
 ```
 
 首次准备缓存需要网络。脚本使用 `--frozen` 检查依赖并构建默认功能的 Release 程序，检查 GUI 子系统、x64 架构和直接导入的 DLL。`target\windows` 内生成未签名的预览安装程序与 JSON 报告，报告记录应用和安装包的 SHA-256，DLL 名称转为小写后去重。启用隔离测试时先验证安装流程，随后在同一输出目录生成候选包与报告，完成压缩后才替换旧文件。两个文件分别替换，使用报告前应核对摘要。
+
+### 图标、版本和 DPI
+
+- [桌面资源](../../crates/desktop/windows/synra.rc)使用现有的十尺寸 Synra 图标。GPUI 0.3 的 Windows 窗口类和托盘都读取图标组 1。安装器和卸载器也使用同一份 ICO。图标已随本仓库提交，构建不读取旧工程。
+- [构建脚本](../../crates/desktop/build.rs)从 Cargo 包版本生成字符串与四段数字版本。打包脚本对主程序和安装器回读产品名、描述、文件版本、产品版本与数字文件版本，拒绝与当前版本不匹配的产物。
+- 使用 GPUI 自带的 Windows 清单。隔离测试检查安装后的演示窗口类有图标，窗口的 DPI 感知模式为 PerMonitorV2。另需在不同缩放比例的显示器之间拖动窗口，检查文字、鼠标命中和布局。托盘图标可通过 `cargo test --frozen -p synra-desktop tray_loads_the_window_icon_without_explorer` 单测资源加载，实际任务栏显示需另验。
 
 ### 如何读取依赖清单
 

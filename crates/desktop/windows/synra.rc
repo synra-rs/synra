@@ -1,0 +1,26 @@
+// GPUI's Win32 window class and the tray both load icon group 1.
+1 ICON "synra.ico"
+
+1 VERSIONINFO
+FILEVERSION SYNRA_VERSION_NUM
+PRODUCTVERSION SYNRA_VERSION_NUM
+FILEOS 0x00040004L
+FILETYPE 0x00000001L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "ProductName", "Synra"
+            VALUE "FileDescription", "Synra"
+            VALUE "CompanyName", "Synra contributors"
+            VALUE "OriginalFilename", "synra-desktop.exe"
+            VALUE "FileVersion", SYNRA_VERSION
+            VALUE "ProductVersion", SYNRA_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

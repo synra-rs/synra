@@ -48,12 +48,25 @@ public static class SynraDemoWindow {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
 
+    [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW")]
+    private static extern IntPtr GetClassLongPtr(IntPtr hwnd, int index);
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hwnd);
+    [DllImport("user32.dll")]
+    private static extern bool AreDpiAwarenessContextsEqual(IntPtr left, IntPtr right);
+
     public static bool Check(uint expected, bool close) {
         var window = IntPtr.Zero;
         while ((window = FindWindowEx(IntPtr.Zero, window, null, "Synra")) != IntPtr.Zero) {
             uint pid;
             GetWindowThreadProcessId(window, out pid);
             if (pid == expected) {
+                const int GCLP_HICON = -14;
+                var perMonitorV2 = new IntPtr(-4);
+                if (GetClassLongPtr(window, GCLP_HICON) == IntPtr.Zero)
+                    throw new InvalidOperationException("GPUI window class has no icon");
+                if (!AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window), perMonitorV2))
+                    throw new InvalidOperationException("GPUI window is not PerMonitorV2 aware");
                 return !close || PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
             }
         }
@@ -81,7 +94,7 @@ function Test-SynraWindow {
         if (![SynraDemoWindow]::Check($child.Id, $true) -or !$child.WaitForExit(12000) -or $child.ExitCode) {
             throw 'Demo failed to close'
         }
-        "OK: installed demo window and $($modules.Count) runtime modules"
+        "OK: installed demo window, icon, PerMonitorV2 and $($modules.Count) runtime modules"
     } finally {
         if (!$child.HasExited) { $child.Kill(); $child.WaitForExit() }
         $child.Dispose()

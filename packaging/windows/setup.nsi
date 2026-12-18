@@ -5,6 +5,8 @@ ManifestDPIAware true
 !include "x64.nsh"
 
 Name "Synra"
+Icon "${__FILEDIR__}\..\..\crates\desktop\windows\synra.ico"
+UninstallIcon "${__FILEDIR__}\..\..\crates\desktop\windows\synra.ico"
 OutFile "${OUTPUT}"
 !ifdef TEST_DIR
     SetCompress off
@@ -13,6 +15,7 @@ OutFile "${OUTPUT}"
 !endif
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "Synra"
+VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "Synra Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Synra contributors"

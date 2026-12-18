@@ -14,6 +14,16 @@ $exe = Join-Path $target 'release/synra-desktop.exe'
 $outDir = Join-Path $target 'windows'
 $forbidden = '^(tauri(?:-|$)|wry$|webview2(?:-|$)|webkit2?gtk|web-view$|cef$|gpui-component$)'
 
+function Assert-SynraVersion([string]$File, [string]$Description) {
+    $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($File)
+    $fixed = $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart
+    if ($info.ProductName -cne 'Synra' -or $info.FileDescription -cne $Description -or
+        $info.FileVersion -cne $version -or $info.ProductVersion -cne $version -or
+        ($fixed -join '.') -ne "$version.0") {
+        throw "Expected $Description $version in the version resource of $File"
+    }
+}
+
 function New-SynraSetup([string]$OutputFile, [string]$TestDirectory) {
     $defines = @("/DVERSION=$version", "/DOUTPUT=$OutputFile", "/DPAYLOAD=$exe")
     if ($imports -contains 'vcruntime140.dll') { $defines += '/DNEED_VCRUNTIME' }
@@ -25,6 +35,7 @@ function New-SynraSetup([string]$OutputFile, [string]$TestDirectory) {
     if ($LASTEXITCODE -or !(Test-Path -LiteralPath $OutputFile -PathType Leaf)) {
         throw 'NSIS packaging failed'
     }
+    Assert-SynraVersion $OutputFile 'Synra Setup'
 }
 
 $oldLanguage = $env:VSLANG
@@ -55,6 +66,7 @@ try {
         $artifact.features -contains 'smoke') {
         throw 'Expected one desktop release binary without smoke features in the local target folder'
     }
+    Assert-SynraVersion $exe 'Synra'
     $env:VSLANG = '1033'
     $headers = & $Dumpbin /NOLOGO /HEADERS $exe
     if ($LASTEXITCODE -or !($headers -match '8664 machine') -or !($headers -match '2 subsystem \(')) {

@@ -6109,6 +6109,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "dirs",
+ "embed-resource",
  "futures-lite",
  "global-hotkey",
  "gpui",

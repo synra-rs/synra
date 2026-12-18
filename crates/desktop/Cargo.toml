@@ -7,6 +7,9 @@ publish.workspace = true
 [features]
 smoke = ["gpui/test-support", "gpui_platform/test-support", "synra-host/test-peer"]
 
+[build-dependencies]
+embed-resource = "3"
+
 [dependencies]
 anyhow.workspace = true
 async-channel.workspace = true
