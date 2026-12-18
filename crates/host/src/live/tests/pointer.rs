@@ -108,7 +108,7 @@ fn forgetting_a_phone_ends_control_and_rejects_a_new_request() -> Result<()> {
     b.pointer(PointerAction::Accept(id))?;
     until_status(&probe, "active")?;
     assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Created);
-    b.pairing(Forget(a.snapshot().local_id))?;
+    b.forget_test_peer(a.snapshot().local_id)?;
     assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Released);
     assert_eq!(session(&b, PointerPhase::Ended), id);
     until_status(&a.probe_pointer(&b, ID)?, "ended")?;

@@ -209,7 +209,7 @@ fn cancellation_disconnect_and_revocation_remove_partial_files() -> Result<()> {
     until(&b, lost, Failed);
     assert!(files(&inbox).is_empty());
     let (_socket, last) = unfinished(&a, &b, &file)?;
-    b.pairing(Forget(a.snapshot().local_id))?;
+    b.forget_test_peer(a.snapshot().local_id)?;
     until(&b, last, Cancelled);
     assert!(files(&inbox).is_empty());
     Ok(())

@@ -54,7 +54,7 @@ fn remote_admission_requires_pairing_live_runtime_ttl_and_consistent_retries() -
     let mut changed = message.clone();
     changed.trace_id = TraceId::new();
     refused(submit(&a, &changed)?, ErrorCode::InvalidArgument);
-    b.pairing(Forget(a.snapshot().local_id))?;
+    b.forget_test_peer(a.snapshot().local_id)?;
     refused(submit(&a, &message)?, ErrorCode::CapabilityDenied);
     assert_eq!(b.plugin_events()?.1.delivered, 0);
     Ok(())

@@ -72,7 +72,7 @@ fn exercise(case: &'static str) -> Result<()> {
     let expected = match case {
         "forget" | "revoke" => {
             if case == "forget" {
-                b.pairing(Forget(prompt.peer))?;
+                b.forget_test_peer(prompt.peer)?;
             } else {
                 b.manage_plugin(Revoke(second))?;
             }

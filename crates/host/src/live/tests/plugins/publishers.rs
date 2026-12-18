@@ -32,7 +32,7 @@ fn signed_sync_preserves_the_key_and_unpairing_invalidates_an_open_review() -> R
     fs::write(active.directory.join("signature.json"), "{}")?;
     assert!(stale.confirm().is_err());
     assert_eq!(b.snapshot().transfers.len(), 1);
-    b.pairing(Forget(a.snapshot().local_id))?;
+    b.forget_test_peer(a.snapshot().local_id)?;
     assert!(b.manage_plugin(Install(review.request)).is_err());
     assert!(b.manage_plugin(ReviewReceived(offer)).is_err());
     assert!(b.snapshot().plugins.installed.is_empty());

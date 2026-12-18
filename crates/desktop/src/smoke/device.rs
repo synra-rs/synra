@@ -223,13 +223,7 @@ pub(super) async fn reconnect(
     };
     cx.background_executor()
         .spawn(async move {
-            let snapshot = other.snapshot();
-            let card = snapshot
-                .devices
-                .iter()
-                .find(|d| d.device_id == local)
-                .ok_or_else(|| anyhow::anyhow!("paired device missing"))?;
-            other.remove_relationship(local, &card.display_name, Change::Forget)?;
+            other.forget_test_peer(local)?;
             slot.get().unwrap().discover_local(&other)
         })
         .await?;

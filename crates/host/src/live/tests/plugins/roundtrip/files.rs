@@ -115,7 +115,7 @@ fn closed_picker_bad_input_and_unpairing_invalidate_file_handles() -> Result<()>
     let closed = approve()?.handle();
     assert!(invoke(&a, &key, "sendFile", closed)?["error"].is_string());
     let unpaired = approve()?;
-    a.pairing(Forget(peer))?;
+    a.forget_test_peer(peer)?;
     assert!(invoke(&a, &key, "sendFile", unpaired.handle())?["error"].is_string());
     assert!(approve().is_err());
     assert!(b.snapshot().transfers.is_empty());

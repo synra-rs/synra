@@ -141,7 +141,7 @@ fn exercise(action: ReviewAction, case: &'static str) -> Result<()> {
         assert!(writes.lock().is_empty());
         if matches!(case, "forget" | "revoke") {
             if case == "forget" {
-                b.pairing(Forget(prompt.peer))?;
+                b.forget_test_peer(prompt.peer)?;
             } else {
                 b.manage_plugin(Revoke(second))?;
             }

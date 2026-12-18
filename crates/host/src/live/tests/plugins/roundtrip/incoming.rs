@@ -60,7 +60,7 @@ fn receiver_revalidates_schema_and_pairing_immediately_before_the_callback() -> 
 
     let service = b.running.lock().as_ref().unwrap().state.events.clone();
     let release = hold(&service, &a, spec)?;
-    b.pairing(Forget(a.snapshot().local_id))?;
+    b.forget_test_peer(a.snapshot().local_id)?;
     release.send(())?;
     until(&b, |_, events| events.refused == 2);
     let report = service.report();

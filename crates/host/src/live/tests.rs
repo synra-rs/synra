@@ -137,7 +137,7 @@ fn two_windowless_hosts_discover_pair_restart_and_forget() -> Result<()> {
     assert_ne!(restored.epoch, initial.epoch);
     assert!(restored.nearby.is_empty());
     assert!(paired(peer)(&restored));
-    restarted.pairing(Forget(peer))?;
+    restarted.forget_test_peer(peer)?;
     wait(&restarted, |s| !paired(peer)(s));
     assert!(
         restarted.pairing(Start(peer)).is_err(),
@@ -165,8 +165,8 @@ fn rejection_and_blocking_do_not_grant_trust() -> Result<()> {
             .any(|d| d.device_id == peer && d.blocked && !d.paired)
     });
     assert!(b.pairing(Start(peer)).is_err());
-    assert!(b.pairing(Forget(peer)).is_err());
-    b.pairing(Unblock(peer))?;
+    assert!(b.forget_test_peer(peer).is_err());
+    b.remove_relationship(peer, "sender", DeviceChange::Unblock)?;
     wait(&b, |s| s.devices.iter().all(|d| !d.blocked && !d.paired));
     Ok(())
 }

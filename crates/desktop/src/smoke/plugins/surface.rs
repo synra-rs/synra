@@ -234,13 +234,7 @@ async fn forget_target(
     cx.background_executor()
         .spawn(async move {
             let host = slot.get().ok_or_else(|| anyhow::anyhow!("host stopped"))?;
-            let snapshot = host.snapshot();
-            let card = snapshot
-                .devices
-                .iter()
-                .find(|d| d.device_id == peer)
-                .ok_or_else(|| anyhow::anyhow!("paired device missing"))?;
-            host.remove_relationship(peer, &card.display_name, synra_host::DeviceChange::Forget)
+            host.forget_test_peer(peer)
         })
         .await?;
     until(view, cx, "automatic device change", |v| {

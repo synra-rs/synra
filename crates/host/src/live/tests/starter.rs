@@ -122,7 +122,7 @@ fn two_starters_correlate_page_results_and_refuse_unavailable_effects() -> Resul
     let mut page = block_on(a.open_plugin_page(first.clone()))?;
     press(&mut page, 10)?;
     let changes = page.take_changes().unwrap();
-    a.pairing(Forget(target))?;
+    a.forget_test_peer(target)?;
     assert!(block_on(smol::future::race(changes.changed(), async {
         smol::Timer::after(LIMIT).await;
         false

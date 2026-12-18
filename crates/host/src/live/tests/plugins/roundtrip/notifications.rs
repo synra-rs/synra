@@ -66,7 +66,7 @@ fn only_public_changes_wake_the_picker_and_revocation_stops_delivery() -> Result
         now_ms(),
         &digest,
     )?;
-    a.pairing(Forget(peer))?;
+    a.forget_test_peer(peer)?;
     until(&a, |_, events| events.refused == 1);
     let report = state.events.report();
     assert_eq!(report.delivered, 3);

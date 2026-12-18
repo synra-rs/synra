@@ -28,7 +28,7 @@ fn a_slow_peer_does_not_block_actions_or_override_a_new_target() -> Result<()> {
     assert!(caller.events.missing_peer(&key.id, old).is_err());
     assert_eq!(caller.events.missing_peer(&key.id, new)?, selected);
     assert_eq!(caller.events.report().delivered, 1);
-    a.pairing(Forget(selected))?;
+    a.forget_test_peer(selected)?;
     assert!(caller.events.missing_peer(&key.id, new).is_err());
     Ok(())
 }

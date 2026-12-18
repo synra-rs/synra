@@ -59,6 +59,18 @@ impl Host {
         Ok(state)
     }
 
+    /// Use the same reviewed name and relationship as an interactive removal.
+    pub fn forget_test_peer(&self, peer: crate::DeviceId) -> Result<()> {
+        self.loopback_state()?;
+        let snapshot = self.snapshot();
+        let card = snapshot
+            .devices
+            .iter()
+            .find(|card| card.device_id == peer)
+            .context("test peer missing from device list")?;
+        self.remove_relationship(peer, &card.display_name, crate::DeviceChange::Forget)
+    }
+
     /// Ask a forwarded emulator discovery socket. Never send a LAN broadcast.
     pub fn query_test_port(&self, port: u16) -> Result<()> {
         self.loopback_state()?

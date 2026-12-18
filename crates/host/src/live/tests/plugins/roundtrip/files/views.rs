@@ -92,7 +92,7 @@ fn forgetting_the_device_after_the_picker_prevents_guest_dispatch() -> Result<()
     let (a, b, key, path) = prepare_file(&dir)?;
     let mut page = block_on(a.open_plugin_page(key))?;
     let choice = begin(&mut page)?.choose(&path)?;
-    a.pairing(Forget(choice.peer()))?;
+    a.forget_test_peer(choice.peer())?;
     let result = block_on(page.confirm_file(choice)?);
     assert!(page.apply(result).is_err());
     assert!(b.snapshot().transfers.is_empty());

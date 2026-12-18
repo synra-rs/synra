@@ -155,7 +155,7 @@ fn roundtrip(owner: &str) -> Result<()> {
     until(&b, |_, events| events.unhandled == 1);
     assert_eq!(read("receiver", "handled")?, handled);
     assert_eq!(read("sender", "answer")?, answer);
-    b.pairing(Forget(a.snapshot().local_id))?;
+    b.forget_test_peer(a.snapshot().local_id)?;
     a.invoke_plugin(first.key.clone(), "probe", args.clone())?;
     until(&a, |sent, _| sent.failed == 1);
     assert_eq!(
@@ -220,7 +220,7 @@ fn sender_and_subscriber_make_independent_permission_decisions() -> Result<()> {
     until(&a, |sent, _| sent.admitted == 1);
     until(&b, |_, events| events.refused == 1);
     assert_eq!(b.plugin_events()?.1.delivered, 0);
-    a.pairing(Forget(b.snapshot().local_id))?;
+    a.forget_test_peer(b.snapshot().local_id)?;
     assert!(a.invoke_plugin(first.key, "probe", args).is_err());
     Ok(())
 }
