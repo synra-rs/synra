@@ -93,7 +93,11 @@ impl Workspace {
 
     fn follow_devices(&mut self, snapshot: &Snapshot) {
         if snapshot.devices_unavailable() {
-            self.live.confirm = None;
+            // Keep the dialog's focus handles until the next render can
+            // move focus. A successful retry must not rearm the old decision.
+            if let Some(dialog) = &mut self.live.confirm {
+                dialog.invalidated = true;
+            }
             if let Some(selected) = self.devices.current()
                 && self
                     .live

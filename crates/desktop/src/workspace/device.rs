@@ -47,6 +47,7 @@ impl Decision {
 }
 
 pub(crate) struct DeviceDialog {
+    pub invalidated: bool,
     pub decision: Decision,
     pub cancel: FocusHandle,
     pub apply: FocusHandle,
@@ -84,6 +85,7 @@ impl Workspace {
         let cancel = cx.focus_handle().tab_stop(true);
         cancel.focus(window, cx);
         self.live.confirm = Some(DeviceDialog {
+            invalidated: false,
             decision,
             cancel,
             apply: cx.focus_handle().tab_stop(true),
@@ -91,8 +93,10 @@ impl Workspace {
         cx.notify();
     }
 
-    fn current_decision(&self, decision: &Decision) -> bool {
-        self.page == Page::Devices
+    fn current_decision(&self, dialog: &DeviceDialog) -> bool {
+        let decision = &dialog.decision;
+        !dialog.invalidated
+            && self.page == Page::Devices
             && self.devices.is_selected(decision.id)
             && self
                 .live
@@ -111,7 +115,7 @@ impl Workspace {
 
     pub(crate) fn follow_device_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(dialog) = &self.live.confirm {
-            if self.current_decision(&dialog.decision) {
+            if self.current_decision(dialog) {
                 return;
             }
             let owned = dialog.cancel.is_focused(window) || dialog.apply.is_focused(window);
@@ -159,7 +163,7 @@ impl Workspace {
         if dialog.decision.token != token {
             return;
         }
-        let valid = self.current_decision(&dialog.decision);
+        let valid = self.current_decision(dialog);
         let decision = dialog.decision.clone();
         self.live.confirm = None;
         self.focus_devices(window, cx);

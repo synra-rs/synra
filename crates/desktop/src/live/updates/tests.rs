@@ -100,6 +100,59 @@ fn continuous_refills_yield_to_input_and_wake_the_tail(app: &mut gpui::TestAppCo
     app.run_until_parked();
 }
 
+#[gpui::test]
+fn device_read_failure_returns_modal_focus_without_reviving_a_decision(
+    cx: &mut gpui::TestAppContext,
+) {
+    use crate::workspace::device::Change;
+    use gpui::Focusable;
+    use synra_host::{Catalog, diagnostics::Event};
+
+    for recover_before_draw in [false, true] {
+        let window = cx
+            .add_window(|window, cx| Workspace::new(Source::Local(Catalog::Sample(2)), window, cx));
+        cx.run_until_parked();
+        let mut snapshot = initial();
+        window
+            .update(cx, |view, w, cx| {
+                let row = view.devices.current().unwrap().clone();
+                Arc::make_mut(&mut snapshot).devices = vec![row.clone()].into();
+                view.live.snapshot = Some(snapshot.clone());
+                view.review_device(row.device_id, Change::Forget, w, cx);
+            })
+            .unwrap();
+        cx.run_until_parked();
+        window
+            .update(cx, |view, w, cx| {
+                assert!(view.live.confirm.as_ref().unwrap().cancel.is_focused(w));
+                let mut unavailable = (*snapshot).clone();
+                unavailable.notice = Some(Event::DeviceRead);
+                unavailable.devices = Arc::default();
+                view.follow_devices(&unavailable);
+                view.live.snapshot = Some(Arc::new(unavailable));
+                if recover_before_draw {
+                    view.follow_devices(&snapshot);
+                    view.live.snapshot = Some(snapshot.clone());
+                }
+                cx.notify();
+            })
+            .unwrap();
+        cx.run_until_parked();
+        window
+            .update(cx, |view, w, cx| {
+                assert!(view.live.confirm.is_none());
+                if recover_before_draw {
+                    assert!(view.list_focus.is_focused(w));
+                } else {
+                    assert!(view.field.focus_handle(cx).is_focused(w));
+                }
+                w.remove_window();
+            })
+            .unwrap();
+        cx.run_until_parked();
+    }
+}
+
 #[cfg(windows)]
 #[gpui::test]
 fn hidden_home_keeps_the_latest_state_and_refreshes_once_on_resume(cx: &mut gpui::TestAppContext) {

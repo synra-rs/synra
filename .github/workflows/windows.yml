@@ -54,7 +54,7 @@ jobs:
           cargo clippy --frozen -p synra-desktop -p synra-host -p synra-ui --all-targets --all-features -- -D warnings
       - name: Verify desktop package inventory rules
         run: ./scripts/windows-inventory-check.ps1
-      - name: Check GPUI snapshots, editor lifetimes and leak detection
+      - name: Check GPUI focus, snapshots, editor lifetimes and leak detection
         env:
           ITERATIONS: '20'
         run: |
@@ -62,10 +62,12 @@ jobs:
           $code = $LASTEXITCODE
           $output
           if ($code -or !($output -match 'closing_a_window_releases_the_query_and_its_field .* ok$') -or
+              !($output -match 'focus_and_selection_follow_the_device_and_its_confirmation .* ok$') -or
+              !($output -match 'device_read_failure_returns_modal_focus_without_reviving_a_decision .* ok$') -or
               !($output -match 'continuous_refills_yield_to_input_and_wake_the_tail .* ok$') -or
               !($output -match 'rotating_ids_and_closing_fifty_windows_releases_all_fields .* ok$') -or
               !($output -match 'retained_handle_must_be_reported .* ok$')) {
-            throw 'GPUI snapshot, editor or leak detector checks failed'
+            throw 'GPUI focus, snapshot, editor or leak detector checks failed'
           }
       - name: Exercise native windows and package handoff
         if: github.event_name == 'workflow_dispatch'

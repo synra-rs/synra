@@ -1,6 +1,9 @@
 //! Test real workspace ownership with GPUI's deterministic test dispatcher.
 //! The ignored negative control requires gpui/leak-detection; it must fail
 //! when the dependency silently uses the no-op detector.
+#[cfg(windows)]
+mod accessibility;
+
 use super::*;
 use gpui::TestAppContext;
 use synra_host::Catalog;
