@@ -54,6 +54,13 @@ fn parse(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<Source> {
             }
             Source::live(directory.into())
         }
+        #[cfg(windows)]
+        Some("--open-link") => {
+            let link = args.next().ok_or_else(|| anyhow::anyhow!("缺少分享链接"))?;
+            ensure!(crate::opening::Open::is_link(&link), "需要 Synra 分享链接");
+            external = Some(link);
+            default_live()?
+        }
         Some("--demo") => {
             let count = args
                 .next()
@@ -71,7 +78,7 @@ fn parse(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<Source> {
         None if flag.is_none() => default_live()?,
         #[cfg(windows)]
         _ => bail!(
-            "synra-desktop [--profile <dir>] [package.synra] | --demo [0..10000] | --snapshot <file>"
+            "synra-desktop [--profile <dir>] [package.synra | synra://share?text=...] | --demo [0..10000] | --snapshot <file>"
         ),
         #[cfg(not(windows))]
         _ => bail!("synra-desktop [--profile <dir> | --demo [0..10000] | --snapshot <file>]"),
@@ -79,8 +86,7 @@ fn parse(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<Source> {
     ensure!(args.next().is_none(), "多余的启动参数");
     #[cfg(windows)]
     if let (Source::Live(_, slot), Some(path)) = (&source, external) {
-        slot.opens
-            .admit(crate::opening::Open::new(std::path::Path::new(&path))?)?;
+        slot.opens.admit(crate::opening::Open::argument(&path)?)?;
     }
     Ok(source)
 }
@@ -121,8 +127,25 @@ fn launch_parsing_does_not_reserve_a_profile_or_start_a_host() -> Result<()> {
         bail!("expected live source");
     };
     assert_eq!(config.directory, PathBuf::from("test"));
-    assert_eq!(slot.opens.peek().unwrap().package, PathBuf::from(package));
+    assert!(
+        slot.opens.peek().unwrap().target
+            == crate::opening::Target::Package(PathBuf::from(package))
+    );
     assert!(slot.get().is_none());
+    let link = "synra://share?text=hello+world";
+    let Source::Live(_, shared) = parse_args(&["--profile", "test", link])? else {
+        bail!("expected live source");
+    };
+    assert!(shared.get().is_none());
+    assert!(
+        shared.opens.peek().unwrap().target == crate::opening::Target::Share("hello world".into())
+    );
+    assert!(parse_args(&["--open-link", link]).is_ok());
+    for bad in [package, "--profile", "--demo", "https://example.test"] {
+        assert!(parse_args(&["--open-link", bad]).is_err());
+        assert!(parse_args(&["--open-link", link, bad]).is_err());
+    }
+    assert!(parse_args(&[link, package]).is_err());
     assert!(parse_args(&[package, package]).is_err());
     assert!(parse_args(&["--snapshot", "snapshot.db", package]).is_err());
     assert!(parse_args(&["--demo", "5", package]).is_err());

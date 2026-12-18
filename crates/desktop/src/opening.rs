@@ -4,15 +4,19 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::VecDeque,
+    hash::{BuildHasher, RandomState},
     path::{Component, Path, PathBuf, Prefix},
     time::Duration,
 };
 use synra_host::RequestId;
 use winsafe::GetTickCount64;
 
+mod share;
+
 #[cfg(test)]
 mod tests;
 
+const DUPLICATE_MS: u64 = 2000;
 const CAPACITY: usize = 4;
 pub const HANDOFF_MS: u64 = 3000;
 const VALID_MS: u64 = 120_000;
@@ -22,10 +26,47 @@ const VALID_MS: u64 = 120_000;
 pub struct Open {
     pub id: RequestId,
     created: u64,
-    pub package: PathBuf,
+    pub target: Target,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Target {
+    Package(PathBuf),
+    Share(String),
+    UnknownLink,
+}
+
+impl Target {
+    fn valid(&self) -> bool {
+        match self {
+            Self::Package(path) => valid_path(path),
+            Self::Share(text) => share::valid(text),
+            Self::UnknownLink => true,
+        }
+    }
 }
 
 impl Open {
+    pub fn is_link(value: &std::ffi::OsStr) -> bool {
+        value
+            .to_str()
+            .and_then(|s| s.get(..6))
+            .is_some_and(|s| s.eq_ignore_ascii_case("synra:"))
+    }
+
+    pub fn argument(value: &std::ffi::OsStr) -> Result<Self> {
+        if Self::is_link(value)
+            && let Some(link) = value.to_str()
+        {
+            return Ok(Self {
+                id: RequestId::new(),
+                created: GetTickCount64(),
+                target: share::parse(link).map_or(Target::UnknownLink, Target::Share),
+            });
+        }
+        Self::new(Path::new(value))
+    }
+
     pub fn new(path: &Path) -> Result<Self> {
         ensure!(valid_file(path), "请选择本机的 .synra 插件包");
         let package =
@@ -34,7 +75,7 @@ impl Open {
         Ok(Self {
             id: RequestId::new(),
             created: GetTickCount64(),
-            package,
+            target: Target::Package(package),
         })
     }
 
@@ -101,7 +142,14 @@ fn valid_path(path: &Path) -> bool {
 }
 
 #[derive(Default)]
-pub struct Inbox(Mutex<VecDeque<Open>>);
+pub struct Inbox(Mutex<Pending>);
+
+#[derive(Default)]
+struct Pending {
+    queue: VecDeque<Open>,
+    hash: RandomState,
+    recent: VecDeque<(u64, u64)>,
+}
 
 impl Inbox {
     pub fn admit(&self, open: Open) -> Result<()> {
@@ -113,25 +161,40 @@ impl Inbox {
             now.checked_sub(open.created)
                 .is_some_and(|ms| ms <= HANDOFF_MS)
                 && !open.id.is_nil()
-                && valid_path(&open.package),
+                && open.target.valid(),
             "无效或已过期的打开请求"
         );
-        let mut queue = self.0.lock();
+        let mut pending = self.0.lock();
+        let queue = &mut pending.queue;
         queue.retain(|p| now.saturating_sub(p.created) < VALID_MS);
         if let Some(previous) = queue.iter().find(|p| p.id == open.id) {
-            ensure!(previous.package == open.package, "请求编号冲突");
+            ensure!(previous.target == open.target, "请求编号冲突");
             return Ok(());
         }
-        if queue.iter().any(|p| p.package == open.package) {
+        if queue.iter().any(|p| p.target == open.target) {
             return Ok(());
         }
-        ensure!(queue.len() < CAPACITY, "待审核的插件包过多");
-        queue.push_back(open);
+        if let Target::Share(text) = &open.target {
+            // Only remember a keyed digest after dismissal, never a second copy of the text.
+            let key = pending.hash.hash_one(text);
+            pending
+                .recent
+                .retain(|(_, at)| now.saturating_sub(*at) < DUPLICATE_MS);
+            if pending.recent.iter().any(|(seen, _)| key == *seen) {
+                return Ok(());
+            }
+            ensure!(pending.recent.len() < 16, "分享请求过于频繁");
+            ensure!(pending.queue.len() < CAPACITY, "待处理的打开请求过多");
+            pending.recent.push_back((key, now));
+        } else {
+            ensure!(pending.queue.len() < CAPACITY, "待处理的打开请求过多");
+        }
+        pending.queue.push_back(open);
         Ok(())
     }
 
     pub fn peek(&self) -> Option<Open> {
-        let mut queue = self.0.lock();
+        let queue = &mut self.0.lock().queue;
         queue.retain(|p| !p.remaining().is_zero());
         queue.front().cloned()
     }
@@ -141,7 +204,7 @@ impl Inbox {
     }
 
     fn take_at(&self, id: RequestId, now: u64) -> Option<Open> {
-        let mut queue = self.0.lock();
+        let queue = &mut self.0.lock().queue;
         if queue.front()?.id != id {
             return None;
         }

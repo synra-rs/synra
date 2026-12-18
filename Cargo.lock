@@ -6071,6 +6071,7 @@ dependencies = [
  "gpui_platform",
  "interprocess",
  "parking_lot",
+ "percent-encoding",
  "raw-window-handle",
  "serde",
  "serde_json",

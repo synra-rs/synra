@@ -1,7 +1,11 @@
-//! An OS request is only an invitation to inspect a package. Never replace a
+//! Keep external requests separate from navigation. Never replace a
 //! pending decision, or jump pages while another operation is in flight.
 use super::*;
-use crate::{Source, opening::Open};
+use crate::{
+    Source,
+    opening::{Open, Target},
+};
+mod share;
 use synra_host::RequestId;
 
 impl Workspace {
@@ -27,7 +31,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn external_package(&self) -> Option<Open> {
+    fn external_request(&self) -> Option<Open> {
         let Source::Live(_, slot) = &self.source else {
             return None;
         };
@@ -35,10 +39,11 @@ impl Workspace {
     }
 
     pub(crate) fn refresh_open(&mut self, cx: &mut Context<Self>) {
-        let pending = self.external_package();
+        let pending = self.external_request();
         if self.open_timer.as_ref().map(|(id, _)| *id) == pending.as_ref().map(|p| p.id) {
             return;
         }
+        self.expanded_share = None;
         self.open_timer = pending.map(|p| {
             let timer = cx.background_executor().timer(p.remaining());
             let wait = cx.spawn(async move |weak, cx| {
@@ -87,10 +92,15 @@ impl Workspace {
         };
         let pending = slot.opens.take(id);
         self.refresh_open(cx);
-        if review && let Some(open) = pending {
+        if review
+            && let Some(Open {
+                target: Target::Package(package),
+                ..
+            }) = pending
+        {
             self.navigate(Page::Plugins, window, cx);
             self.focus_page(window, cx);
-            self.review_plugin(open.package, cx);
+            self.review_plugin(package, cx);
         }
     }
 
@@ -121,10 +131,15 @@ impl Workspace {
     pub(super) fn open_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
         let lang = crate::language::language(cx);
         let ui = current(cx);
-        let open = self.external_package()?;
+        let open = self.external_request()?;
         let id = open.id;
-        let file = open.package.file_name()?.to_string_lossy().into_owned();
-        let folder = open.package.parent()?.display().to_string();
+        let path = match open.target {
+            Target::Package(path) => path,
+            Target::Share(content) => return Some(self.link_banner(id, Some(content), cx)),
+            Target::UnknownLink => return Some(self.link_banner(id, None, cx)),
+        };
+        let file = path.file_name()?.to_string_lossy().into_owned();
+        let folder = path.parent()?.display().to_string();
         let package = column()
             .flex_1()
             .min_w_0()

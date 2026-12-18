@@ -35,14 +35,14 @@ impl Instance {
         }
         let profile_id = hash.finish();
         let name = format!(r"Local\Synra.Show.{profile_id:016x}");
-        let address = format!(r"\\.\pipe\Synra.Open.v1.{profile_id:016x}");
+        let address = format!(r"\\.\pipe\Synra.Open.v2.{profile_id:016x}");
         // Both racers open the event before competing for the file lock. An
         // early SetEvent stays pending even before the first window exists.
         let event = HEVENT::CreateEvent(None, false, false, Some(&name))?;
         let Some(profile) = Profile::claim(config.clone())? else {
             if let Some(open) = slot.opens.peek() {
                 pipe::deliver(&address, &event, &open)
-                    .map_err(|_| anyhow::anyhow!("已有窗口未确认打开请求，请在窗口中手动导入"))?;
+                    .map_err(|_| anyhow::anyhow!("已有窗口未确认打开请求，请返回窗口检查后重试"))?;
             } else {
                 event.SetEvent()?;
             }
@@ -119,7 +119,7 @@ mod tests {
             assert!(Instant::now() < deadline);
             thread::sleep(Duration::from_millis(10));
         }
-        assert_eq!(primary.opens.take(open.id).unwrap().package, path);
+        assert!(primary.opens.take(open.id).unwrap().target == open.target);
         assert!(primary.opens.peek().is_none());
         assert!(!path.exists());
         for i in 0..4 {
@@ -129,7 +129,7 @@ mod tests {
         let guest = HostSlot::default();
         guest.opens.admit(crate::opening::Open::new(&path)?)?;
         assert!(Instance::claim(&config, &guest, Signals::new().0).is_err());
-        assert_ne!(primary.opens.peek().unwrap().package, path);
+        assert!(primary.opens.peek().unwrap().target != open.target);
         drop(owner);
         primary.shutdown()?;
         Ok(())

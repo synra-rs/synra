@@ -36,6 +36,7 @@ UninstPage instfiles
 !macroend
 
 !include "login.nsh"
+!include "link.nsh"
 
 !macro CheckOwner
     ClearErrors
@@ -74,6 +75,7 @@ Section "Synra"
     IfErrors rollback
     Delete "$INSTDIR\synra-desktop.exe.old"
     !ifndef TEST_DIR
+        Call RegisterLink
         Call RegisterShell
     !endif
     Goto done
@@ -101,7 +103,9 @@ Section "Uninstall"
     removed:
     !ifdef TEST_DIR
         Call un.CheckLoginFixtures
+        Call un.CheckLinkFixtures
     !else
+        Call un.RemoveLink
         Call un.RemoveLogin
         Call un.RemoveShell
     !endif

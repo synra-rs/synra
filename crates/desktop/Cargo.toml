@@ -20,6 +20,7 @@ synra-host = { workspace = true, features = ["registry"] }
 synra-ui.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+percent-encoding = "2.3"
 winreg = "0.56"
 uuid = { version = "1", features = ["v5"] }
 global-hotkey = "0.8"

@@ -61,6 +61,8 @@ pub struct Workspace {
     #[cfg(windows)]
     pub(super) drop_error: Option<String>,
     #[cfg(windows)]
+    pub(super) expanded_share: Option<synra_host::RequestId>,
+    #[cfg(windows)]
     pub(super) open_timer: Option<(synra_host::RequestId, Task<()>)>,
     pub(super) source: Source,
     pub(super) live: Live,
@@ -103,6 +105,8 @@ impl Workspace {
             controls: None,
             #[cfg(windows)]
             drop_error: None,
+            #[cfg(windows)]
+            expanded_share: None,
             #[cfg(windows)]
             open_timer: None,
             page,

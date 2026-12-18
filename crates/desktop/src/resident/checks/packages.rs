@@ -1,7 +1,7 @@
 //! Exercise pre-window admission, sibling processes and the drop callback
 //! against a disposable profile, without installing anything.
 use super::*;
-use crate::workspace::Page;
+use crate::{opening::Target, workspace::Page};
 use gpui::{ExternalPaths, FileDropEvent, PlatformInput, point, px};
 use std::path::PathBuf;
 use synra_host::{PluginAction, plugin_fixture};
@@ -36,7 +36,10 @@ pub(super) async fn exercise(
     let host = slot.get().unwrap();
     let epoch = host.snapshot().epoch;
     let cold = slot.opens.peek().unwrap();
-    ensure!(!cold.package.exists());
+    let Target::Package(cold_path) = cold.target else {
+        bail!("expected a package")
+    };
+    ensure!(!cold_path.exists());
     ensure!(first.read_with(cx, |v, _| {
         v.open_timer.as_ref().is_some_and(|(id, _)| *id == cold.id)
             && v.page == Page::Home
@@ -58,7 +61,7 @@ pub(super) async fn exercise(
             .await?;
     }
     let open = slot.opens.peek().unwrap();
-    ensure!(open.package == package);
+    ensure!(open.target == Target::Package(package.clone()));
     until(cx, "package banner", |cx| {
         first.read_with(cx, |v, _| {
             v.open_timer.as_ref().is_some_and(|(id, _)| *id == open.id)
@@ -84,9 +87,11 @@ pub(super) async fn exercise(
     let review = snapshot.plugins.review.as_ref().unwrap();
     ensure!(review.id.to_string() == "@acme/open" && snapshot.plugins.installed.is_empty());
 
-    drop_files(first, [package, cold.package.clone()], cx)?;
+    shares(first, &profile, slot, cx).await?;
+    ensure!(host.snapshot().plugins.review.as_ref().unwrap().request == review.request);
+    drop_files(first, [package, cold_path.clone()], cx)?;
     ensure!(slot.opens.peek().is_none() && first.read_with(cx, |v, _| v.drop_error.is_some())?);
-    drop_files(first, [cold.package], cx)?;
+    drop_files(first, [cold_path], cx)?;
     let queued = slot.opens.peek().unwrap();
     first.update(cx, |v, w, cx| v.resolve_open(queued.id, true, w, cx))?;
     ensure!(slot.opens.peek().unwrap().id == queued.id);
@@ -105,5 +110,66 @@ pub(super) async fn exercise(
     ensure!(host.snapshot().epoch == epoch && host.snapshot().plugins.installed.is_empty());
     ensure!(slot.opens.peek().is_none());
     println!("OK: package opens, duplicate launches, explicit review, drop guard, discard");
+    Ok(())
+}
+
+async fn shares(
+    first: Main,
+    profile: &std::path::Path,
+    slot: &HostSlot,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    for link in [
+        "synra://share?text=%E4%BD%A0%E5%A5%BD+Synra%0AC%3A%5Ctest.synra",
+        "synra://share?text=你好+Synra%0AC%3A%5Ctest.synra",
+        "synra://unknown?text=private",
+        "synra://share?url=https%3A%2F%2Fexample.test%2Fdemo",
+    ] {
+        let directory = profile.to_owned();
+        cx.background_executor()
+            .spawn(async move { visibility::wake_process(directory, Some(link.into())) })
+            .await?;
+    }
+    let id = slot.opens.peek().unwrap().id;
+    until(cx, "share banner", |cx| {
+        first.read_with(cx, |v, _| {
+            v.open_timer.as_ref().is_some_and(|(key, _)| *key == id)
+        })
+    })
+    .await?;
+    ensure!(
+        first
+            .update(cx, |v, _, cx| v.take_visible_share(id, cx))?
+            .is_none()
+    );
+    first.update(cx, |v, _, cx| v.toggle_share(id, cx))?;
+    language::capture(first, "share-review.png", cx)?;
+    first.update(cx, |v, _, cx| v.toggle_share(id, cx))?;
+    ensure!(
+        first
+            .update(cx, |v, _, cx| v.take_visible_share(id, cx))?
+            .is_none()
+    );
+    // Exercise the exact copy payload without changing the user's clipboard.
+    let text = first.update(cx, |v, _, cx| {
+        v.toggle_share(id, cx);
+        v.take_visible_share(id, cx)
+    })?;
+    ensure!(text.as_deref() == Some("你好 Synra\nC:\\test.synra"));
+    let unknown = slot.opens.peek().unwrap();
+    ensure!(unknown.target == Target::UnknownLink);
+    first.update(cx, |v, w, cx| v.resolve_open(unknown.id, false, w, cx))?;
+    let last = slot.opens.peek().unwrap();
+    ensure!(last.target == Target::Share("https://example.test/demo".into()));
+    first.update(cx, |v, w, cx| {
+        v.toggle_share(id, cx);
+        v.resolve_open(id, false, w, cx);
+    })?;
+    ensure!(first.read_with(cx, |v, _| v.expanded_share.is_none()
+        && v.page == Page::Plugins)?);
+    ensure!(slot.opens.peek().unwrap().id == last.id);
+    first.update(cx, |v, w, cx| v.resolve_open(last.id, false, w, cx))?;
+    ensure!(slot.opens.peek().is_none());
+    println!("OK: shared text, duplicate links, unknown link, private preview, stale dismissal");
     Ok(())
 }
