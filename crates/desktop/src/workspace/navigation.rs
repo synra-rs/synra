@@ -43,6 +43,7 @@ impl Workspace {
     // The caller has resolved any pending edits, including same-page deep links.
     pub(super) fn enter_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         self.search_notice = None;
+        self.live.clipboard.clear();
         self.page = page;
         self.plugins.clear_draft();
         self.live.confirm = None;

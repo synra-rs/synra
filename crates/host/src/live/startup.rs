@@ -98,6 +98,7 @@ impl Host {
             send_report: Mutex::default(),
             outbound_workers: Mutex::default(),
             attachments: Mutex::default(),
+            clipboard: clipboard::Desk::new(network),
             compiler: Mutex::default(),
             views: Arc::default(),
             syncing: AtomicBool::new(false),

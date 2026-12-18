@@ -95,10 +95,23 @@ impl DeviceNotices {
     /// Normal traffic only waits on the existing channel. A retry does not
     /// re-read SQLite, bump a snapshot revision or wake any UI subscriber.
     pub(super) fn wait(&mut self, state: &State, changes: &Receiver<()>) -> bool {
-        while let Some(retry) = self.retry.as_ref() {
+        loop {
+            if state.clipboard.expire() {
+                return true;
+            }
+            let deadline = self
+                .retry
+                .as_ref()
+                .map(|r| r.due)
+                .into_iter()
+                .chain(state.clipboard.deadline())
+                .min();
+            let Some(deadline) = deadline else {
+                return changes.recv_blocking().is_ok();
+            };
             if let Some(ready) = block_on(or(
                 async {
-                    Timer::at(retry.due).await;
+                    Timer::at(deadline).await;
                     None
                 },
                 async { Some(changes.recv().await.is_ok()) },
@@ -112,9 +125,12 @@ impl DeviceNotices {
                 // Read the authoritative state before deciding whether to retry.
                 return changes.recv_blocking().is_ok();
             }
-            self.notify(state, retry.local);
+            if let Some(retry) = self.retry.as_ref()
+                && Instant::now() >= retry.due
+            {
+                self.notify(state, retry.local);
+            }
         }
-        changes.recv_blocking().is_ok()
     }
 }
 

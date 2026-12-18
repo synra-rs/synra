@@ -38,6 +38,9 @@ impl State {
         {
             return true;
         }
+        if name == "platform:write-clipboard" {
+            return self.clipboard.available();
+        }
         if name == "device:input" {
             return self.mobile_input();
         }
@@ -112,11 +115,15 @@ impl Host for NativeAccess {
         let Ok(state) = self.state() else {
             return vec![];
         };
-        ["platform:control-pointer", "platform:simulate-keys"]
-            .into_iter()
-            .filter(|name| state.supports_plugin_capability(name))
-            .map(str::to_owned)
-            .collect()
+        [
+            "platform:control-pointer",
+            "platform:simulate-keys",
+            "platform:write-clipboard",
+        ]
+        .into_iter()
+        .filter(|name| state.supports_plugin_capability(name))
+        .map(str::to_owned)
+        .collect()
     }
 
     fn log(&self, id: &PluginId, level: &str, text: &str, _: Option<&str>) -> Reply<()> {
@@ -191,16 +198,19 @@ impl Host for NativeAccess {
     }
     fn platform(
         &self,
-        _id: &PluginId,
-        _action: PlatformAction,
-        _argument: &str,
+        id: &PluginId,
+        action: PlatformAction,
+        argument: &str,
     ) -> Reply<Option<String>> {
+        if action == PlatformAction::WriteClipboard {
+            return self.state()?.request_clipboard(id, argument).map(Some);
+        }
         #[cfg(any(test, feature = "test-peer"))]
-        if _action == PlatformAction::SimulateKeys
-            && self.can(_id, "platform:simulate-keys")
+        if action == PlatformAction::SimulateKeys
+            && self.can(id, "platform:simulate-keys")
             && let Some(sim) = &self.state()?.simulation
         {
-            return sim.record(_argument);
+            return sim.record(argument);
         }
         unsupported("platform")
     }

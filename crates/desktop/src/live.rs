@@ -1,3 +1,4 @@
+mod clipboard;
 mod command;
 mod host_slot;
 #[cfg(all(test, feature = "smoke"))]
@@ -26,6 +27,7 @@ pub(super) struct Live {
     pub acknowledging: Option<Task<()>>,
     pub ack_failed: bool,
     pub confirm: Option<crate::workspace::device::DeviceDialog>,
+    pub clipboard: clipboard::Review,
     pub pointer_review: Option<synra_host::SessionId>,
     subscription: Option<Task<()>>,
     command: Option<Task<()>>,

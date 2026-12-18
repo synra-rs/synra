@@ -1,4 +1,6 @@
 //! Delayed clicks from an old detail pane must not replace a live guest.
+#[cfg(windows)]
+mod clipboard;
 mod lifecycle;
 mod updates;
 
@@ -23,6 +25,15 @@ fn poll<T>(mut read: impl FnMut() -> Option<T>) -> T {
 }
 
 fn install(session: &Session, package: PathBuf, cx: &mut TestAppContext) -> PluginKey {
+    install_with(session, package, cx, |_| true)
+}
+
+fn install_with(
+    session: &Session,
+    package: PathBuf,
+    cx: &mut TestAppContext,
+    allow: impl Fn(&str) -> bool,
+) -> PluginKey {
     let host = session.slot.get().unwrap();
     let manage = |action| host.manage_plugin(action).unwrap();
     manage(PluginAction::Review(package));
@@ -34,7 +45,12 @@ fn install(session: &Session, package: PathBuf, cx: &mut TestAppContext) -> Plug
     manage(PluginAction::Install(request));
     let card = |snapshot: &Snapshot| snapshot.plugins.find_by_id(id.as_str()).cloned();
     let first = poll(|| card(&host.snapshot()));
-    let grants = first.capabilities.into_iter().map(|c| c.name).collect();
+    let grants = first
+        .capabilities
+        .into_iter()
+        .filter(|c| allow(&c.name))
+        .map(|c| c.name)
+        .collect();
     manage(PluginAction::Consent(first.key, grants));
     let approved = poll(|| card(&host.snapshot()).filter(|p| p.approved));
     manage(PluginAction::Enable(approved.key));

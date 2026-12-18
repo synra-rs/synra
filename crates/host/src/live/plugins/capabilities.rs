@@ -15,6 +15,7 @@ pub struct Capability {
 pub enum CapabilityKind {
     ReadLocal,
     WriteLocal,
+    WriteClipboard,
     LocalStorage,
     Devices,
     WatchDevices,
@@ -32,6 +33,7 @@ pub enum CapabilityKind {
 impl CapabilityKind {
     pub(super) fn for_name(name: &str) -> Self {
         match name {
+            "platform:write-clipboard" if cfg!(windows) => Self::WriteClipboard,
             "file:transfer:send" => Self::SendFile,
             "platform:control-pointer" if synra_platform::pointer::supported() => {
                 Self::ControlPointer

@@ -40,6 +40,10 @@ fn ability(lang: synra_host::Language, ui: &Palette, cap: &synra_host::Capabilit
             "在手机前台请求远端输入，需要两端确认",
             "Request remote input from a foreground phone app. Both devices must confirm.",
         ),
+        WriteClipboard => lang.text(
+            "允许已配对设备请求写入本机剪贴板，每次都需你查看内容并确认",
+            "Let paired devices request a clipboard write. Review and approve each text first.",
+        ),
         ControlPointer => lang.text(
             "接收远端指针操作，每次连接仍需你在本机同意",
             "Receive pointer input with your approval for each connection",

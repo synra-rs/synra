@@ -132,6 +132,10 @@ impl Event {
                 "Check the source, permissions and status in Plugins.",
             ),
             Self::PluginReply => ("Plugin response failed", "Check the connection and retry."),
+            Self::ClipboardWritten => (
+                "Copied to this clipboard",
+                "Each new request requires another approval.",
+            ),
             Self::DeviceEvent => (
                 "Device change notification failed",
                 "Plugins can request the device list again.",

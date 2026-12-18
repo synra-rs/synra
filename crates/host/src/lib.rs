@@ -5,7 +5,6 @@ mod session;
 pub mod surface;
 
 pub use devices::Catalog;
-pub use live::ApprovedFile;
 pub use live::PointerAction;
 pub use live::diagnostics;
 #[cfg(any(test, feature = "test-peer"))]
@@ -21,6 +20,7 @@ pub use live::plugins::{CapabilityKind, GestureConnection, GestureOffer, Gesture
 #[cfg(feature = "registry")]
 pub use live::plugins::{Discovery, DownloadTicket, Listing};
 pub use live::plugins::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
+pub use live::{ApprovedFile, ClipboardPrompt, ClipboardReview};
 pub use live::{
     Host, HostConfig, Language, Locale, Network, PairingAction, PluginSyncPlan, Profile, Recovery,
     SavedFile, Snapshot, StartupPreferences, Subscription, Theme, Transfer, TransferAction,

@@ -8,9 +8,14 @@ use crate::{PluginAction::*, PluginKey, PluginPage};
 use serde_json::json;
 use smol::block_on;
 
+mod clipboard;
 mod timeout;
 
 fn start(host: &Host, network: bool) -> Result<PluginKey> {
+    start_with(host, network, false)
+}
+
+fn start_with(host: &Host, network: bool, clipboard: bool) -> Result<PluginKey> {
     let path = std::env::var_os("SYNRA_STARTER_PACKAGE")
         .ok_or_else(|| anyhow::anyhow!("run scripts/starter.ps1 with a real built package"))?;
     let installed = install(host, std::path::Path::new(&path))?;
@@ -19,7 +24,10 @@ fn start(host: &Host, network: bool) -> Result<PluginKey> {
     let grants = installed
         .capabilities
         .iter()
-        .filter(|c| network && !c.name.starts_with("platform:"))
+        .filter(|c| {
+            (network && !c.name.starts_with("platform:"))
+                || (clipboard && c.name == "platform:write-clipboard")
+        })
         .map(|c| c.name.clone())
         .collect();
     host.manage_plugin(Consent(installed.key, grants))?;
@@ -128,7 +136,7 @@ fn submit(page: &mut PluginPage, node: u32) -> Result<()> {
     let (limit, value) = if node == 26 {
         (2048, "https://synra-app.dev/中文")
     } else {
-        (4096, "输入🙂")
+        (1024, "输入🙂")
     };
     let old = page.session().unwrap().activation(node).unwrap();
     let fresh = block_on(page.refresh()?);
