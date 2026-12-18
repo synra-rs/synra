@@ -2,6 +2,46 @@ use super::*;
 use crate::diagnostics::Event;
 
 #[test]
+fn interrupted_uninstall_restores_the_disabled_package_and_allows_retry() -> Result<()> {
+    use crate::{Language, Locale};
+    let dir = tempfile::tempdir()?;
+    let config = profile(&dir, "interrupted-removal");
+    let host = Host::start(config.clone())?;
+    let package = plugin_fixture(dir.path(), ID, "1.0.0", &[])?;
+    let first = install(&host, &package)?;
+    host.manage_plugin(Consent(first.key, vec![]))?;
+    let approved = card(&host, |p| p.approved);
+    host.shutdown(LIMIT)?;
+
+    let pending = config.directory.join(".install-staging/removing-acme+note");
+    fs::rename(&approved.directory, &pending)?;
+    let host = Host::start(config)?;
+    let restored = card(&host, |_| true);
+    assert_eq!(restored.key, approved.key);
+    assert!(restored.approved && !restored.enabled && !restored.active);
+    assert!(restored.directory.join("plugin.wasm").is_file());
+    assert!(!pending.exists());
+
+    fs::write(&pending, b"occupied")?;
+    for (language, prefix) in [
+        (Language::English, "Uninstall failed"),
+        (Language::Chinese, "卸载失败"),
+    ] {
+        host.set_locale(Locale::Fixed(language))?;
+        let error = host
+            .manage_plugin(Remove(restored.key.clone()))
+            .unwrap_err();
+        assert!(error.to_string().starts_with(prefix), "{error:#}");
+        assert_eq!(fs::read(&pending)?, b"occupied");
+    }
+    fs::remove_file(&pending)?;
+    host.manage_plugin(Remove(restored.key))?;
+    wait(&host, |s| s.plugins.installed.is_empty());
+    assert!(!restored.directory.exists() && !pending.exists());
+    Ok(())
+}
+
+#[test]
 fn restarting_after_an_unrecorded_install_allows_a_clean_retry() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let config = profile(&dir, "interrupted-install");

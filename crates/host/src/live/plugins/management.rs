@@ -73,8 +73,13 @@ impl Manager {
             }
             Remove(key) => {
                 let (id, _, enabled) = self.current(key)?;
-                ensure!(!enabled, "请先停用再卸载");
-                self.remove(&id)
+                let lang = state.appearance.language();
+                ensure!(
+                    !enabled,
+                    "{}",
+                    lang.text("请先停用再卸载", "Disable the plugin before uninstalling.",)
+                );
+                self.remove(&id, lang)
             }
         }
     }

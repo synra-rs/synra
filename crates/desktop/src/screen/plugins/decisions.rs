@@ -189,6 +189,8 @@ pub(super) fn confirm(
     ui.button(label, label, ButtonStyle::Quiet)
         .on_click(cx.listener(move |this, _, w, cx| {
             this.focus_page(w, cx);
+            this.plugins.error = None;
+            this.plugins.notice = None;
             this.plugins.confirm = Some(action.clone());
             cx.notify();
         }))

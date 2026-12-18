@@ -1,8 +1,7 @@
 //! Review, commit and remove packages while the runtime is stopped for this plugin.
 use super::{Manager, PackageReview, catalog::requested};
 use crate::live::transfers::IncomingBundle;
-use anyhow::{Context, Result, bail, ensure};
-use std::fs;
+use anyhow::{Context, Result, ensure};
 use synra_core::install;
 use synra_plugin_host::verify::HostFacts;
 use synra_protocol::{PluginId, RequestId};
@@ -94,7 +93,9 @@ impl Manager {
             match card.registry {
                 None => (),
                 #[cfg(feature = "registry")]
-                Some(super::catalog::RegistryReview::Stale) => bail!("来源已变化，请重新下载"),
+                Some(super::catalog::RegistryReview::Stale) => {
+                    anyhow::bail!("来源已变化，请重新下载")
+                }
                 #[cfg(feature = "registry")]
                 Some(super::catalog::RegistryReview::New(sources)) => {
                     ensure!(
@@ -129,30 +130,24 @@ impl Manager {
         Ok(())
     }
 
-    pub(super) fn remove(&mut self, id: &PluginId) -> Result<()> {
-        let directory = self.root.join(synra_store::sanitise_component(id.as_str()));
-        let trash = self
-            .root
-            .with_file_name(format!(".remove-{}", RequestId::new()));
-        let moved = directory.try_exists()?;
-        if moved {
-            fs::rename(&directory, &trash)?;
-        }
-        let removed = self.db.remove_plugin(id.as_str());
-        if !matches!(removed, Ok(true)) {
-            if moved {
-                fs::rename(&trash, directory)?;
-            }
-            removed?;
-            bail!("插件已卸载");
-        }
+    pub(super) fn remove(&mut self, id: &PluginId, lang: crate::Language) -> Result<()> {
+        let removed = install::uninstall_disabled(&mut self.db, &self.root, id)
+            .context(lang.text(
+                "卸载失败。请重启应用恢复未完成的操作，检查插件目录后重试。",
+                "Uninstall failed. Restart the app to recover pending changes, then check the plugin folder and try again.",
+            ))?;
         self.retire(id, false);
         let cleanup = super::favorites::Favorites::load(&self.db)
             .and_then(|list| list.set(&self.db, id.as_str(), false));
-        if moved {
-            synra_store::remove_tree(self.root.parent().context("资料目录不可用")?, &trash)
-                .context("已卸载，旧文件清理失败")?;
+        if let Some(error) = removed.cleanup_error {
+            return Err(error).context(lang.text(
+                "已卸载。下次启动时会重试清理旧文件。",
+                "Plugin uninstalled. Cleanup will be retried at startup.",
+            ));
         }
-        cleanup.context("已卸载，收藏记录清理失败")
+        cleanup.context(lang.text(
+            "已卸载，但无法清除收藏记录。",
+            "Plugin uninstalled, but the favorite could not be removed.",
+        ))
     }
 }

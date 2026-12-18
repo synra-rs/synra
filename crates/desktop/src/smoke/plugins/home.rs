@@ -137,9 +137,51 @@ pub(super) async fn disable(
         ensure!(p.favorite && !p.active && !p.enabled);
         Ok::<_, anyhow::Error>(p.key.clone())
     })??;
-    view.update(cx, |v, _, cx| {
-        v.plugin_command(PluginAction::Remove(target.clone()), cx)
-    })?;
+    let prompt = |cx: &mut AsyncApp| -> Result<()> {
+        click(cx, 1)?;
+        ensure!(view.read_with(cx, |v, _| matches!(
+            &v.plugins.confirm,
+            Some(PluginAction::Remove(key)) if key == &target
+        ))?);
+        Ok(())
+    };
+    prompt(cx)?;
+    key(cx, "enter")?;
+    ensure!(view.read_with(cx, |v, _| v.plugins.confirm.is_some() && !v.plugins.busy())?);
+    draw(cx, "remove-confirm.png")?;
+    key(cx, "escape")?;
+    ensure!(view.read_with(cx, |v, _| v.plugins.confirm.is_none())?);
+    prompt(cx)?;
+    click(cx, 1)?;
+    ensure!(view.read_with(cx, |v, _| v.plugins.confirm.is_none())?);
+
+    // The paired smoke run owns a temporary profile. An occupied staging
+    // slot must remain untouched, as must the installation and its pin.
+    let crate::Source::Live(config, _) = view.read_with(cx, |v, _| v.source.clone())? else {
+        anyhow::bail!("expected an isolated host");
+    };
+    ensure!(target.id.as_str() == "@acme/roundtrip");
+    let occupied = config
+        .directory
+        .join(".install-staging/removing-acme+roundtrip");
+    drop(std::fs::File::create_new(&occupied)?);
+    prompt(cx)?;
+    click(cx, 2)?;
+    until(view, cx, "refused uninstall", |v| {
+        !v.plugins.busy() && v.plugins.error.is_some()
+    })
+    .await?;
+    ensure!(view.read_with(cx, |v, _| {
+        let library = &v.live.snapshot.as_ref().unwrap().plugins;
+        v.installed
+            .index
+            .current(library)
+            .is_some_and(|p| p.key == target && p.favorite && p.approved && !p.enabled)
+    })?);
+    draw(cx, "remove-refused.png")?;
+    std::fs::remove_file(occupied)?;
+    prompt(cx)?;
+    click(cx, 2)?;
     ready(view, cx, "remove pinned guest", |lib| {
         lib.installed.iter().all(|p| p.key.id != target.id)
     })

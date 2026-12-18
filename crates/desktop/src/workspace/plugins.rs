@@ -146,7 +146,22 @@ impl Workspace {
                 .text("插件已重载", "Plugin reloaded")
                 .to_owned()
         });
-        self.plugin_job(move |host| host.manage_plugin(action).map(|()| success), cx);
+        self.plugin_job(
+            move |host| {
+                let removing = matches!(action, PluginAction::Remove(_));
+                host.manage_plugin(action).map_err(|error| {
+                    if removing {
+                        // The outer error distinguishes retryable failures from
+                        // cleanup after a committed uninstall. Keep I/O details off the page.
+                        anyhow::Error::msg(error.to_string())
+                    } else {
+                        error
+                    }
+                })?;
+                Ok(success)
+            },
+            cx,
+        );
     }
 
     pub(crate) fn review_update(
