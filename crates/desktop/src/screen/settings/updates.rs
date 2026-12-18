@@ -10,7 +10,9 @@ impl Workspace {
         let lang = crate::language::language(cx);
         let updates = self.settings.updates.as_ref();
         let targeted = updates.is_some_and(|u| u.target().is_some());
-        let mut body = column().p(px(22.)).gap(px(16.)).child(
+        let follow = |id: &'static str, row| focus_row(&self.settings.updates_scroll, id, row);
+        let mut body = column().p(px(22.)).gap(px(16.)).child(follow(
+            "updates-heading",
             row()
                 .gap(px(12.))
                 .child(title(ui, lang.text("插件更新", "Plugin updates")))
@@ -32,12 +34,12 @@ impl Workspace {
                         )
                     },
                 ),
-        );
+        ));
         if let Some(error) = &self.settings.error {
             body = body.child(ui.text(error.clone()).text_color(rgb(ui.warn)));
         }
         if self.settings.source_edit().is_some() {
-            body = body.child(self.sources_editor(library, cx));
+            body = body.child(follow("updates-editor", self.sources_editor(library, cx)));
         } else if !library.ready {
             body = body
                 .child(ui.text(lang.text("暂时无法读取插件列表。", "Plugin list unavailable.")))
@@ -84,7 +86,8 @@ impl Workspace {
                 );
             }
             body = body
-                .child(
+                .child(follow(
+                    "updates-sources",
                     row()
                         .gap(px(12.))
                         .child(
@@ -116,10 +119,12 @@ impl Workspace {
                                 b.on_click(cx.listener(|this, _, w, cx| this.edit_sources(w, cx)))
                             }),
                         ),
-                )
+                ))
                 .when(!targeted, |el| {
-                    el.child(div().h(px(1.)).bg(rgb(ui.line)))
-                        .child(self.update_policy(library, enabled, cx))
+                    el.child(div().h(px(1.)).bg(rgb(ui.line))).child(follow(
+                        "updates-policy",
+                        self.update_policy(library, enabled, cx),
+                    ))
                 })
                 .child(div().h(px(1.)).bg(rgb(ui.line)))
                 .child(self.update_results(
@@ -131,6 +136,7 @@ impl Workspace {
         panel(ui).flex_1().child(
             div()
                 .id("plugin-updates-scroll")
+                .track_scroll(&self.settings.updates_scroll)
                 .min_h_0()
                 .flex_1()
                 .overflow_y_scroll()

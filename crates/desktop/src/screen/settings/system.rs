@@ -94,21 +94,26 @@ impl Workspace {
                         })),
                 )
             });
+        let follow = |id: &'static str, row| focus_row(&self.settings.system_scroll, id, row);
         let content = column()
             .gap(px(18.))
             .p(px(22.))
-            .child(heading)
+            .child(follow("system-heading", heading))
             .child(rule(ui))
-            .child(self.login_controls(lang, cx))
+            .child(follow("system-login", self.login_controls(lang, cx)))
             .child(rule(ui))
-            .child(self.receipt_controls(lang, controls.tray, cx))
+            .child(follow(
+                "system-receipt",
+                self.receipt_controls(lang, controls.tray, cx),
+            ))
             .child(rule(ui))
-            .child(tray)
+            .child(follow("system-tray", tray))
             .child(rule(ui))
-            .child(shortcut);
+            .child(follow("system-shortcut", shortcut));
         panel(ui).flex_1().child(
             div()
                 .id("system-scroll")
+                .track_scroll(&self.settings.system_scroll)
                 .min_h_0()
                 .flex_1()
                 .overflow_y_scroll()

@@ -29,11 +29,14 @@ impl Workspace {
         if let Some(error) = &self.settings.error {
             card = card.child(ui.text(error.clone()).text_color(rgb(ui.danger)));
         }
+        let scroll = &self.settings.scroll;
         if let Some(path) = self.settings.applications.candidate.clone() {
             let original = path.clone();
             return card
                 .child(ui.text(path.display().to_string()).whitespace_normal())
-                .child(
+                .child(focus_row(
+                    scroll,
+                    "settings-confirm-application",
                     row()
                         .gap(px(10.))
                         .child(
@@ -69,11 +72,13 @@ impl Workspace {
                                 },
                             )),
                         ),
-                );
+                ));
         }
         for app in snapshot.applications.iter() {
             let id = app.id;
-            card = card.child(
+            card = card.child(focus_row(
+                scroll,
+                format!("settings-app-{id}"),
                 row()
                     .gap(px(12.))
                     .child(
@@ -96,9 +101,11 @@ impl Workspace {
                             cx.listener(move |this, _, w, cx| this.remove_application(id, w, cx)),
                         ),
                     ),
-            );
+            ));
         }
-        card.child(
+        card.child(focus_row(
+            scroll,
+            "settings-choose-application",
             row().child(
                 ui.button(
                     "choose-local-app",
@@ -111,6 +118,6 @@ impl Workspace {
                 )
                 .on_click(cx.listener(|this, _, w, cx| this.pick_application(w, cx))),
             ),
-        )
+        ))
     }
 }

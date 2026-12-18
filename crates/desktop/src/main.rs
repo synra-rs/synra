@@ -20,6 +20,7 @@ mod screen;
 #[cfg(feature = "smoke")]
 mod smoke;
 mod source;
+mod viewport;
 mod workspace;
 
 use anyhow::{Result, ensure};

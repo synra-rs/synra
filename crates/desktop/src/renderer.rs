@@ -2,7 +2,7 @@
 mod action;
 mod editors;
 mod updates;
-mod viewport;
+use crate::viewport;
 pub(crate) use editors::Editors;
 use gpui::{AnyElement, App, Div, Focusable, Window, div, prelude::*, px};
 use synra_host::view::{Component, View};

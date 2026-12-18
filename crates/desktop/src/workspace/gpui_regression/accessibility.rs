@@ -110,6 +110,62 @@ fn focus_and_selection_follow_the_device_and_its_confirmation(cx: &mut TestAppCo
     }
 }
 
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn settings_tab_reveals_actions_without_resetting_manual_scroll(cx: &mut TestAppContext) {
+    use gpui::{px, size};
+    let profile = tempfile::tempdir().unwrap();
+    let config = HostConfig {
+        directory: profile.path().to_owned(),
+        display_name: None,
+        network: Network::Loopback,
+    };
+    let host = Host::start(config.clone()).unwrap();
+    cx.update(|cx| cx.set_global(crate::language::Current(Language::English)));
+    let window = open(cx);
+    let mut visual = VisualTestContext::from_window(window.into(), cx);
+    visual.simulate_accessibility_activation();
+    visual.simulate_resize(size(px(860.), px(620.)));
+    let scroll = window
+        .update(cx, |view, w, cx| {
+            view.page = Page::Settings;
+            view.source = Source::Live(config, Default::default());
+            view.live.snapshot = Some(host.snapshot());
+            view.focus_page(w, cx);
+            cx.notify();
+            view.settings.scroll.clone()
+        })
+        .unwrap();
+    let _ = tree(&mut visual);
+    assert!(scroll.max_offset().y > px(0.));
+    let advance = |visual: &mut VisualTestContext, key: &str, target: &str| {
+        for _ in 0..24 {
+            visual.simulate_keystrokes(key);
+            if focused(&tree(visual), "gpui_focus")["label"] == target {
+                return;
+            }
+        }
+        panic!("could not focus {target}");
+    };
+    let visible = |visual: &mut VisualTestContext, selector| {
+        let _ = tree(visual);
+        let bounds = visual.debug_bounds(selector).unwrap();
+        let viewport = scroll.bounds();
+        bounds.top() >= viewport.top() && bounds.bottom() <= viewport.bottom()
+    };
+    assert!(!visible(&mut visual, "settings-choose-application"));
+    advance(&mut visual, "tab", "Choose a local app…");
+    assert!(visible(&mut visual, "settings-choose-application"));
+    let bottom = scroll.offset();
+    scroll.set_offset(Default::default());
+    let _ = tree(&mut visual);
+    assert_eq!(scroll.offset().y, px(0.));
+    scroll.set_offset(bottom);
+    advance(&mut visual, "shift-tab", "Publisher keys");
+    assert!(visible(&mut visual, "settings-heading"));
+    close(window, cx);
+}
+
 #[gpui::test]
 fn event_dialog_keeps_one_record_and_returns_to_search(cx: &mut TestAppContext) {
     use synra_host::diagnostics::CAPACITY;

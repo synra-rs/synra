@@ -11,6 +11,7 @@ mod system;
 mod theme;
 mod updates;
 use super::*;
+use crate::viewport::focus_row;
 use synra_host::{Host, Snapshot, diagnostics::CAPACITY};
 
 fn health(ui: &Palette, snapshot: &Snapshot, lang: synra_host::Language) -> Div {
@@ -201,15 +202,16 @@ impl Workspace {
                 .on_click(cx.listener(|this, _, w, cx| this.open_updates(w, cx))),
             )
         });
+        let follow = |id: &'static str, content| focus_row(&self.settings.scroll, id, content);
         let page = column()
             .gap(px(if compact { 10. } else { 20. }))
             .px(px(24.))
             .py(px(if compact { 14. } else { 24. }))
-            .child(heading)
-            .child(self.theme_controls(cx))
-            .child(self.language_controls(cx))
+            .child(follow("settings-heading", heading))
+            .child(follow("settings-theme", self.theme_controls(cx)))
+            .child(follow("settings-language", self.language_controls(cx)))
             .child(div().h(px(1.)).bg(rgb(ui.line)))
-            .child(self.device_name(snapshot, cx))
+            .child(follow("settings-name", self.device_name(snapshot, cx)))
             .child(div().h(px(1.)).bg(rgb(ui.line)))
             .child(
                 column()
@@ -218,7 +220,7 @@ impl Workspace {
                         ui.text(lang.text("设备 ID", "Device ID"))
                             .font_weight(FontWeight::SEMIBOLD),
                     )
-                    .child(self.local_device_id(snapshot, cx))
+                    .child(follow("settings-id", self.local_device_id(snapshot, cx)))
                     .child(ui.caption(if snapshot.devices_unavailable() {
                         lang.text(
                             "暂时无法读取配对信息，请在设备页重试。",
@@ -235,7 +237,8 @@ impl Workspace {
                     })),
             )
             .when(self.settings.editor.is_none(), |el| {
-                el.child(div().h(px(1.)).bg(rgb(ui.line))).child(
+                el.child(div().h(px(1.)).bg(rgb(ui.line))).child(follow(
+                    "settings-log",
                     row()
                         .gap(px(12.))
                         .child(
@@ -259,13 +262,15 @@ impl Workspace {
                             )
                             .on_click(cx.listener(|this, _, w, cx| this.open_diagnostics(w, cx))),
                         ),
-                )
+                ))
             })
             .when(
                 self.settings.editor.is_none() && snapshot.plugins.ready,
                 |el| {
-                    el.child(div().h(px(1.)).bg(rgb(ui.line)))
-                        .child(self.audit_retention(snapshot, cx))
+                    el.child(div().h(px(1.)).bg(rgb(ui.line))).child(follow(
+                        "settings-retention",
+                        self.audit_retention(snapshot, cx),
+                    ))
                 },
             );
         #[cfg(windows)]
@@ -276,6 +281,7 @@ impl Workspace {
         panel(ui).flex_1().child(
             div()
                 .id("settings-scroll")
+                .track_scroll(&self.settings.scroll)
                 .min_h_0()
                 .flex_1()
                 .overflow_y_scroll()

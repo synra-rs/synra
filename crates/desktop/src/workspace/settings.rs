@@ -12,6 +12,10 @@ use synra_ui::TextField;
 
 #[derive(Default)]
 pub(crate) struct Settings {
+    pub scroll: gpui::ScrollHandle,
+    pub updates_scroll: gpui::ScrollHandle,
+    #[cfg(windows)]
+    pub system_scroll: gpui::ScrollHandle,
     #[cfg(windows)]
     pub system: bool,
     #[cfg(windows)]

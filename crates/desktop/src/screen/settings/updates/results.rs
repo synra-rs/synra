@@ -57,7 +57,7 @@ impl Workspace {
         let mut checks = library.checks[first..].iter().peekable();
         for plugin in installed {
             let key = plugin.key.clone();
-            let id = key.id.as_str();
+            let id = plugin.key.id.as_str();
             let sources = library.sources.clone();
             let mut detail = column()
                 .min_w_0()
@@ -177,12 +177,14 @@ impl Workspace {
                     }))
                 })
             };
-            body = body.child(
+            body = body.child(focus_row(
+                &self.settings.updates_scroll,
+                format!("updates-row-{id}"),
                 row()
                     .gap(px(12.))
                     .child(detail)
                     .child(actions.child(button)),
-            );
+            ));
         }
         body
     }
