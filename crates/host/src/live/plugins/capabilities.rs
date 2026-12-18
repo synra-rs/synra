@@ -17,6 +17,7 @@ pub enum CapabilityKind {
     WriteLocal,
     WriteClipboard,
     OpenUrl,
+    OpenApplication,
     LocalStorage,
     Devices,
     WatchDevices,
@@ -34,6 +35,7 @@ pub enum CapabilityKind {
 impl CapabilityKind {
     pub(super) fn for_name(name: &str) -> Self {
         match name {
+            "platform:open-path" if cfg!(windows) => Self::OpenApplication,
             "platform:open-url" if cfg!(windows) => Self::OpenUrl,
             "platform:write-clipboard" if cfg!(windows) => Self::WriteClipboard,
             "file:transfer:send" => Self::SendFile,

@@ -5,6 +5,7 @@ use super::{Handler, Network, ReviewAction};
 pub(super) struct Handlers {
     clipboard: Option<Handler>,
     browser: Option<Handler>,
+    application: Option<Handler>,
 }
 
 impl Handlers {
@@ -17,6 +18,7 @@ impl Handlers {
                     clipboard_win::set_clipboard_string(text).is_ok()
                 })),
                 browser: Some(Arc::new(open_link)),
+                application: Some(Arc::new(start_application)),
             };
         }
         #[cfg(not(windows))]
@@ -28,6 +30,7 @@ impl Handlers {
         match action {
             ReviewAction::WriteClipboard => self.clipboard.as_ref(),
             ReviewAction::OpenUrl => self.browser.as_ref(),
+            ReviewAction::OpenApplication => self.application.as_ref(),
         }
     }
 
@@ -36,8 +39,26 @@ impl Handlers {
         match action {
             ReviewAction::WriteClipboard => self.clipboard = Some(handler),
             ReviewAction::OpenUrl => self.browser = Some(handler),
+            ReviewAction::OpenApplication => self.application = Some(handler),
         }
     }
+}
+
+#[cfg(windows)]
+fn start_application(path: &str) -> bool {
+    use std::process::{Command, Stdio};
+    let path = std::path::Path::new(path);
+    let Some(directory) = path.parent() else {
+        return false;
+    };
+    // Only the verified local path reaches this adapter. No arguments or shell.
+    Command::new(path)
+        .current_dir(directory)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .is_ok()
 }
 
 #[cfg(windows)]
@@ -69,4 +90,5 @@ fn isolated_profiles_have_no_native_effects() {
     let handlers = Handlers::new(Network::Loopback);
     assert!(handlers.get(ReviewAction::WriteClipboard).is_none());
     assert!(handlers.get(ReviewAction::OpenUrl).is_none());
+    assert!(handlers.get(ReviewAction::OpenApplication).is_none());
 }

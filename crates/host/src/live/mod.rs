@@ -45,7 +45,7 @@ use synra_core::{DiscoveryService, SharedHost, supervisor::Cancellation};
 use synra_store::SynraDb;
 
 pub use actions::PairingAction;
-pub use approval::{ActionPrompt, ActionReview};
+pub use approval::{ActionPrompt, ActionReview, AppName, MAX_APPLICATIONS};
 pub use attachments::ApprovedFile;
 pub use pointer::PointerAction;
 pub use profile::Profile;

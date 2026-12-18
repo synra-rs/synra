@@ -4,7 +4,7 @@ Android 工程使用 Kotlin 和 Compose。`crates/mobile-ffi` 将共享的 `synr
 
 ## Windows 构建
 
-使用 PowerShell 7、JDK 21、Visual Studio C++ 工具、Rustup 和 Android SDK。设置 `JAVA_HOME` 与 `ANDROID_HOME`。将[对应 Core](https://github.com/synra-rs/synra-core/commit/f3fe00c408cca5a526ff00bc299cdbd5a5e997d3) 放在仓库相邻的 `../synra-core`。安装 SDK Platform 37.0、Build Tools 36.0.0、Platform Tools 与 NDK 28.2.13676358。
+使用 PowerShell 7、JDK 21、Visual Studio C++ 工具、Rustup 和 Android SDK。设置 `JAVA_HOME` 与 `ANDROID_HOME`。将[对应 Core](https://github.com/synra-rs/synra-core/commit/3746734adaf288150f73dc315a7ff559222924bc) 放在仓库相邻的 `../synra-core`。安装 SDK Platform 37.0、Build Tools 36.0.0、Platform Tools 与 NDK 28.2.13676358。
 
 在仓库根目录运行以下命令。生成器使用仓库工具链，Android 动态库使用 Rust 1.99.1。两者从同一个 `Cargo.lock` 读取 UniFFI 0.33.0。
 

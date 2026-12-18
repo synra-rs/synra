@@ -33,6 +33,7 @@ pub struct Snapshot {
     pub plugins: Arc<super::plugins::PluginLibrary>,
     pub pairing: Option<Pairing>,
     pub pointer: Option<crate::PointerSession>,
+    pub applications: Arc<[super::AppName]>,
     pub approval: Option<super::ActionPrompt>,
     pub notice: Option<Event>,
 }
@@ -47,6 +48,7 @@ impl Snapshot {
             && Arc::ptr_eq(&self.plugins, &old.plugins)
             && self.pointer == old.pointer
             && self.approval == old.approval
+            && Arc::ptr_eq(&self.applications, &old.applications)
             && self.alerts == old.alerts
             && self.transfers.len() == old.transfers.len()
             && self
@@ -133,6 +135,7 @@ impl Snapshot {
             nearby: Arc::new(nearby),
             transfers,
             alerts,
+            applications: state.approval.names(),
             plugins: state.library.lock().clone(),
             pairing: if unavailable { None } else { desk.pending() },
             pointer: state.pointer_snapshot(),
@@ -236,6 +239,7 @@ impl Hub {
             pairing: None,
             pointer: None,
             approval: None,
+            applications: Arc::default(),
             transfers,
             plugins: Arc::default(),
             nearby: Arc::default(),
@@ -266,6 +270,7 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
                 revision,
                 transfers,
                 alerts,
+                applications: state.approval.names(),
                 plugins: state.library.lock().clone(),
                 ..(*previous).clone()
             });

@@ -8,6 +8,7 @@ use crate::{PluginAction::*, PluginKey, PluginPage, ReviewAction};
 use serde_json::json;
 use smol::block_on;
 
+mod applications;
 mod approval;
 mod timeout;
 

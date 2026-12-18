@@ -39,7 +39,11 @@ impl State {
         {
             return true;
         }
-        for action in [ReviewAction::WriteClipboard, ReviewAction::OpenUrl] {
+        for action in [
+            ReviewAction::WriteClipboard,
+            ReviewAction::OpenUrl,
+            ReviewAction::OpenApplication,
+        ] {
             if name == action.capability() {
                 return self.approval.available(action);
             }
@@ -118,16 +122,23 @@ impl Host for NativeAccess {
         let Ok(state) = self.state() else {
             return vec![];
         };
-        [
+        let mut capabilities: Vec<_> = [
             "platform:control-pointer",
             "platform:simulate-keys",
             ReviewAction::WriteClipboard.capability(),
             ReviewAction::OpenUrl.capability(),
+            ReviewAction::OpenApplication.capability(),
         ]
         .into_iter()
         .filter(|name| state.supports_plugin_capability(name))
         .map(str::to_owned)
-        .collect()
+        .collect();
+        if state.approval.available(ReviewAction::OpenApplication)
+            && state.events.can_list_applications()
+        {
+            state.approval.append_applications(&mut capabilities);
+        }
+        capabilities
     }
 
     fn log(&self, id: &PluginId, level: &str, text: &str, _: Option<&str>) -> Reply<()> {
@@ -209,6 +220,7 @@ impl Host for NativeAccess {
         let review = match action {
             PlatformAction::WriteClipboard => Some(ReviewAction::WriteClipboard),
             PlatformAction::OpenUrl => Some(ReviewAction::OpenUrl),
+            PlatformAction::OpenPath => Some(ReviewAction::OpenApplication),
             _ => None,
         };
         if let Some(kind) = review {

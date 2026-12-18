@@ -1,4 +1,6 @@
 //! A single profile draft owns focus and any pending navigation.
+#[cfg(windows)]
+mod applications;
 mod profile;
 use super::{Page, Source, Workspace};
 use crate::diagnostics::{Diagnostics, metadata::EventDialog};
@@ -12,6 +14,8 @@ use synra_ui::TextField;
 pub(crate) struct Settings {
     #[cfg(windows)]
     pub system: bool,
+    #[cfg(windows)]
+    pub applications: applications::Applications,
     pub updates: Option<super::updates::Updates>,
     pub publishers: Option<usize>,
     pub diagnostics: Option<Entity<Diagnostics>>,

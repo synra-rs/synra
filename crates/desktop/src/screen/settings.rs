@@ -1,4 +1,6 @@
 //! Profile details and edits for the running host only.
+#[cfg(windows)]
+mod applications;
 mod draft;
 mod language;
 mod name;
@@ -255,6 +257,11 @@ impl Workspace {
                         .child(self.audit_retention(snapshot, cx))
                 },
             );
+        #[cfg(windows)]
+        let page = page.when(self.settings.editor.is_none(), |it| {
+            it.child(div().h(px(1.)).bg(rgb(ui.line)))
+                .child(self.application_controls(snapshot, cx))
+        });
         panel(ui).flex_1().child(
             div()
                 .id("settings-scroll")

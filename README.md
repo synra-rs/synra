@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。将 [Core f3fe00c](https://github.com/synra-rs/synra-core/commit/f3fe00c408cca5a526ff00bc299cdbd5a5e997d3) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用 [SDK 和 CLI c24169f](https://github.com/synra-rs/synra-core/commit/c24169f9c5aa957c11d43c832669438cdfcfb2d8)。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core 3746734](https://github.com/synra-rs/synra-core/commit/3746734adaf288150f73dc315a7ff559222924bc) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用 [SDK 和 CLI c24169f](https://github.com/synra-rs/synra-core/commit/c24169f9c5aa957c11d43c832669438cdfcfb2d8)。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -89,7 +89,11 @@ Starter 的链接页接受 HTTPS 地址，输入和规范化后的网址均不�
 
 剪贴板页接受单行文本，最多 1,024 个 UTF-8 字节。Windows 接收端需要为插件授权 `platform:write-clipboard`。在首页查看来源和正文，再点「写入一次」才会替换系统剪贴板。
 
-链接和剪贴板共用一个待确认位置。请求 30 秒后过期，发送方最多等待 40 秒。超时后请先核实结果。局域网传输未加密，设备 ID 无法证明身份，请在可信网络中使用并当面核对，不要发送密码等敏感内容。
+Windows 接收端可在设置的「允许请求启动的应用」中选择本机 `.exe` 并确认登记，最多 32 个。程序应来自固定磁盘，大小不超过 512 MiB。只登记信任的应用。更新程序后请移除旧条目并重新登记。
+
+授予 `platform:open-path` 后，插件可以把已登记的文件名和编号发给已配对设备。Starter 通过「查询允许打开的应用」取得列表。选择应用后，接收方在首页核对本地路径并点「启动一次」。远端不能提供路径或启动参数。
+
+链接、应用启动和剪贴板共用一个待确认位置。请求 30 秒后过期，发送方最多等待 40 秒。超时后请先核实结果。局域网传输未加密，设备 ID 无法证明身份，请在可信网络中使用并当面核对，不要发送密码等敏感内容。
 
 Starter 等待回执最多 5 秒。对端未安装插件或回执丢失时，页面会恢复操作并提示核实结果。超时后不会自动重发，原操作仍有可能在对端执行。每页用一个计时器处理最多 16 个刷新期限，最远可安排到 60 秒后。提交新计划时整批替换，关闭页面后失效。
 

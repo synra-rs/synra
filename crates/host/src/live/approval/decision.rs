@@ -16,11 +16,7 @@ impl Host {
             .as_ref()
             .filter(|p| p.review.prompt.id == id && !p.approval.remaining().is_zero())
             .context("请求已失效")?;
-        Ok(ActionReview {
-            prompt: request.review.prompt.clone(),
-            text: request.review.text.clone(),
-            origin: request.review.origin.clone(),
-        })
+        Ok(request.review.clone())
     }
 
     pub fn decline_action(&self, id: RequestId) -> Result<()> {
@@ -33,6 +29,30 @@ impl Host {
     }
 
     fn resolve_action(&self, id: RequestId, review: Option<ActionReview>) -> Result<()> {
+        // Reading a large executable must never hold the host command lock. The
+        // file stays write-protected while the live request and grant are rechecked.
+        let verified = if let Some(candidate) = review
+            .as_ref()
+            .filter(|r| r.prompt.action == ReviewAction::OpenApplication)
+        {
+            let app = {
+                let running = self.running.lock();
+                let state = &running.as_ref().context("宿主已停止")?.state;
+                let slot = state.approval.slot.lock();
+                slot.pending
+                    .as_ref()
+                    .filter(|p| {
+                        p.review.prompt == candidate.prompt
+                            && Arc::ptr_eq(&p.review.text, &candidate.text)
+                            && !p.approval.remaining().is_zero()
+                    })
+                    .and_then(|p| p.application.clone())
+                    .context("请求已失效")?
+            };
+            app.verified()
+        } else {
+            None
+        };
         let running = self.running.lock();
         let state = &running.as_ref().context("宿主已停止")?.state;
         let approve = review.is_some();
@@ -71,12 +91,15 @@ impl Host {
         let status = incoming.approval.resolve(approve, |bound| {
             // Do not hold the command lock across a potentially slow OS handoff.
             drop(running);
-            bound == action && handler(&incoming.review.text)
+            bound == action
+                && (action != ReviewAction::OpenApplication || verified.is_some())
+                && handler(&incoming.review.text)
         })?;
         if matches!(status, ActionOutcome::Completed) {
             state.report(match action {
                 ReviewAction::WriteClipboard => Event::ClipboardWritten,
                 ReviewAction::OpenUrl => Event::UrlDispatched,
+                ReviewAction::OpenApplication => Event::ApplicationStarted,
             });
         }
         ensure!(

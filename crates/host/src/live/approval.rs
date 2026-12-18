@@ -9,8 +9,10 @@ use synra_core::plugin_events::ActionApproval;
 use synra_plugin_host::CallError;
 use synra_protocol::{DeviceId, PluginId, RequestId};
 
-use super::{Network, State, plugins::PluginKey};
+use super::{Host, Network, State, plugins::PluginKey};
 
+mod catalog;
+pub use catalog::{AppName, MAX_APPLICATIONS};
 mod content;
 mod decision;
 mod native;
@@ -28,6 +30,7 @@ pub struct ActionPrompt {
     pub plugin: PluginKey,
 }
 
+#[derive(Clone)]
 pub struct ActionReview {
     pub prompt: ActionPrompt,
     pub text: Arc<str>,
@@ -35,6 +38,7 @@ pub struct ActionReview {
 }
 
 struct Incoming {
+    application: Option<catalog::Application>,
     approval: ActionApproval,
     review: ActionReview,
 }
@@ -47,15 +51,25 @@ struct Slot {
 
 pub(super) struct Desk {
     slot: Mutex<Slot>,
+    catalog: Mutex<catalog::Catalog>,
     handlers: Mutex<native::Handlers>,
 }
 
 impl Desk {
-    pub(super) fn new(network: Network) -> Self {
+    pub(super) fn new(network: Network, rows: &[synra_store::ConfigRow]) -> Self {
         Self {
             slot: Mutex::default(),
+            catalog: Mutex::new(catalog::Catalog::load(rows)),
             handlers: Mutex::new(native::Handlers::new(network)),
         }
+    }
+
+    pub(super) fn names(&self) -> Arc<[AppName]> {
+        self.catalog.lock().names.clone()
+    }
+
+    pub(super) fn append_applications(&self, output: &mut Vec<String>) {
+        output.extend(self.catalog.lock().labels());
     }
 
     pub(super) fn available(&self, action: ReviewAction) -> bool {
@@ -116,8 +130,6 @@ impl State {
         if !self.approval.available(action) {
             return Err(denied());
         }
-        let (text, origin) = content::validate(action, text)
-            .ok_or_else(|| CallError::new(CallError::BAD_ARGUMENT, "invalid action content"))?;
         let approval = self
             .events
             .prepare_action(plugin, action)
@@ -143,12 +155,30 @@ impl State {
             },
         };
         let mut slot = self.approval.slot.lock();
+        let invalid = || CallError::new(CallError::BAD_ARGUMENT, "invalid action content");
+        let (text, origin, application) = if action == ReviewAction::OpenApplication {
+            let app = self
+                .approval
+                .catalog
+                .lock()
+                .find(text)
+                .ok_or_else(invalid)?;
+            (
+                Arc::from(app.path()),
+                Some(Arc::from(app.name())),
+                Some(app),
+            )
+        } else {
+            let (value, origin) = content::validate(action, text).ok_or_else(invalid)?;
+            (value, origin, None)
+        };
         let now = Instant::now();
         if slot.pending.is_some() || slot.next.is_some_and(|due| due > now) {
             return Err(CallError::new("busy", "action approval busy"));
         }
         slot.next = Some(now + Duration::from_secs(2));
         slot.pending = Some(Incoming {
+            application,
             approval,
             review: ActionReview {
                 prompt,

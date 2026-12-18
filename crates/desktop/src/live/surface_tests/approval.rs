@@ -17,6 +17,12 @@ fn review_canonical_browser_address_before_dispatch(cx: &mut TestAppContext) {
     exercise(cx, ReviewAction::OpenUrl);
 }
 
+#[gpui::test]
+#[ignore = "requires scripts/starter.ps1"]
+fn register_locally_and_review_application_before_launch(cx: &mut TestAppContext) {
+    exercise(cx, ReviewAction::OpenApplication);
+}
+
 fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
     let package = PathBuf::from(std::env::var_os("SYNRA_STARTER_PACKAGE").unwrap());
     let sender = Session::open(cx, Page::Plugins);
@@ -55,6 +61,27 @@ fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
             .then_some(())
     });
     let (name, mut args, text) = match action {
+        ReviewAction::OpenApplication => {
+            let path = receiver.temp.path().join("Sketch.exe");
+            std::fs::write(&path, b"MZ inert fixture").unwrap();
+            receiver
+                .window
+                .update(cx, |view, w, cx| {
+                    view.navigate(Page::Settings, w, cx);
+                    view.live.snapshot = Some(b.snapshot());
+                    view.settings.applications.candidate = Some(path.clone());
+                    view.confirm_application(&path, w, cx);
+                })
+                .unwrap();
+            cx.run_until_parked();
+            let local = poll(|| b.snapshot().applications.first().cloned());
+            let id = format!("synra-app-{}", local.id);
+            (
+                "starter.apps-open",
+                json!({"appId":id}),
+                path.to_str().unwrap().to_owned(),
+            )
+        }
         ReviewAction::WriteClipboard => (
             "starter.clipboard-write",
             json!({"text":"a".repeat(1024)}),
@@ -89,7 +116,11 @@ fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
             assert_eq!(review.text.as_ref(), text);
             assert_eq!(
                 review.origin.as_deref(),
-                (action == ReviewAction::OpenUrl).then_some("https://example.org")
+                match action {
+                    ReviewAction::OpenUrl => Some("https://example.org"),
+                    ReviewAction::OpenApplication => Some("Sketch.exe"),
+                    ReviewAction::WriteClipboard => None,
+                }
             );
             view.navigate(Page::Devices, w, cx);
             assert!(view.live.approval.text.is_none());

@@ -68,6 +68,7 @@ fn exercise(action: ReviewAction, case: &'static str) -> Result<()> {
     discover(&a, &b)?;
     let (name, mut args, expected) = match action {
         ReviewAction::WriteClipboard => ("starter.clipboard-write", json!({"text":SAMPLE}), SAMPLE),
+        ReviewAction::OpenApplication => unreachable!("covered by the application fixture"),
         ReviewAction::OpenUrl => (
             "starter.open-url",
             json!({"url":"https://EXAMPLE.org:443/中文?q=only-for-review"}),
@@ -160,6 +161,7 @@ fn exercise(action: ReviewAction, case: &'static str) -> Result<()> {
                 == match action {
                     ReviewAction::WriteClipboard => Event::ClipboardWritten,
                     ReviewAction::OpenUrl => Event::UrlDispatched,
+                    ReviewAction::OpenApplication => Event::ApplicationStarted,
                 }
         })
         .count();

@@ -10,6 +10,7 @@ test-peer = ["dep:synra-testkit", "dep:base64", "dep:ed25519-dalek", "dep:flate2
 
 [dependencies]
 url = "2"
+sha2 = "0.10"
 flate2 = { version = "1", optional = true }
 tar = { version = "0.4", optional = true }
 base64 = { version = "0.22", optional = true }

@@ -1,6 +1,7 @@
-use crate::{PluginPage, view::Component};
+use crate::{PageChanges, PluginPage, view::Component};
 use anyhow::Result;
 use smol::block_on;
+use std::time::{Duration, Instant};
 
 pub(super) fn press(page: &mut PluginPage, node: u32) -> Result<()> {
     let click = page
@@ -19,4 +20,28 @@ pub(super) fn text(page: &PluginPage, node: u32) -> String {
         Some(Component::Text(value) | Component::Status(value)) => value.to_string(),
         _ => String::new(),
     }
+}
+
+pub(super) fn result(
+    page: &mut PluginPage,
+    changes: &PageChanges,
+    node: u32,
+    expected: &str,
+) -> Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(7);
+    while !text(page, node).contains(expected) {
+        let changed = block_on(smol::future::race(changes.changed(), async {
+            smol::Timer::at(deadline).await;
+            false
+        }));
+        assert!(
+            changed,
+            "{node}: got {}, expected {expected}",
+            text(page, node)
+        );
+        let fresh = block_on(page.refresh()?);
+        page.apply(fresh)?;
+    }
+    println!("{}", text(page, node));
+    Ok(())
 }

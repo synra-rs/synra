@@ -132,6 +132,10 @@ impl Event {
                 "Check the source, permissions and status in Plugins.",
             ),
             Self::PluginReply => ("Plugin response failed", "Check the connection and retry."),
+            Self::ApplicationStarted => (
+                "Application started",
+                "Each launch request requires separate approval.",
+            ),
             Self::UrlDispatched => (
                 "Link sent to the system",
                 "Check the default browser to see whether the page loaded.",

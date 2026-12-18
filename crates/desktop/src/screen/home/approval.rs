@@ -12,8 +12,18 @@ impl Workspace {
         let ui = current(cx);
         let lang = crate::language::language(cx);
         let id = prompt.id;
-        let link = prompt.action == ReviewAction::OpenUrl;
-        let (heading, reveal, confirm, warning) = if link {
+        let app = prompt.action == ReviewAction::OpenApplication;
+        let (heading, reveal, confirm, warning) = if app {
+            (
+                lang.text("启动应用请求", "Start an app"),
+                lang.text("核对应用", "Review app"),
+                lang.text("启动一次", "Start once"),
+                lang.text(
+                    "请核对本机程序路径。应用更新后需要重新登记。",
+                    "Check the local path. Register the app again after updates.",
+                ),
+            )
+        } else if prompt.action == ReviewAction::OpenUrl {
             (
                 lang.text("打开网页请求", "Open a link"),
                 lang.text("核对网址", "Review URL"),
@@ -66,7 +76,11 @@ impl Workspace {
             let bytes = review.text.len();
             let label = if let Some(origin) = &review.origin {
                 body = body
-                    .child(ui.caption(lang.text("目标网站", "Destination")))
+                    .child(ui.caption(if app {
+                        lang.text("本机应用", "Local app")
+                    } else {
+                        lang.text("目标网站", "Destination")
+                    }))
                     .child(
                         ui.text(origin.to_string())
                             .font_weight(FontWeight::SEMIBOLD)
@@ -74,7 +88,12 @@ impl Workspace {
                             .whitespace_normal()
                             .flex_none(),
                     );
-                crate::localized!(lang, "完整网址 · {bytes} 字节", "Full URL · {bytes} bytes")
+                if app {
+                    lang.text("程序路径（仅本机可见）", "Path (local only)")
+                        .to_owned()
+                } else {
+                    crate::localized!(lang, "完整网址 · {bytes} 字节", "Full URL · {bytes} bytes")
+                }
             } else {
                 crate::localized!(lang, "写入内容 · {bytes} 字节", "Text · {bytes} bytes")
             };

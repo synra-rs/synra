@@ -9,6 +9,7 @@ pub(super) fn validate(action: ReviewAction, text: &str) -> Option<Content> {
     let limit = match action {
         ReviewAction::WriteClipboard => 1024,
         ReviewAction::OpenUrl => 2048,
+        ReviewAction::OpenApplication => return None,
     };
     if text.is_empty() || text.len() > limit || text.trim() != text || text.chars().any(hidden) {
         return None;
@@ -16,10 +17,11 @@ pub(super) fn validate(action: ReviewAction, text: &str) -> Option<Content> {
     match action {
         ReviewAction::WriteClipboard => Some((text.into(), None)),
         ReviewAction::OpenUrl => link(text, limit),
+        ReviewAction::OpenApplication => None,
     }
 }
 
-fn hidden(c: char) -> bool {
+pub(super) fn hidden(c: char) -> bool {
     c.is_control()
         || matches!(c, '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
 }

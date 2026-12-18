@@ -40,6 +40,10 @@ fn ability(lang: synra_host::Language, ui: &Palette, cap: &synra_host::Capabilit
             "在手机前台请求远端输入，需要两端确认",
             "Request remote input from a foreground phone app. Both devices must confirm.",
         ),
+        OpenApplication => lang.text(
+            "共享允许列表中的应用名称和编号，启动前需要本机确认。可在设置中管理列表。",
+            "Share registered app names and IDs. Launches require your approval. Manage the list in Settings.",
+        ),
         OpenUrl => lang.text(
             "允许已配对设备请求打开 HTTPS 链接，每次都需你查看网址并确认",
             "Let paired devices request an HTTPS link. Review each address before opening.",

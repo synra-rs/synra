@@ -98,7 +98,7 @@ impl Host {
             send_report: Mutex::default(),
             outbound_workers: Mutex::default(),
             attachments: Mutex::default(),
-            approval: approval::Desk::new(network),
+            approval: approval::Desk::new(network, &rows),
             compiler: Mutex::default(),
             views: Arc::default(),
             syncing: AtomicBool::new(false),

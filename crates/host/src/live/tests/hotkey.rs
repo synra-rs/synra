@@ -1,10 +1,10 @@
 //! Install the actual independent component twice. Only key output is simulated.
 use super::{
-    panel::{press, text},
+    panel::{press, result, text},
     plugins::{card, install},
     *,
 };
-use crate::{PageChanges, PluginAction::*, PluginKey, PluginPage, view::Component};
+use crate::{PluginAction::*, PluginKey, view::Component};
 use anyhow::Context;
 use smol::block_on;
 use std::time::Instant;
@@ -28,25 +28,6 @@ fn enable(host: &Host, keys: bool) -> Result<PluginKey> {
     let running = card(host, |c| c.active || c.failure.is_some());
     assert!(running.active, "{:?}", running.failure);
     Ok(running.key)
-}
-
-fn result(page: &mut PluginPage, changes: &PageChanges, node: u32, expected: &str) -> Result<()> {
-    let deadline = Instant::now() + Duration::from_secs(7);
-    while !text(page, node).contains(expected) {
-        let changed = block_on(smol::future::race(changes.changed(), async {
-            smol::Timer::at(deadline).await;
-            false
-        }));
-        assert!(
-            changed,
-            "{node}: got {}, expected {expected}",
-            text(page, node)
-        );
-        let fresh = block_on(page.refresh()?);
-        page.apply(fresh)?;
-    }
-    println!("{}", text(page, node));
-    Ok(())
 }
 
 #[test]
