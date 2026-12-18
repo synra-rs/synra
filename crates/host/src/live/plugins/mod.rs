@@ -21,6 +21,7 @@ mod invoke;
 mod management;
 mod packages;
 mod publishers;
+mod review;
 mod runtime;
 mod status;
 mod updates;
@@ -81,13 +82,12 @@ pub enum PluginAction {
     Refresh,
 }
 
-pub(crate) enum Command {
+pub(super) enum Command {
     Activity(PluginKey, audit::Query, Sender<Result<PluginActivity>>),
     View(views::Request),
     Samples(views::Delivery),
     Sweep,
-    #[cfg(feature = "registry")]
-    Downloaded(Box<download::Download>, Sender<Result<()>>),
+    Reviewed(Result<review::Candidate>, Sender<Result<()>>),
     #[cfg(feature = "registry")]
     Checked(
         PluginKey,
@@ -107,6 +107,15 @@ impl Host {
     /// Call from a background task. A bounded queue orders changes with
     /// respect to activation, and an obsolete revision cannot affect a reinstall.
     pub fn manage_plugin(&self, action: PluginAction) -> Result<()> {
+        match action {
+            PluginAction::Review(path) => {
+                return self.prepare_review(|state, db, backend| {
+                    review::local(state, db, backend, &path, None)
+                });
+            }
+            PluginAction::ReviewReceived(id) => return self.review_received(id),
+            _ => {}
+        }
         let (result, wait) = async_channel::bounded(1);
         self.request_plugin(Command::Manage(action, result))?;
         wait.recv_blocking().context("插件服务已停止")?
@@ -155,9 +164,13 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
             Command::View(request) => manager.handle_view(request, state),
             Command::Samples(delivery) => delivery.run(&manager),
             Command::Sweep => {}
-            #[cfg(feature = "registry")]
-            Command::Downloaded(download, reply) => {
-                let result = manager.review_download(state, *download);
+            Command::Reviewed(candidate, reply) => {
+                // Opening the shared runtime also binds remote event delivery.
+                // Publish failures too, so stale publisher confirmations expire.
+                let result = candidate.and_then(|candidate| {
+                    manager.engine(state)?;
+                    manager.present_candidate(candidate)
+                });
                 if result.is_err() {
                     state.journal.record(super::Event::PluginFailed);
                 }
@@ -171,13 +184,7 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
                 let _ = reply.try_send(result);
             }
             Command::Manage(action, reply) => {
-                let changed = !matches!(
-                    action,
-                    PluginAction::Refresh
-                        | PluginAction::Review(_)
-                        | PluginAction::ReviewReceived(_)
-                        | PluginAction::Discard(_)
-                );
+                let changed = !matches!(action, PluginAction::Refresh | PluginAction::Discard(_));
                 let outcome = manager.apply(state, action);
                 if outcome.is_err() {
                     state.journal.record(super::Event::PluginFailed);

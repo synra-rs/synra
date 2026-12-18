@@ -1,14 +1,14 @@
 //! Registry metadata selects a candidate. Only the verified bytes enter the review queue.
 use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
-use synra_core::install::{UnpackedTarball, unpack_published_tarball};
+use synra_core::install::{ReviewedPackage, unpack_published_tarball};
 use synra_plugin_host::registry::Integrity;
 use synra_registry::{RegistryKind, RegistrySource};
 use synra_store::{PluginUpdateCheck, sqlite::now_ms};
 
 use super::{
-    Command, Host, Listing, Manager, PluginKey, State, UpdateStatus, catalog::RegistryReview,
-    check, packages,
+    Host, Listing, Manager, PluginKey, State, UpdateStatus, catalog::RegistryReview, check,
+    packages,
 };
 
 const MAX_ARCHIVE: u64 = 64 * 1024 * 1024;
@@ -38,9 +38,7 @@ pub(crate) struct Download {
     target: Target,
     source: RegistrySource,
     inline: Option<synra_plugin_api::Manifest>,
-    package: UnpackedTarball,
-    // Also cleans up on a closed or full queue and on stale requests.
-    _scratch: tempfile::TempDir,
+    package: ReviewedPackage,
 }
 
 impl Host {
@@ -141,16 +139,18 @@ impl Host {
         )
         .map_err(|e| anyhow::anyhow!("更新包校验失败 · {}", e.stage))?;
         drop(response);
-        let download = Download {
-            target,
-            source,
-            inline: entry.synra,
-            package,
-            _scratch: scratch,
-        };
-        let (reply, wait) = async_channel::bounded(1);
-        self.request_plugin(Command::Downloaded(Box::new(download), reply))?;
-        wait.recv_blocking().context("插件服务已停止")?
+        self.prepare_review(move |_, db, backend| {
+            let package = package
+                .review(db, backend, &source, now_ms(), packages::facts())
+                .map_err(packages::refusal)?;
+            drop(scratch);
+            Ok(super::review::Candidate::Registry(Box::new(Download {
+                target,
+                source,
+                inline: entry.synra,
+                package,
+            })))
+        })
     }
 
     fn update_state(&self, key: &PluginKey) -> Result<Arc<State>> {
@@ -186,11 +186,7 @@ impl Host {
 }
 
 impl Manager {
-    pub(super) fn review_download(&mut self, state: &Arc<State>, download: Download) -> Result<()> {
-        ensure!(
-            !state.plugins_paused && self.pending.is_none(),
-            "无法打开更新审核"
-        );
+    pub(super) fn review_download(&mut self, download: Download) -> Result<()> {
         let (guard, previous) = match &download.target {
             Target::Upgrade(key, expected) => {
                 let (_, _, enabled) = self.current(key.clone())?;
@@ -212,17 +208,7 @@ impl Manager {
                 (RegistryReview::New(item.sources.clone()), None)
             }
         };
-        let backend = self.engine(state)?;
-        let package = download
-            .package
-            .review(
-                &self.db,
-                &backend,
-                &download.source,
-                now_ms(),
-                packages::facts(),
-            )
-            .map_err(packages::refusal)?;
+        let package = download.package;
         let manifest = package.manifest();
         ensure!(
             &manifest.id == download.target.id()

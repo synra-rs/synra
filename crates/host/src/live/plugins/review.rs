@@ -1,0 +1,167 @@
+//! At most one background caller prepares bytes per host. The plugin worker
+//! remains available to process control, guest, expiry and revocation commands.
+use super::{
+    Command, Host, Manager, State,
+    packages::{facts, refusal},
+};
+use crate::live::{TransferState, transfers::IncomingBundle};
+use anyhow::{Context, Result, ensure};
+use std::path::Path;
+use synra_core::install::{PackageSource, ReviewedPackage};
+use synra_plugin_host::Backend;
+use synra_protocol::RequestId;
+use synra_store::{DB_FILE_NAME, SynraDb, sqlite::now_ms};
+
+pub(in crate::live) struct Local {
+    package: ReviewedPackage,
+    label: String,
+    incoming: Option<IncomingBundle>,
+}
+
+pub(in crate::live) enum Candidate {
+    Local(Box<Local>),
+    #[cfg(feature = "registry")]
+    Registry(Box<super::download::Download>),
+}
+
+impl Host {
+    pub(super) fn prepare_review(
+        &self,
+        prepare: impl FnOnce(&State, &SynraDb, &Backend) -> Result<Candidate>,
+    ) -> Result<()> {
+        let _slot = self.reviewing.try_lock().context("正在校验插件包")?;
+        let state = self
+            .running
+            .lock()
+            .as_ref()
+            .context("宿主已停止")?
+            .state
+            .clone();
+        ensure!(
+            !state.plugins_paused && !state.stop.is_cancelled(),
+            "当前不能审核插件"
+        );
+        ensure!(
+            state.library.lock().review.is_none(),
+            "请先处理已有安装请求"
+        );
+        // Hold the profile lease, never the host lock, while reading the selected file.
+        // A read-only connection keeps Wasm compilation outside every shared DB guard.
+        let candidate = {
+            let db = SynraDb::open_read_only(&state.directory.join(DB_FILE_NAME))?;
+            prepare(&state, &db, &state.compiler()?)
+        };
+        ensure!(!state.stop.is_cancelled(), "宿主已停止");
+        let (reply, wait) = async_channel::bounded(1);
+        self.request_plugin(Command::Reviewed(candidate, reply))?;
+        wait.recv_blocking().context("插件服务已停止")?
+    }
+
+    pub(super) fn review_received(&self, id: RequestId) -> Result<()> {
+        self.prepare_review(|state, db, backend| {
+            let transfers = state.transfers.snapshot();
+            let transfer = transfers
+                .iter()
+                .find(|entry| entry.id == id && entry.status == TransferState::Received)
+                .context("未找到已接收的插件包")?;
+            let incoming = transfer.bundle.clone().context("该文件不是同步的插件包")?;
+            incoming.validate(db)?;
+            let path = transfer.saved_path.as_deref().context("未找到插件包")?;
+            local(state, db, backend, path, Some((incoming, transfer.total)))
+        })
+    }
+}
+
+pub(super) fn local(
+    state: &State,
+    db: &SynraDb,
+    backend: &Backend,
+    path: &Path,
+    received: Option<(IncomingBundle, u64)>,
+) -> Result<Candidate> {
+    ensure!(
+        path.extension()
+            .is_some_and(|v| v.eq_ignore_ascii_case("synra")),
+        "请选择 .synra 插件包"
+    );
+    let scratch = tempfile::Builder::new()
+        .prefix(".review-")
+        .tempdir_in(&state.directory)?;
+    let source = match &received {
+        Some((offer, size)) => PackageSource::Received {
+            path,
+            size: *size,
+            digest: &offer.digest,
+        },
+        None => PackageSource::Local(path),
+    };
+    let package = source
+        .review(db, backend, scratch.path(), now_ms(), facts())
+        .map_err(refusal)?;
+    Ok(Candidate::Local(Box::new(Local {
+        package,
+        label: path.display().to_string(),
+        incoming: received.map(|(offer, _)| offer),
+    })))
+}
+
+impl Manager {
+    pub(super) fn present_candidate(&mut self, candidate: Candidate) -> Result<()> {
+        ensure!(self.pending.is_none(), "请先处理已有安装请求");
+        match candidate {
+            Candidate::Local(local) => {
+                let Local {
+                    package,
+                    label,
+                    incoming,
+                } = *local;
+                if let Some(offer) = &incoming {
+                    offer.validate(&self.db)?;
+                }
+                self.present(package, label, incoming, None)
+            }
+            #[cfg(feature = "registry")]
+            Candidate::Registry(download) => self.review_download(*download),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{HostConfig, Network, PluginAction};
+    use std::{sync::mpsc, time::Duration};
+
+    #[test]
+    fn blocked_review_allows_commands_but_refuses_another_review() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let host = Host::start(HostConfig {
+            directory: root.path().to_owned(),
+            network: Network::Loopback,
+            display_name: None,
+        })?;
+        let (entered, ready) = mpsc::channel();
+        let (release, hold) = mpsc::channel();
+        std::thread::scope(|scope| -> Result<()> {
+            let host = &host;
+            let worker = scope.spawn(move || {
+                host.prepare_review(|_, _, _| {
+                    entered.send(())?;
+                    hold.recv_timeout(Duration::from_secs(10))?;
+                    anyhow::bail!("test refusal")
+                })
+            });
+            ready.recv_timeout(Duration::from_secs(10))?;
+            host.manage_plugin(PluginAction::Refresh)?;
+            let second = host.manage_plugin(PluginAction::Review("other.synra".into()));
+            assert!(second.unwrap_err().to_string().contains("正在校验"));
+            release.send(())?;
+            assert_eq!(
+                worker.join().unwrap().unwrap_err().to_string(),
+                "test refusal"
+            );
+            assert!(host.snapshot().plugins.review.is_none());
+            Ok(())
+        })
+    }
+}

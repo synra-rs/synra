@@ -19,8 +19,7 @@ impl Manager {
             "安全模式下仅可停用、撤销权限或卸载插件"
         );
         match action {
-            Review(path) => self.review(state, path, None),
-            ReviewReceived(id) => self.review_received(state, id),
+            Review(_) | ReviewReceived(_) => anyhow::bail!("插件包尚未校验"),
             Discard(token) => self.resolve(token, false),
             Install(token) => self.resolve(token, true),
             Refresh => Ok(()),

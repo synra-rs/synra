@@ -95,6 +95,7 @@ impl Host {
             send_report: Mutex::default(),
             outbound_workers: Mutex::default(),
             attachments: Mutex::default(),
+            compiler: Mutex::default(),
             views: Arc::default(),
             syncing: AtomicBool::new(false),
             directory,
@@ -133,6 +134,7 @@ impl Host {
             running: Mutex::new(Some(running)),
             #[cfg(feature = "registry")]
             checking: Mutex::new(()),
+            reviewing: Mutex::new(()),
             hub,
             appearance,
             journal,

@@ -10,6 +10,18 @@ use synra_store::{DB_FILE_NAME, SynraDb, sqlite::now_ms};
 use super::{Manager, State, access::NativeAccess};
 
 impl State {
+    pub(super) fn compiler(&self) -> Result<Backend> {
+        let mut slot = self.compiler.lock();
+        if let Some(backend) = &*slot {
+            return Ok(backend.clone());
+        }
+        let engine = engine::WasmtimeBackend::new(BackendKind::WasmtimeCranelift)?;
+        let backend = Backend::new(Arc::new(engine));
+        engine::check_enforceable(&backend, &Quota::default())?;
+        *slot = Some(backend.clone());
+        Ok(backend)
+    }
+
     pub(in crate::live) fn revocations(&self) -> Result<RevocationList> {
         match fs::read_to_string(self.directory.join("revocations.json")) {
             Ok(text) => Ok(RevocationList::parse(&text)?),
@@ -56,9 +68,7 @@ impl Manager {
         if let Some(set) = self.runtime.as_ref() {
             return Ok(set.lock().backend().clone());
         }
-        let engine = engine::WasmtimeBackend::new(BackendKind::WasmtimeCranelift)?;
-        let backend = Backend::new(Arc::new(engine));
-        engine::check_enforceable(&backend, &Quota::default())?;
+        let backend = state.compiler()?;
         let access = Arc::new(NativeAccess(Arc::downgrade(state)));
         let views = state.views.clone();
         self.runtime = Some(

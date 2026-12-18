@@ -72,6 +72,7 @@ pub struct Host {
     appearance: Arc<Appearance>,
     journal: Journal,
     running: Mutex<Option<Running>>,
+    reviewing: Mutex<()>,
     #[cfg(feature = "registry")]
     checking: Mutex<()>,
     hub: Arc<Mutex<Hub>>,
@@ -85,6 +86,7 @@ struct Running {
 
 struct State {
     plugins_paused: bool,
+    compiler: Mutex<Option<synra_plugin_host::Backend>>,
     appearance: Arc<Appearance>,
     journal: Journal,
     #[cfg(any(test, feature = "test-peer"))]

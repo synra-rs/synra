@@ -4,6 +4,7 @@ mod devices;
 mod favorites;
 mod files;
 mod incoming;
+mod latency;
 mod notifications;
 mod status;
 mod views;

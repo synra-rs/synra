@@ -1,8 +1,8 @@
 //! Review, commit and remove packages while the runtime is stopped for this plugin.
-use super::{Manager, PackageReview, State, catalog::requested};
-use crate::live::{TransferState, transfers::IncomingBundle};
+use super::{Manager, PackageReview, catalog::requested};
+use crate::live::transfers::IncomingBundle;
 use anyhow::{Context, Result, bail, ensure};
-use std::{fs, path::PathBuf, sync::Arc};
+use std::fs;
 use synra_core::install;
 use synra_plugin_host::verify::HostFacts;
 use synra_protocol::{PluginId, RequestId};
@@ -32,7 +32,7 @@ pub(super) fn refusal(reason: install::InstallRefusal) -> anyhow::Error {
 }
 
 impl IncomingBundle {
-    fn validate(&self, db: &synra_store::SynraDb) -> Result<()> {
+    pub(super) fn validate(&self, db: &synra_store::SynraDb) -> Result<()> {
         ensure!(
             db.paired_device(&self.peer.to_string())?
                 .is_some_and(|row| !row.blocked && row.paired_at_ms == self.paired_at),
@@ -47,56 +47,6 @@ impl IncomingBundle {
 }
 
 impl Manager {
-    pub(super) fn review_received(&mut self, state: &Arc<State>, id: RequestId) -> Result<()> {
-        ensure!(self.pending.is_none(), "请先处理已有安装请求");
-        let transfers = state.transfers.snapshot();
-        let transfer = transfers
-            .iter()
-            .find(|entry| entry.id == id && entry.status == TransferState::Received)
-            .context("未找到已接收的插件包")?;
-        let incoming = transfer.bundle.clone().context("该文件不是同步的插件包")?;
-        incoming.validate(&self.db)?;
-        let path = transfer.saved_path.as_deref().context("未找到插件包")?;
-        self.review(state, path.to_owned(), Some((incoming, transfer.total)))
-    }
-
-    pub(super) fn review(
-        &mut self,
-        state: &Arc<State>,
-        path: PathBuf,
-        received: Option<(IncomingBundle, u64)>,
-    ) -> Result<()> {
-        ensure!(self.pending.is_none(), "请先处理已有安装请求");
-        ensure!(
-            path.is_file()
-                && path
-                    .extension()
-                    .is_some_and(|v| v.eq_ignore_ascii_case("synra")),
-            "请选择 .synra 插件包"
-        );
-        let backend = self.engine(state)?;
-        let scratch = tempfile::Builder::new()
-            .prefix(".review-")
-            .tempdir_in(&state.directory)?;
-        let source = match &received {
-            Some((offer, size)) => install::PackageSource::Received {
-                path: &path,
-                size: *size,
-                digest: &offer.digest,
-            },
-            None => install::PackageSource::Local(&path),
-        };
-        let package = source
-            .review(&self.db, &backend, scratch.path(), now_ms(), facts())
-            .map_err(refusal)?;
-        self.present(
-            package,
-            path.display().to_string(),
-            received.map(|(offer, _)| offer),
-            None,
-        )
-    }
-
     pub(super) fn present(
         &mut self,
         package: install::ReviewedPackage,
@@ -104,6 +54,7 @@ impl Manager {
         incoming: Option<IncomingBundle>,
         registry: Option<super::catalog::RegistryReview>,
     ) -> Result<()> {
+        package.revalidate(&self.db).map_err(refusal)?;
         let manifest = package.manifest();
         if let Some(offer) = &incoming {
             ensure!(
@@ -113,13 +64,6 @@ impl Manager {
                 "插件包与接收时声明的身份或版本不符"
             );
         }
-        ensure!(
-            !self
-                .db
-                .plugin_authority(manifest.id.as_str())?
-                .is_some_and(|a| a.enabled),
-            "请先停用已安装的版本再升级"
-        );
         let card = PackageReview {
             request: RequestId::new(),
             incoming,
