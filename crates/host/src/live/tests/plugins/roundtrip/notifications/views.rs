@@ -72,5 +72,10 @@ fn a_background_trap_invalidates_the_lease_even_without_a_view_request() -> Resu
     assert!(page.refresh().is_err());
     let mut fresh = block_on(host.open_plugin_page(key))?;
     assert!(fresh.activate(&click).is_err());
+    // The host must release the profile even with old UI handles still alive.
+    host.shutdown(LIMIT)?;
+    let restarted = Host::start(profile(&dir, "background-trap"))?;
+    restarted.shutdown(LIMIT)?;
+    dir.close()?;
     Ok(())
 }

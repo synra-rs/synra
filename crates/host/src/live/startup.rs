@@ -7,6 +7,9 @@ use synra_store::{DB_FILE_NAME, sqlite::now_ms};
 
 use super::*;
 
+#[cfg(test)]
+mod tests;
+
 impl Host {
     /// Start off the UI thread. The caller owns the returned host, workers only own its state.
     pub fn start(config: HostConfig) -> Result<Self> {
@@ -127,6 +130,8 @@ impl Host {
         running.spawn("listener", move |state| network::listen(&state, incoming))?;
         running.spawn("discovery", network::discover)?;
         running.spawn("plugins", move |state| plugins::run(&state, &requests))?;
+        #[cfg(test)]
+        tests::before_last_worker(tcp, &running)?;
         running.spawn("event-sender", move |state| {
             plugins::send_events(&state, &deliveries)
         })?;
