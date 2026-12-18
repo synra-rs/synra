@@ -22,6 +22,7 @@ fn action(
 pub(super) fn tools(card: &PluginCard, paused: bool, cx: &mut Context<Workspace>) -> Div {
     let lang = crate::language::language(cx);
     row()
+        .flex_wrap()
         .gap(px(8.))
         .when(card.has_view && !paused, |el| {
             el.child(command(
@@ -48,6 +49,20 @@ pub(super) fn tools(card: &PluginCard, paused: bool, cx: &mut Context<Workspace>
             AuditAction::Open,
             cx,
         ))
+        .when(!paused, |el| {
+            let key = card.key.clone();
+            el.child(
+                current(cx)
+                    .button(
+                        "plugin-updates",
+                        lang.text("插件更新", "Updates"),
+                        ButtonStyle::Quiet,
+                    )
+                    .on_click(
+                        cx.listener(move |this, _, w, cx| this.installed_updates(&key, w, cx)),
+                    ),
+            )
+        })
 }
 
 pub(super) fn report(panel: &Inspection, card: &PluginCard, cx: &mut Context<Workspace>) -> Div {

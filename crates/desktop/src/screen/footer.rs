@@ -31,6 +31,14 @@ impl Workspace {
                 "Ctrl + F  搜索事件      Esc  返回设置",
                 "Ctrl + F  Find events      Esc  Settings",
             )
+        } else if let Some(updates) = &self.settings.updates
+            && updates.editor.is_none()
+        {
+            if updates.returns_to_plugins() {
+                lang.text("Esc  返回插件", "Esc  Back to plugins")
+            } else {
+                lang.text("Esc  返回设置", "Esc  Back to settings")
+            }
         } else if self.page == Page::Settings {
             lang.text(
                 "Ctrl + S  保存设置      Ctrl + 1  首页",

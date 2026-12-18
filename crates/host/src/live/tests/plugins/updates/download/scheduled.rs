@@ -150,8 +150,13 @@ fn manual_check_wins_while_the_scheduled_response_is_in_flight() -> Result<()> {
             &server.index,
             || {
                 host.poll_plugin_updates().unwrap();
-                let manual =
-                    scope.spawn(|| host.check_plugin_update(server.key.clone(), &server.sources));
+                let manual = scope.spawn(|| {
+                    host.check_plugin_update(
+                        server.key.clone(),
+                        &server.sources,
+                        Default::default(),
+                    )
+                });
                 let document = serde_json::json!({"name":ID, "dist-tags":{"latest":"1.0.0"},
                 "versions":{"1.0.0":{"name":ID,"version":"1.0.0","dist":{"tarball":"note.tgz"}}}});
                 respond(

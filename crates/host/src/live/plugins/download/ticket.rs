@@ -1,6 +1,6 @@
 use std::sync::{Arc, OnceLock};
 
-/// Each registry download has one terminal decision. A queued candidate
+/// Each registry check or download has one terminal decision. Its result
 /// still belongs to the original request, even after its window disappears.
 #[derive(Clone, Default)]
 pub struct DownloadTicket(Arc<OnceLock<Decision>>);
@@ -11,7 +11,7 @@ enum Decision {
 }
 
 impl DownloadTicket {
-    /// True only for the first cancellation before the worker accepts the review.
+    /// True only for the first cancellation before the worker accepts the result.
     #[must_use]
     pub fn cancel(&self) -> bool {
         self.0.set(Decision::Cancel).is_ok()
@@ -22,7 +22,7 @@ impl DownloadTicket {
         matches!(self.0.get(), Some(Decision::Cancel))
     }
 
-    pub(super) fn publish(&self) -> bool {
+    pub(in crate::live::plugins) fn publish(&self) -> bool {
         self.0.set(Decision::Publish).is_ok()
     }
 }

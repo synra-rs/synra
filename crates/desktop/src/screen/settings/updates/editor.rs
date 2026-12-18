@@ -7,12 +7,31 @@ impl Workspace {
         let Some(edit) = self.settings.source_edit() else {
             return div();
         };
+        let policy = match library.policy {
+            None => lang.text(
+                "所有插件共用这些来源。后台更新已关闭。",
+                "These sources apply to all plugins. Background updates are off.",
+            ),
+            Some(UpdatePolicy::NotifyOnly) => lang.text(
+                "后台检查会向这些来源发送所有已安装插件的 ID，发现更新时仅通知。",
+                "Background checks send all installed plugin IDs to these sources. Updates only trigger notifications.",
+            ),
+            Some(UpdatePolicy::AutoMinor | UpdatePolicy::AutoAll) => lang.text(
+                "后台检查会向这些来源发送所有已安装插件的 ID，并按设置自动升级符合条件的插件。",
+                "Background checks send all installed plugin IDs to these sources and automatically install eligible updates under your policy.",
+            ),
+            Some(_) => lang.text(
+                "所有插件共用这些来源。请核对当前后台更新策略。",
+                "These sources apply to all plugins. Review your background update policy.",
+            ),
+        };
         let mut body = column()
             .gap(px(14.))
             .child(
                 ui.text(lang.text("按优先级填写来源", "Sources in priority order"))
                     .font_weight(FontWeight::SEMIBOLD),
             )
+            .child(ui.caption(policy))
             .child(ui.caption(lang.text(
                 "空格分隔，留空可清除。仅本机回环地址允许 HTTP。",
                 "Separate with spaces. Leave blank to clear. HTTP is allowed only on loopback.",

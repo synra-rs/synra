@@ -4,6 +4,7 @@ mod list;
 mod pairing;
 mod plugins;
 mod pointer;
+pub(crate) mod registry;
 mod transfer;
 use crate::workspace::Workspace;
 use anyhow::{Result, ensure};

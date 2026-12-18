@@ -1,14 +1,43 @@
 use super::{Page, Source, Workspace, settings::Settings};
-use gpui::{App, Context, Entity, Focusable, Subscription, Task, Window, prelude::*};
+use gpui::{App, Context, Entity, Focusable, Subscription, Window, prelude::*};
 use synra_host::{PluginAction, PluginKey, Snapshot, UpdateSources};
 use synra_ui::TextField;
 
+mod manual;
+
+#[derive(Default)]
+pub(crate) enum Origin {
+    #[default]
+    Settings,
+    Discovery,
+    Installed(PluginKey),
+}
+
 #[derive(Default)]
 pub(crate) struct Updates {
-    pub from_discovery: bool,
+    pub origin: Origin,
+    pub cancelled: bool,
     pub editor: Option<SourceEdit>,
-    pub checking: Option<(PluginKey, Task<()>)>,
+    pub checking: Option<manual::Checking>,
 }
+
+impl Updates {
+    pub fn target(&self) -> Option<&PluginKey> {
+        match &self.origin {
+            Origin::Installed(key) => Some(key),
+            _ => None,
+        }
+    }
+
+    pub fn returns_to_plugins(&self) -> bool {
+        !matches!(self.origin, Origin::Settings)
+    }
+
+    pub fn returns_to_discovery(&self) -> bool {
+        matches!(self.origin, Origin::Discovery)
+    }
+}
+
 pub(crate) struct SourceEdit {
     pub baseline: UpdateSources,
     pub field: Entity<TextField>,
@@ -63,6 +92,7 @@ impl Workspace {
             .preserve_on_escape()
         });
         field.focus_handle(cx).focus(window, cx);
+        updates.cancelled = false;
         updates.editor = Some(SourceEdit {
             baseline,
             _watch: cx.observe(&field, |_, _, cx| cx.notify()),
@@ -113,7 +143,7 @@ impl Workspace {
             .settings
             .updates
             .as_ref()
-            .is_some_and(|u| u.from_discovery)
+            .is_some_and(Updates::returns_to_discovery)
         {
             self.settings = Settings::default();
             self.navigate(Page::Plugins, window, cx);
@@ -171,50 +201,6 @@ impl Workspace {
             })
         });
         self.save_setting(job, window, cx);
-    }
-
-    pub(crate) fn check_update(
-        &mut self,
-        key: PluginKey,
-        baseline: UpdateSources,
-        cx: &mut Context<Self>,
-    ) {
-        let Source::Live(_, slot) = &self.source else {
-            return;
-        };
-        let Some(updates) = &mut self.settings.updates else {
-            return;
-        };
-        if updates.editor.is_some() || updates.checking.is_some() {
-            return;
-        }
-        self.settings.error = None;
-        self.plugins.error = None;
-        let slot = slot.clone();
-        let selected = key.clone();
-        let job = cx.background_executor().spawn(async move {
-            slot.get()
-                .is_some_and(|host| host.check_plugin_update(selected, &baseline).is_ok())
-        });
-        let task = cx.spawn(async move |weak, cx| {
-            let ok = job.await;
-            let _ = weak.update(cx, |this, cx| {
-                let lang = crate::language::language(cx);
-                if let Some(updates) = &mut this.settings.updates {
-                    updates.checking = None;
-                    if !ok {
-                        let message = lang.text(
-                            "检查失败，请核对插件和来源。上次结果保持不变。",
-                            "Check failed. Review the plugin and sources.",
-                        );
-                        this.settings.error = Some(message.into());
-                    }
-                    cx.notify();
-                }
-            });
-        });
-        updates.checking = Some((key, task));
-        cx.notify();
     }
 }
 

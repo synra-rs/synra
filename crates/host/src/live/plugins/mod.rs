@@ -99,7 +99,7 @@ pub(super) enum Command {
     Checked(
         PluginKey,
         Box<synra_store::PluginUpdateCheck>,
-        Option<u64>,
+        check::Origin,
         Sender<Result<()>>,
     ),
     #[cfg(feature = "registry")]
@@ -189,8 +189,8 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
                 let _ = reply.try_send(result);
             }
             #[cfg(feature = "registry")]
-            Command::Checked(key, check, baseline, reply) => {
-                let result = manager.record_check(state, key, *check, baseline);
+            Command::Checked(key, check, origin, reply) => {
+                let result = manager.record_check(state, key, *check, origin);
                 let _ = reply.try_send(result);
             }
             #[cfg(feature = "registry")]

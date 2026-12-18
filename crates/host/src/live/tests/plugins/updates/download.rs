@@ -63,7 +63,7 @@ impl Registry {
         let revision = host.snapshot().plugins.revision;
         thread::scope(|scope| {
             let job = scope.spawn(|| self.metadata());
-            host.check_plugin_update(self.key.clone(), &self.sources)?;
+            host.check_plugin_update(self.key.clone(), &self.sources, Default::default())?;
             job.join().unwrap()
         })?;
         Ok(wait(host, |s| {

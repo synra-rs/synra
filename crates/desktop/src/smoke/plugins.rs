@@ -18,6 +18,7 @@ mod starter;
 mod surface;
 mod sync;
 mod template;
+mod updates;
 
 fn guest(cx: &mut AsyncApp) -> Result<WindowHandle<Workspace>> {
     cx.update(|cx| crate::guest::only_guest(cx))

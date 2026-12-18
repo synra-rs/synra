@@ -72,7 +72,7 @@ impl Workspace {
         self.open_updates(window, cx);
         self.edit_sources(window, cx);
         if let Some(updates) = &mut self.settings.updates {
-            updates.from_discovery = true;
+            updates.origin = crate::workspace::updates::Origin::Discovery;
         }
     }
 

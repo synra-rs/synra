@@ -122,7 +122,7 @@ fn manual_check_falls_back_and_never_installs_the_candidate() -> Result<()> {
         respond(&listener, "/@acme%2Fnote", 404, "", || {})?;
         respond(&listener, "/mirror/@acme/note.json", 200, INDEX, || {})
     });
-    host.check_plugin_update(card.key, &sources)?;
+    host.check_plugin_update(card.key, &sources, Default::default())?;
     worker.join().unwrap()?;
     let snapshot = wait(&host, |s| s.plugins.checks.len() == 1);
     assert_eq!(
@@ -140,6 +140,42 @@ fn manual_check_falls_back_and_never_installs_the_candidate() -> Result<()> {
 }
 
 #[test]
+fn cancelling_a_manual_check_preserves_the_last_result_and_allows_retry() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "cancel-check"))?;
+    let card = install(&host, &plugin_fixture(dir.path(), ID, "1.9.0", &[])?)?;
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let sources = configure(&host, &format!("static:http://{}", listener.local_addr()?))?;
+    let attempt = |cancel: bool, body: &str| -> Result<()> {
+        let ticket = crate::DownloadTicket::default();
+        thread::scope(|scope| -> Result<()> {
+            let job = scope
+                .spawn(|| host.check_plugin_update(card.key.clone(), &sources, ticket.clone()));
+            respond(&listener, "/@acme/note.json", 200, body, || {
+                if cancel {
+                    assert!(ticket.cancel());
+                }
+            })?;
+            assert_eq!(job.join().unwrap().is_err(), cancel);
+            assert!(!ticket.cancel());
+            Ok(())
+        })
+    };
+    attempt(false, INDEX)?;
+    let first = wait(&host, |s| s.plugins.checks.len() == 1);
+    let next = INDEX.replace("1.10.0", "1.11.0");
+    attempt(true, &next)?;
+    host.manage_plugin(Refresh)?;
+    let kept = wait(&host, |s| s.plugins.revision > first.plugins.revision);
+    assert_eq!(kept.plugins.checks[0].available.as_deref(), Some("1.10.0"));
+    attempt(false, &next)?;
+    wait(&host, |s| {
+        s.plugins.checks[0].available.as_deref() == Some("1.11.0")
+    });
+    Ok(())
+}
+
+#[test]
 fn a_slow_registry_cannot_block_management_or_publish_after_reconfiguration() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let host = Host::start(profile(&dir, "stale"))?;
@@ -147,10 +183,11 @@ fn a_slow_registry_cannot_block_management_or_publish_after_reconfiguration() ->
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let sources = configure(&host, &format!("static:http://{}", listener.local_addr()?))?;
     thread::scope(|scope| {
-        let check = scope.spawn(|| host.check_plugin_update(card.key.clone(), &sources));
+        let check = scope
+            .spawn(|| host.check_plugin_update(card.key.clone(), &sources, Default::default()));
         respond(&listener, "/@acme/note.json", 200, INDEX, || {
             assert!(
-                host.check_plugin_update(card.key.clone(), &sources)
+                host.check_plugin_update(card.key.clone(), &sources, Default::default())
                     .is_err()
             );
             configure(&host, "").unwrap();
@@ -190,12 +227,12 @@ fn npm_permissions_are_advisory_and_a_mismatched_package_cannot_replace_the_last
         data["versions"]["1.1.0"]["synra"]["id"] = serde_json::json!("@acme/other");
         respond(&listener, "/@acme%2Fnote", 200, data.to_string(), || {})
     });
-    host.check_plugin_update(card.key.clone(), &sources)?;
+    host.check_plugin_update(card.key.clone(), &sources, Default::default())?;
     let first = wait(&host, |s| !s.plugins.checks.is_empty());
     assert_eq!(first.plugins.checks[0].added, ["storage:local:write"]);
     for _ in 0..2 {
         assert!(
-            host.check_plugin_update(card.key.clone(), &sources)
+            host.check_plugin_update(card.key.clone(), &sources, Default::default())
                 .is_err()
         );
     }
@@ -220,7 +257,8 @@ fn a_pending_http_request_does_not_keep_a_stopped_profile_locked() -> Result<()>
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let sources = configure(&host, &format!("static:http://{}", listener.local_addr()?))?;
     thread::scope(|scope| {
-        let pending = scope.spawn(|| host.check_plugin_update(card.key, &sources));
+        let pending =
+            scope.spawn(|| host.check_plugin_update(card.key, &sources, Default::default()));
         respond(&listener, "/@acme/note.json", 200, INDEX, || {
             host.shutdown(LIMIT).unwrap();
             let reopened = Host::start(config).unwrap();

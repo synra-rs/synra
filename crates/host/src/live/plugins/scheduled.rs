@@ -70,7 +70,7 @@ impl Host {
             let offer = match self.check_registry(
                 card.key.clone(),
                 &current.sources,
-                Some(current.revision),
+                super::check::Origin::Scheduled(current.revision),
             ) {
                 Ok(Some(offer)) => offer,
                 Ok(None) => continue,

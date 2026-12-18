@@ -1,5 +1,5 @@
 use super::*;
-use std::io::{BufRead, BufReader, Write};
+use crate::smoke::registry;
 
 pub(super) fn serve(listener: TcpListener, rounds: usize) -> Result<()> {
     let (package, digest) =
@@ -19,37 +19,5 @@ pub(super) fn serve(listener: TcpListener, rounds: usize) -> Result<()> {
 }
 
 fn reply(listener: &TcpListener, path: &str, body: &[u8]) -> Result<()> {
-    listener.set_nonblocking(true)?;
-    let start = Instant::now();
-    let mut socket = loop {
-        match listener.accept() {
-            Ok((stream, _)) => break stream,
-            Err(e)
-                if e.kind() == std::io::ErrorKind::WouldBlock
-                    && start.elapsed() < Duration::from_secs(6) =>
-            {
-                std::thread::sleep(Duration::from_millis(15))
-            }
-            Err(e) => return Err(e.into()),
-        }
-    };
-    socket.set_nonblocking(false)?;
-    socket.set_read_timeout(Some(Duration::from_secs(2)))?;
-    let mut reader = BufReader::new(&socket);
-    let mut line = String::new();
-    reader.read_line(&mut line)?;
-    ensure!(line.starts_with(&format!("GET {path} ")));
-    loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 || line == "\r\n" {
-            break;
-        }
-    }
-    write!(
-        socket,
-        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        body.len()
-    )?;
-    socket.write_all(body)?;
-    Ok(())
+    registry::respond(registry::request(listener, path)?, body)
 }

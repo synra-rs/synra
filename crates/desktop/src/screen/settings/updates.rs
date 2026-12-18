@@ -8,6 +8,8 @@ impl Workspace {
     pub(super) fn updates_page(&self, library: &PluginLibrary, cx: &mut Context<Self>) -> Div {
         let ui = current(cx);
         let lang = crate::language::language(cx);
+        let updates = self.settings.updates.as_ref();
+        let targeted = updates.is_some_and(|u| u.target().is_some());
         let mut body = column().p(px(22.)).gap(px(16.)).child(
             row()
                 .gap(px(12.))
@@ -19,7 +21,11 @@ impl Workspace {
                         el.child(
                             ui.button(
                                 "updates-back",
-                                lang.text("返回设置", "Back to settings"),
+                                if updates.is_some_and(|u| u.returns_to_plugins()) {
+                                    lang.text("返回插件", "Back to plugins")
+                                } else {
+                                    lang.text("返回设置", "Back to settings")
+                                },
                                 ButtonStyle::Quiet,
                             )
                             .on_click(cx.listener(|this, _, w, cx| this.back_from_edit(w, cx))),
@@ -49,11 +55,7 @@ impl Workspace {
                 );
         } else {
             let paused = self.live.recovery.plugins_paused();
-            let checking = self
-                .settings
-                .updates
-                .as_ref()
-                .is_some_and(|u| u.checking.is_some());
+            let checking = updates.is_some_and(|u| u.checking.is_some());
             let enabled = !paused && !checking && !self.plugins.busy();
             let sources = library.sources.text();
             let label = match sources {
@@ -91,8 +93,12 @@ impl Workspace {
                                 .min_w_0()
                                 .flex_1()
                                 .child(
-                                    ui.text(lang.text("插件来源", "Sources"))
-                                        .font_weight(FontWeight::SEMIBOLD),
+                                    ui.text(if targeted {
+                                        lang.text("所有插件共用的来源", "Sources for all plugins")
+                                    } else {
+                                        lang.text("插件来源", "Sources")
+                                    })
+                                    .font_weight(FontWeight::SEMIBOLD),
                                 )
                                 .child(ui.caption(label.to_owned()).truncate()),
                         )
@@ -111,8 +117,10 @@ impl Workspace {
                             }),
                         ),
                 )
-                .child(div().h(px(1.)).bg(rgb(ui.line)))
-                .child(self.update_policy(library, enabled, cx))
+                .when(!targeted, |el| {
+                    el.child(div().h(px(1.)).bg(rgb(ui.line)))
+                        .child(self.update_policy(library, enabled, cx))
+                })
                 .child(div().h(px(1.)).bg(rgb(ui.line)))
                 .child(self.update_results(
                     library,

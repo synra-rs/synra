@@ -146,7 +146,7 @@ impl Workspace {
             .settings
             .updates
             .as_ref()
-            .is_some_and(|u| u.from_discovery)
+            .is_some_and(|u| u.returns_to_plugins())
         {
             self.navigate(Page::Plugins, window, cx);
         } else if self.leave_settings(Target::Page(Page::Settings), cx) {
@@ -218,7 +218,7 @@ impl Workspace {
                     this.settings
                         .updates
                         .as_ref()
-                        .filter(|u| u.from_discovery)
+                        .filter(|u| u.returns_to_discovery())
                         .map(|_| Target::Page(Page::Plugins))
                 });
                 if next.is_none()

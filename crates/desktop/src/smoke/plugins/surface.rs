@@ -180,6 +180,7 @@ pub(super) async fn run(
     reloaded(view, cx, &before).await?;
     draw(cx, "reloaded.png")?;
     println!("OK: explicit reload, safe Enter, Escape cancellation and preserved pin");
+    updates::run(view, cx, &draw, &click, &key).await?;
     home::disable(view, cx, &draw, &click, &key).await?;
     println!("OK: real SDK guest, native controls, keyboard activation, close and reopen");
     Ok(())
