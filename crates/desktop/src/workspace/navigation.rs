@@ -63,6 +63,10 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
+        if self.settings.event.is_some() {
+            self.event_dialog_key(event, window, cx);
+            return;
+        }
         if self.live.confirm.is_some() {
             self.device_dialog_key(event, window, cx);
             return;
@@ -113,6 +117,13 @@ impl Workspace {
             return;
         }
         match key.key.as_str() {
+            "enter" if key.modifiers.secondary(cx) && self.settings.diagnostics.is_some() => {
+                if !event.is_held
+                    && let Some(log) = &self.settings.diagnostics
+                {
+                    log.update(cx, |panel, cx| panel.inspect_current(cx));
+                }
+            }
             "enter" if searching && !event.is_held => self.search_plugins(false, window, cx),
             #[cfg(windows)]
             "escape" if self.settings.system => self.show_system(false, window, cx),

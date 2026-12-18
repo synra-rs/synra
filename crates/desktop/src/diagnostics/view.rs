@@ -112,7 +112,21 @@ impl Diagnostics {
             .when(expanded, |el| el.bg(rgb(ui.raised)))
             .child(line)
             .when(expanded, |el| {
-                el.child(ui.caption(info.detail).pl(px(284.)).pb(px(10.)))
+                el.child(
+                    row()
+                        .gap(px(12.))
+                        .pl(px(92.))
+                        .pb(px(8.))
+                        .child(ui.caption(info.detail).flex_1().min_w_0())
+                        .child(
+                            ui.button(
+                                format!("inspect-{id}"),
+                                lang.text("事件信息 · Ctrl+Enter", "Event info · Ctrl+Enter"),
+                                ButtonStyle::Quiet,
+                            )
+                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(entry))),
+                        ),
+                )
             })
     }
 

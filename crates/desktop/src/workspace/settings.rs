@@ -1,7 +1,7 @@
 //! A single profile draft owns focus and any pending navigation.
 mod profile;
 use super::{Page, Source, Workspace};
-use crate::diagnostics::Diagnostics;
+use crate::diagnostics::{Diagnostics, metadata::EventDialog};
 use crate::model::search::Target;
 use gpui::{App, Context, Entity, Focusable, Subscription, Task, Window, prelude::*};
 pub(crate) use profile::Field;
@@ -15,6 +15,8 @@ pub(crate) struct Settings {
     pub updates: Option<super::updates::Updates>,
     pub publishers: Option<usize>,
     pub diagnostics: Option<Entity<Diagnostics>>,
+    pub event: Option<EventDialog>,
+    inspection: Option<Subscription>,
     pub editor: Option<profile::ProfileEditor>,
     pub destination: Option<Target>,
     pub error: Option<String>,
@@ -69,12 +71,38 @@ impl Workspace {
             return;
         };
         let Some(host) = slot.get() else { return };
-        let log = self
-            .settings
-            .diagnostics
-            .get_or_insert_with(|| cx.new(|cx| Diagnostics::new(host.diagnostics(), cx)));
+        self.show_journal(host.diagnostics(), window, cx);
+    }
+
+    pub(super) fn show_journal(
+        &mut self,
+        journal: synra_host::diagnostics::Journal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let log = self.settings.diagnostics.get_or_insert_with(|| {
+            let log = cx.new(|cx| Diagnostics::new(journal, cx));
+            self.settings.inspection = Some(cx.subscribe_in(&log, window, Self::inspect_event));
+            log
+        });
         log.read(cx).search.focus_handle(cx).focus(window, cx);
         cx.notify();
+    }
+
+    fn inspect_event(
+        &mut self,
+        log: &Entity<Diagnostics>,
+        entry: &synra_host::diagnostics::Entry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.settings.diagnostics.as_ref() == Some(log)
+            && self.palette.is_none()
+            && self.settings.event.is_none()
+        {
+            self.settings.event = Some(EventDialog::new(*entry, window, cx));
+            cx.notify();
+        }
     }
 
     #[cfg(windows)]
@@ -85,6 +113,8 @@ impl Workspace {
     }
 
     pub(crate) fn close_diagnostics(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings.inspection = None;
+        self.settings.event = None;
         self.settings.diagnostics = None;
         self.focus_page(window, cx);
         cx.notify();

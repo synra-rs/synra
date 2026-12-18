@@ -1,6 +1,7 @@
 mod browser;
 mod detail;
 mod device_dialog;
+mod event_dialog;
 mod footer;
 mod home;
 #[cfg(windows)]
@@ -31,6 +32,18 @@ fn trust(card: &DeviceCard, lang: synra_host::Language) -> (&'static str, Tone) 
     } else {
         (lang.text("未配对", "Unpaired"), Tone::Neutral)
     }
+}
+
+fn modal_layer(modal: impl IntoElement) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(gpui::rgba(0x09071499))
+        .occlude()
+        .child(modal)
 }
 
 fn panel(ui: &Palette) -> Div {
@@ -215,7 +228,10 @@ impl Render for Workspace {
         #[cfg(windows)]
         if matches!(self.source, crate::Source::Live(..)) {
             root = root.on_drop(cx.listener(|this, files: &gpui::ExternalPaths, _, cx| {
-                if this.palette.is_none() && this.live.confirm.is_none() {
+                if this.palette.is_none()
+                    && this.live.confirm.is_none()
+                    && this.settings.event.is_none()
+                {
                     this.drop_package(files.paths(), cx);
                 }
             }));
@@ -254,6 +270,9 @@ impl Render for Workspace {
         let root = root.child(self.footer(ui, lang));
         if let Some(dialog) = &self.live.confirm {
             return root.child(self.device_dialog(dialog, cx));
+        }
+        if let Some(dialog) = &self.settings.event {
+            return root.child(self.event_dialog(dialog, cx));
         }
         if let Some(palette) = &mut self.palette {
             palette.painted = true;

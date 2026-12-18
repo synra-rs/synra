@@ -2,6 +2,7 @@
 #[cfg(all(windows, feature = "smoke"))]
 pub(crate) mod check;
 mod export;
+pub(crate) mod metadata;
 mod rows;
 mod view;
 

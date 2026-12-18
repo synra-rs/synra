@@ -1,6 +1,6 @@
 use super::*;
 use crate::workspace::device::{Change, DeviceDialog};
-use gpui::{Role, rgba};
+use gpui::Role;
 
 impl Workspace {
     pub(super) fn device_dialog(&self, dialog: &DeviceDialog, cx: &mut Context<Self>) -> Div {
@@ -64,14 +64,6 @@ impl Workspace {
             )
             .child(ui.text(message))
             .child(row().gap(px(8.)).justify_end().child(cancel).child(apply));
-        div()
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(rgba(0x09071499))
-            .occlude()
-            .child(modal)
+        modal_layer(modal)
     }
 }

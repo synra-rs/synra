@@ -60,6 +60,7 @@ impl Workspace {
 
     pub(crate) fn can_search(&self) -> bool {
         matches!(self.source, Source::Live(..))
+            && self.settings.event.is_none()
             && self.settings.destination.is_none()
             && self.settings.saving.is_none()
             && self.live.confirm.is_none()

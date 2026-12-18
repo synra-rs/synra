@@ -109,3 +109,74 @@ fn focus_and_selection_follow_the_device_and_its_confirmation(cx: &mut TestAppCo
         close(window, cx);
     }
 }
+
+#[gpui::test]
+fn event_dialog_keeps_one_record_and_returns_to_search(cx: &mut TestAppContext) {
+    use synra_host::diagnostics::CAPACITY;
+    let profile = tempfile::tempdir().unwrap();
+    let config = HostConfig {
+        directory: profile.path().to_owned(),
+        display_name: Some("private-test-name".into()),
+        network: Network::Loopback,
+    };
+    let host = Host::start(config.clone()).unwrap();
+    let journal = host.diagnostics();
+    for lang in [Language::Chinese, Language::English] {
+        cx.update(|cx| cx.set_global(crate::language::Current(lang)));
+        let window = open(cx);
+        let mut visual = VisualTestContext::from_window(window.into(), cx);
+        visual.simulate_accessibility_activation();
+        journal.mark_home_ready();
+        window
+            .update(cx, |view, w, cx| {
+                view.page = Page::Settings;
+                view.source = Source::Live(config.clone(), Default::default());
+                view.live.snapshot = Some(host.snapshot());
+                view.show_journal(journal.clone(), w, cx);
+            })
+            .unwrap();
+        let _ = tree(&mut visual);
+        visual.simulate_keystrokes("ctrl-enter");
+        let dialog = tree(&mut visual);
+        let heading = lang.text("事件信息", "Event info");
+        let info = named(&dialog, "Dialog", heading);
+        let captured = info["description"].as_str().unwrap();
+        assert!(!captured.contains("private-test-name"));
+        assert_eq!(
+            focused(&dialog, "gpui_focus")["label"],
+            lang.text("关闭", "Close")
+        );
+        for _ in 0..=CAPACITY {
+            journal.mark_home_ready();
+        }
+        window
+            .update(cx, |view, _, cx| {
+                view.show_diagnostics(false, cx);
+                view.show_diagnostics(true, cx);
+                let id = view.settings.event.as_ref().unwrap().entry.id;
+                assert!(journal.after(0).first().unwrap().id > id);
+            })
+            .unwrap();
+        visual.simulate_keystrokes("ctrl-k ctrl-1 tab");
+        let overlay = tree(&mut visual);
+        assert_eq!(named(&overlay, "Dialog", heading)["description"], captured);
+        assert_eq!(
+            focused(&overlay, "gpui_focus")["label"],
+            lang.text("复制此事件", "Copy event")
+        );
+        visual.simulate_keystrokes("enter");
+        let copy = visual.update(|_, cx| cx.read_from_clipboard().unwrap().text().unwrap());
+        assert_eq!(copy.trim(), captured.trim());
+        visual.simulate_keystrokes("escape");
+        let restored = tree(&mut visual);
+        assert_eq!(focused(&restored, "gpui_focus")["role"], "TextInput");
+        visual.simulate_keystrokes("escape");
+        window
+            .update(cx, |view, _, _| {
+                assert!(view.settings.diagnostics.is_none() && view.settings.event.is_none());
+                assert_eq!(view.page, Page::Settings);
+            })
+            .unwrap();
+        close(window, cx);
+    }
+}
