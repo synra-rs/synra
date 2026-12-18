@@ -2,6 +2,10 @@ mod command;
 mod host_slot;
 #[cfg(all(test, feature = "smoke"))]
 mod settings_tests;
+#[cfg(all(test, feature = "smoke"))]
+mod surface_tests;
+#[cfg(all(test, feature = "smoke"))]
+mod test_session;
 mod updates;
 
 use gpui::{Context, Task, px};

@@ -27,15 +27,47 @@ impl Workspace {
         }
     }
 
-    pub(crate) fn open_surface(&mut self, key: PluginKey, cx: &mut Context<Self>) {
+    // A rendered click may arrive after navigation or after the first open
+    // completed. Never close the current session to service a stale click.
+    fn can_open_surface(&self, key: &PluginKey) -> bool {
+        self.page == crate::workspace::Page::Plugins
+            && self.palette.is_none()
+            && !self.live.recovery.plugins_paused()
+            && !self.plugins.busy()
+            && !self.plugins.discovering()
+            && self.plugins.surface.is_none()
+            && self.plugins.confirm.is_none()
+            && self.plugins.draft.is_none()
+            && self.plugins.inspection.is_none()
+            && self.plugins.choosing.is_none()
+            && self.plugins.sync.is_none()
+            && self.live.snapshot.as_ref().is_some_and(|snapshot| {
+                let library = &snapshot.plugins;
+                library.ready
+                    && library.review.is_none()
+                    && self
+                        .installed
+                        .index
+                        .current(library)
+                        .is_some_and(|card| card.key == *key && card.active && card.has_view)
+            })
+    }
+
+    pub(crate) fn open_surface(
+        &mut self,
+        key: PluginKey,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
         let lang = crate::language::language(cx);
         let Source::Live(_, slot) = &self.source else {
             return;
         };
-        if self.plugins.busy() {
+        if !self.can_open_surface(&key) {
             return;
         }
         let slot = slot.clone();
+        self.focus_page(window, cx);
         self.plugins.clear_draft();
         self.plugins.error = None;
         self.plugins.page_request = Some(cx.spawn(async move |weak, cx| {
@@ -48,13 +80,16 @@ impl Workspace {
             let _ = weak.update(cx, |this, cx| {
                 this.plugins.page_request = None;
                 match result {
-                    Ok(mut page) => {
+                    Ok(mut page)
+                        if this.can_open_surface(page.key()) && page.session().is_some() =>
+                    {
                         if let Some(changes) = page.take_changes() {
                             this.watch_surface(changes, cx);
                         }
                         this.plugins.editors.reconcile(Some(&page), cx);
                         this.plugins.surface = Some(page);
                     }
+                    Ok(_) => (), // Drop the lease if the selected plugin changed while opening.
                     Err(error) => this.plugins.error = Some(error.to_string()),
                 }
                 cx.notify();

@@ -218,8 +218,7 @@ impl Workspace {
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
-                                this.focus_page(window, cx);
-                                this.open_surface(key.clone(), cx);
+                                this.open_surface(key.clone(), window, cx);
                             },
                         )),
                     ),

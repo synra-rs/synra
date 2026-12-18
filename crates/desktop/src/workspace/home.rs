@@ -48,8 +48,7 @@ impl Workspace {
             card.active && card.approved && card.enabled && !self.live.recovery.plugins_paused();
         self.follow_target(Target::Plugin(key.clone()), window, cx);
         if open && self.page == Page::Plugins {
-            self.focus_page(window, cx);
-            self.open_surface(key.clone(), cx);
+            self.open_surface(key.clone(), window, cx);
         }
     }
 

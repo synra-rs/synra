@@ -1,63 +1,15 @@
 //! Settings navigation with a real, isolated profile and deterministic GPUI input.
-use super::*;
+use super::test_session::Session;
 use crate::{
     model::search::{Section, Target},
     workspace::{Field, Page},
 };
 use gpui::{EntityInputHandler, Focusable, TestAppContext, VisualTestContext};
 use std::time::{Duration, Instant};
-use synra_host::{Catalog, HostConfig, Network};
-
-struct Session {
-    window: gpui::WindowHandle<Workspace>,
-    slot: Arc<HostSlot>,
-    _temp: tempfile::TempDir,
-}
-
-impl Session {
-    fn open(cx: &mut TestAppContext) -> Self {
-        let temp = tempfile::tempdir().unwrap();
-        let config = HostConfig {
-            directory: temp.path().into(),
-            network: Network::Loopback,
-            display_name: None,
-        };
-        let slot = Arc::new(HostSlot::default());
-        crate::source::reserve(&config, &slot).unwrap();
-        drop(slot.start(Default::default()).unwrap());
-        let host = slot.get().unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !host.snapshot().plugins.ready {
-            assert!(Instant::now() < deadline);
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let window =
-            cx.add_window(|w, cx| Workspace::new(Source::Local(Catalog::Sample(2)), w, cx));
-        cx.run_until_parked();
-        window
-            .update(cx, |view, w, cx| {
-                view.source = Source::Live(config, slot.clone());
-                view.live.snapshot = Some(host.snapshot());
-                view.navigate(Page::Settings, w, cx);
-            })
-            .unwrap();
-        Self {
-            window,
-            slot,
-            _temp: temp,
-        }
-    }
-
-    fn close(self, cx: &mut TestAppContext) {
-        self.window.update(cx, |_, w, _| w.remove_window()).unwrap();
-        cx.run_until_parked();
-        self.slot.shutdown().unwrap();
-    }
-}
 
 #[gpui::test]
 fn escape_preserves_drafts_and_repeated_navigation_keeps_the_first_target(cx: &mut TestAppContext) {
-    let session = Session::open(cx);
+    let session = Session::open(cx, Page::Settings);
     let window = session.window;
     for (section, value) in [
         (Section::Name, "Desk"),
@@ -110,7 +62,7 @@ fn escape_preserves_drafts_and_repeated_navigation_keeps_the_first_target(cx: &m
 
 #[gpui::test]
 fn a_failed_rename_preserves_the_target_until_the_user_decides(cx: &mut TestAppContext) {
-    let session = Session::open(cx);
+    let session = Session::open(cx, Page::Settings);
     let window = session.window;
     let target = Target::Setting(Section::Updates);
     window
@@ -150,7 +102,7 @@ fn a_failed_rename_preserves_the_target_until_the_user_decides(cx: &mut TestAppC
 
 #[gpui::test]
 fn a_corrected_source_saves_before_following_the_pending_section(cx: &mut TestAppContext) {
-    let session = Session::open(cx);
+    let session = Session::open(cx, Page::Settings);
     let window = session.window;
     let target = Target::Setting(Section::Name);
     let field = window
