@@ -12,6 +12,7 @@ pub(super) use host_slot::HostSlot;
 pub(super) struct Live {
     pub snapshot: Option<Arc<Snapshot>>,
     pub starting: bool,
+    restore_selection: Option<(synra_host::RequestId, synra_host::DeviceId)>,
     pub recovery: synra_host::Recovery,
     pub acknowledging: Option<Task<()>>,
     pub ack_failed: bool,
@@ -99,7 +100,7 @@ impl Workspace {
                         }) {
                             this.live.pointer_review = None;
                         }
-                        this.replace_devices(snapshot.devices.clone(), snapshot.nearby.clone());
+                        this.follow_devices(&snapshot);
                         if let Some(page) = &this.plugins.surface
                             && (page.session().is_none()
                                 || !snapshot
@@ -170,6 +171,28 @@ impl Workspace {
             });
         }));
         cx.notify();
+    }
+
+    fn follow_devices(&mut self, snapshot: &Snapshot) {
+        if snapshot.devices_unavailable() {
+            self.live.confirm = None;
+            if let Some(selected) = self.devices.current()
+                && self
+                    .live
+                    .snapshot
+                    .as_ref()
+                    .is_some_and(|old| old.epoch == snapshot.epoch)
+            {
+                self.live.restore_selection = Some((snapshot.epoch, selected.device_id));
+            }
+        }
+        self.replace_devices(snapshot.devices.clone(), snapshot.nearby.clone());
+        if !snapshot.devices_unavailable()
+            && let Some((epoch, id)) = self.live.restore_selection.take()
+            && epoch == snapshot.epoch
+        {
+            self.devices.select(id);
+        }
     }
 
     pub(super) fn replace_devices(

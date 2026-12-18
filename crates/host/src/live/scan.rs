@@ -27,6 +27,15 @@ impl Scan {
 }
 
 impl Host {
+    /// Retry local projection without broadcasting or changing the current scan.
+    pub fn retry_devices(&self) -> Result<()> {
+        let running = self.running.lock();
+        let state = &running.as_ref().context("宿主已停止")?.state;
+        ensure!(!state.stop.is_cancelled(), "宿主正在停止");
+        state.invalidate();
+        Ok(())
+    }
+
     /// A second explicit scan replaces the previous burst, sharing its worker.
     pub fn scan(&self) -> Result<()> {
         let running = self.running.lock();

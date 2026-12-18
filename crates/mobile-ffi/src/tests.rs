@@ -4,6 +4,7 @@ mod devices;
 mod hotkey;
 mod packages;
 mod peers;
+mod projection_timing;
 mod publishers;
 mod sync;
 mod touchpad;

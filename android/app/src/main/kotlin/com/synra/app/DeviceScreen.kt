@@ -67,7 +67,11 @@ internal fun Devices(home: Home, state: ScreenState, model: HomeViewModel, openF
             }
         }
         item(key = "heading") {
-            ScanHeader(home.scanRequest, ready) { model.scan(home.epoch, it) }
+            if (home.devicesUnavailable) {
+                OutlinedButton({ model.retryDevices(home.epoch) }, enabled = ready) { Text("重试读取设备") }
+            } else {
+                ScanHeader(home.scanRequest, ready) { model.scan(home.epoch, it) }
+            }
         }
         if (home.devices.isNotEmpty() || query.isNotEmpty() || group != DeviceGroup.ALL) {
             item(key = "search") {
@@ -98,6 +102,7 @@ internal fun Devices(home: Home, state: ScreenState, model: HomeViewModel, openF
                 Text(message, color = if (state.error == null) palette.onSurfaceVariant else palette.error)
             }
         }
+        if (home.devicesUnavailable) return@LazyColumn
         if (devices.isEmpty() && (query.isNotBlank() || group != DeviceGroup.ALL)) {
             item(key = "no-result") {
                 Text("未找到匹配的设备")

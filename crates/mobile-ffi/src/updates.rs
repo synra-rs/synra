@@ -29,6 +29,15 @@ impl Updates {
         Some(Home::from(snapshot.as_ref()))
     }
 
+    /// The caller supplies the last fully applied publication, never a producer-side guess.
+    pub async fn next_after(&self, epoch: String, revision: u64) -> Option<Home> {
+        let snapshot = self.receiver.recv().await.ok()?;
+        if self.cancelled.load(Ordering::Acquire) {
+            return None;
+        }
+        Some(Home::after(&snapshot, &epoch, revision))
+    }
+
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::Release);
         self.receiver.close();

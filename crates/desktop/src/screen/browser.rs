@@ -86,7 +86,14 @@ impl Workspace {
     fn refresh_button(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let lang = crate::language::language(cx);
         let scan = self.live.snapshot.as_ref().and_then(|s| s.scan);
-        let label = if self.live.starting {
+        let retry = self
+            .live
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| s.devices_unavailable());
+        let label = if retry {
+            lang.text("重试读取", "Retry")
+        } else if self.live.starting {
             lang.text("启动中", "Starting")
         } else if scan.is_some() {
             lang.text("取消扫描", "Cancel scan")
@@ -105,7 +112,9 @@ impl Workspace {
         current(cx)
             .button("refresh", label, style)
             .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(request) = scan {
+                if retry {
+                    this.host_command(synra_host::Host::retry_devices, cx);
+                } else if let Some(request) = scan {
                     this.host_command(
                         move |host| {
                             host.cancel_scan(request).map_err(|_| {
@@ -175,7 +184,17 @@ impl Workspace {
             );
         }
         if count == 0 {
-            let message = if self.loading() {
+            let message = if self
+                .live
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| s.devices_unavailable())
+            {
+                lang.text(
+                    "设备资料读取失败，请重试",
+                    "Could not load devices. Try again.",
+                )
+            } else if self.loading() {
                 lang.text("正在读取设备…", "Loading devices…")
             } else if self.error.is_some() {
                 lang.text("请检查错误信息后重试", "Check the error and try again.")

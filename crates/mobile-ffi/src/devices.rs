@@ -40,6 +40,13 @@ impl MobileHost {
             .map_err(|_| MobileError::Unavailable)
     }
 
+    pub fn retry_devices(&self, epoch: String) -> Result<(), MobileError> {
+        self.require_session(&epoch)?;
+        self.host
+            .retry_devices()
+            .map_err(|_| MobileError::Unavailable)
+    }
+
     pub fn start_scan(&self, epoch: String) -> Result<(), MobileError> {
         self.require_session(&epoch)?;
         self.host.scan().map_err(|_| MobileError::Unavailable)

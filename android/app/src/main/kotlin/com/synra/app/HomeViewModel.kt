@@ -39,8 +39,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 var catalog: PluginCatalog? = null
                 try {
                     while (true) {
-                        val next = feed.nextSnapshot() ?: break
-                        if (catalog == null || catalog.revision < next.libraryRevision) {
+                        val previous = state.value.home
+                        val update = if (previous == null) feed.nextSnapshot()
+                            else feed.nextAfter(previous.epoch, previous.revision)
+                        if (update == null) break
+                        val next = if (update.devicesUnchanged) {
+                            update.copy(devices = checkNotNull(previous).devices, devicesUnchanged = false)
+                        } else update
+                        if (previous?.epoch != next.epoch || catalog == null || catalog.revision < next.libraryRevision) {
                             catalog = host.library()
                         }
                         state.update { old ->
@@ -71,6 +77,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun send(epoch: String, action: DeviceAction, id: String) =
         command(epoch, "操作未完成，请核对当前设备和配对请求") { deviceAction(epoch, action, id) }
+
+    fun retryDevices(epoch: String) =
+        command(epoch, "设备资料读取失败，请稍后重试") { this.retryDevices(epoch) }
 
     fun scan(epoch: String, request: String?) {
         val message = if (request == null) "无法启动扫描，请稍后重试" else "本轮扫描已结束或已变化"

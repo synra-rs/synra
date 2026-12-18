@@ -17,6 +17,8 @@ pub struct Snapshot {
     pub local_id: DeviceId,
     pub local_name: String,
     pub name_overridden: bool,
+    /// Revision of the latest device, proximity or read-status change.
+    pub devices_revision: u64,
     pub devices: Arc<[DeviceCard]>,
     pub paired_count: usize,
     /// A manual discovery burst. Only this exact request can be cancelled.
@@ -32,6 +34,10 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    pub fn devices_unavailable(&self) -> bool {
+        self.notice == Some(Event::DeviceRead)
+    }
+
     // Only fields visible to device-list participate. Discovery timestamps, addresses,
     // hidden peers and private management activity must never trigger a guest.
     fn visible_targets(
@@ -78,6 +84,7 @@ impl Snapshot {
                 .iter()
                 .filter(|card| card.paired && !card.blocked)
                 .count(),
+            devices_revision: revision,
             devices: devices.into(),
             scan: state.scan.current(),
             nearby: Arc::new(nearby),
@@ -130,6 +137,14 @@ impl Hub {
         if next.nearby == self.current.nearby {
             next.nearby = self.current.nearby.clone();
         }
+        next.devices_revision = if Arc::ptr_eq(&self.current.devices, &next.devices)
+            && Arc::ptr_eq(&self.current.nearby, &next.nearby)
+            && self.current.devices_unavailable() == next.devices_unavailable()
+        {
+            self.current.devices_revision
+        } else {
+            next.revision
+        };
         let next = Arc::new(next);
         self.subscribers
             .retain(|tx| tx.force_send(next.clone()).is_ok());

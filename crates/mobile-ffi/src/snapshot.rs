@@ -8,6 +8,8 @@ pub struct Home {
     pub local_name: String,
     pub name_max_bytes: u32,
     pub scan_request: Option<String>,
+    pub devices_unavailable: bool,
+    pub devices_unchanged: bool,
     pub devices: Vec<Device>,
     pub packages: Vec<crate::IncomingTransfer>,
     pub files: Vec<crate::IncomingTransfer>,
@@ -54,6 +56,20 @@ impl From<&Pairing> for PairPrompt {
 
 impl From<&Snapshot> for Home {
     fn from(value: &Snapshot) -> Self {
+        Self::project(value, false)
+    }
+}
+
+impl Home {
+    pub(super) fn after(value: &Snapshot, epoch: &str, revision: u64) -> Self {
+        // A skipped publication or a new host always repairs the consumer with a full list.
+        let reuse = revision.checked_add(1) == Some(value.revision)
+            && value.devices_revision <= revision
+            && value.epoch.to_string() == epoch;
+        Self::project(value, reuse)
+    }
+
+    fn project(value: &Snapshot, reuse: bool) -> Self {
         Self {
             epoch: value.epoch.to_string(),
             revision: value.revision,
@@ -73,18 +89,24 @@ impl From<&Snapshot> for Home {
                 .filter(|t| t.is_plugin())
                 .map(Into::into)
                 .collect(),
-            devices: value
-                .devices
-                .iter()
-                .map(|d| Device {
-                    id: d.device_id.to_string(),
-                    name: d.display_name.clone(),
-                    platform: d.platform.clone(),
-                    nearby: value.nearby.contains(&d.device_id),
-                    paired: d.paired,
-                    blocked: d.blocked,
-                })
-                .collect(),
+            devices_unavailable: value.devices_unavailable(),
+            devices_unchanged: reuse,
+            devices: if reuse {
+                Vec::new()
+            } else {
+                value
+                    .devices
+                    .iter()
+                    .map(|d| Device {
+                        id: d.device_id.to_string(),
+                        name: d.display_name.clone(),
+                        platform: d.platform.clone(),
+                        nearby: value.nearby.contains(&d.device_id),
+                        paired: d.paired,
+                        blocked: d.blocked,
+                    })
+                    .collect()
+            },
             pairing: value.pairing.as_ref().map(PairPrompt::from),
             installed_plugins: value.plugins.installed.len() as u32,
             library_revision: value.plugins.revision,
