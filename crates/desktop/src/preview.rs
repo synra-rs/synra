@@ -7,6 +7,7 @@ use synra_ui::{ButtonStyle, column, palette::*, row};
 
 pub struct Preview {
     session: ViewSession,
+    scroll: gpui::ScrollHandle,
     count: u64,
     language: synra_host::Language,
 }
@@ -20,6 +21,7 @@ impl Preview {
     pub fn new(language: synra_host::Language) -> Self {
         let mut preview = Self {
             session: ViewSession::default(),
+            scroll: gpui::ScrollHandle::new(),
             count: 0,
             language,
         };
@@ -81,8 +83,11 @@ impl Preview {
         let panel = renderer::content(
             lang,
             ui,
-            &self.session,
-            &renderer::Editors::default(),
+            renderer::Surface {
+                session: &self.session,
+                editors: &renderer::Editors::default(),
+                scroll: &self.scroll,
+            },
             window,
             cx,
             move |event, _, cx| {
@@ -138,6 +143,7 @@ impl Preview {
                     .child(
                         div()
                             .id("preview-surface")
+                            .track_scroll(&self.scroll)
                             .overflow_y_scroll()
                             .h(px(205.))
                             .p(px(24.))

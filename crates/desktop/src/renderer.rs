@@ -2,23 +2,36 @@
 mod action;
 mod editors;
 mod updates;
+mod viewport;
 pub(crate) use editors::Editors;
-use gpui::{AnyElement, App, Div, Window, div, prelude::*, px};
+use gpui::{AnyElement, App, Div, Focusable, Window, div, prelude::*, px};
 use synra_host::view::{Component, View};
 use synra_host::{Activation, Language, ViewSession};
 use synra_ui::{Tone, column, palette::Palette, row};
 pub(crate) use updates::observe;
 
-pub fn content(
+pub(crate) struct Surface<'a> {
+    pub session: &'a ViewSession,
+    pub editors: &'a Editors,
+    pub scroll: &'a gpui::ScrollHandle,
+}
+
+pub(crate) fn content(
     lang: Language,
     ui: &Palette,
-    session: &ViewSession,
-    editors: &Editors,
+    surface: Surface<'_>,
     window: &mut Window,
     cx: &App,
     dispatch: impl Fn(Activation, &mut Window, &mut App) + 'static + Clone,
 ) -> Div {
-    let root = div().w_full().overflow_hidden();
+    let Surface {
+        session,
+        editors,
+        scroll,
+    } = surface;
+    // The guest lives in a flex column. Keep its natural height so that the
+    // outer viewport can scroll instead of clipping content to one screen.
+    let root = div().w_full().flex_shrink_0().overflow_hidden();
     let Some(view) = session.view() else {
         return root;
     };
@@ -27,6 +40,7 @@ pub fn content(
         ui,
         session,
         editors,
+        reveal: viewport::focus_changed(window, cx).then_some(scroll),
         view,
         dispatch,
     };
@@ -38,6 +52,7 @@ struct Renderer<'a, F> {
     ui: &'a Palette,
     session: &'a ViewSession,
     editors: &'a Editors,
+    reveal: Option<&'a gpui::ScrollHandle>,
     view: &'a View,
     dispatch: F,
 }
@@ -90,7 +105,19 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
                 .into_any_element(),
             control @ Component::EditText { label, .. } => {
                 let field = self.editors.get(node)?.clone();
-                let mut form = column()
+                let mut form = column();
+                if let Some(scroll) = self.reveal
+                    && field.focus_handle(cx).is_focused(window)
+                {
+                    let scroll = scroll.clone();
+                    form = form.on_children_prepainted(move |children, window, cx| {
+                        // Label, editor, optional submit button.
+                        if let Some(bounds) = children.get(1) {
+                            viewport::reveal(&scroll, *bounds, window, cx);
+                        }
+                    });
+                }
+                let mut form = form
                     .id(id)
                     .w_full()
                     .items_start()

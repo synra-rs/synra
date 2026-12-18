@@ -10,30 +10,39 @@ mod tests;
 
 #[derive(Default)]
 struct ActionState {
-    button: Option<(Box<str>, FocusHandle)>,
+    button: Option<(Component, FocusHandle)>,
     last: Option<Activation>,
     generation: u32,
 }
 
 impl ActionState {
     fn follow(&mut self, control: &Component, ready: bool, cx: &App) {
-        let Component::Button {
-            enabled: true,
-            binding,
-            ..
-        } = control
-        else {
+        if !matches!(
+            control,
+            Component::Button { enabled: true, .. }
+                | Component::EditText { .. }
+                | Component::SelectFile { .. }
+        ) {
             self.button = None;
             return;
-        };
+        }
         match &mut self.button {
-            Some((old, focus)) if old == binding => {
+            Some((old, focus)) if same_action(old, control) => {
                 if self.last.is_some() != ready {
                     *focus = focus.clone().tab_stop(ready);
                 }
             }
-            _ => self.button = Some((binding.clone(), cx.focus_handle().tab_stop(ready))),
+            _ => self.button = Some((control.clone(), cx.focus_handle().tab_stop(ready))),
         }
+    }
+}
+
+// A button may relabel itself after a click. For file selection the target
+// matters, and an editor's submit action must follow the same draft identity.
+fn same_action(old: &Component, new: &Component) -> bool {
+    match (old, new) {
+        (Component::Button { binding: a, .. }, Component::Button { binding: b, .. }) => a == b,
+        _ => old == new,
     }
 }
 
@@ -82,6 +91,11 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
             // While the host is reading, keep the focused node in the focus
             // path but give it no listener and no new tab stop.
             button = button.track_focus(&focus);
+            if let Some(scroll) = self.reveal
+                && focus.is_focused(window)
+            {
+                button = button.child(super::viewport::button_marker(scroll.clone()));
+            }
         }
         if let Some(event) = event {
             let dispatch = self.dispatch.clone();

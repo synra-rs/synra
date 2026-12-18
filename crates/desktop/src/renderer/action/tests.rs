@@ -1,6 +1,8 @@
 //! Exercise GPUI's actual key-down/key-up pairing over successive validated trees.
+mod navigation;
+
 use gpui::{
-    AnyWindowHandle, Context, FocusHandle, Keystroke, TestAppContext, Window, WindowHandle, div,
+    AnyWindowHandle, Context, FocusHandle, Keystroke, TestAppContext, Window, WindowHandle,
     prelude::*,
 };
 use synra_host::{
@@ -14,6 +16,7 @@ struct Surface {
     root: FocusHandle,
     session: ViewSession,
     calls: Vec<u32>,
+    scroll: gpui::ScrollHandle,
 }
 
 fn button(id: u32, binding: &str, enabled: bool) -> Node {
@@ -62,22 +65,32 @@ impl Surface {
 impl Render for Surface {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let weak = cx.weak_entity();
-        div().track_focus(&self.root).child(renderer::content(
-            Language::English,
-            &synra_ui::palette::DARK,
-            &self.session,
-            &Editors::default(),
-            w,
-            cx,
-            move |action, _, cx| {
-                weak.update(cx, |this, cx| {
-                    assert!(this.session.take_activation(&action).is_some());
-                    this.calls.push(action.node());
-                    cx.notify();
-                })
-                .unwrap();
-            },
-        ))
+        synra_ui::column()
+            .id("action-scroll")
+            .w(gpui::px(360.))
+            .h(gpui::px(140.))
+            .track_scroll(&self.scroll)
+            .overflow_y_scroll()
+            .track_focus(&self.root)
+            .child(renderer::content(
+                Language::English,
+                &synra_ui::palette::DARK,
+                renderer::Surface {
+                    session: &self.session,
+                    editors: &Editors::default(),
+                    scroll: &self.scroll,
+                },
+                w,
+                cx,
+                move |action, _, cx| {
+                    weak.update(cx, |this, cx| {
+                        assert!(this.session.take_activation(&action).is_some());
+                        this.calls.push(action.node());
+                        cx.notify();
+                    })
+                    .unwrap();
+                },
+            ))
     }
 }
 
@@ -100,6 +113,7 @@ fn open(cx: &mut TestAppContext) -> (Handle, FocusHandle) {
             root,
             session: ViewSession::default(),
             calls: Vec::new(),
+            scroll: gpui::ScrollHandle::new(),
         };
         view.publish(layout(button(1, "count", true), false), cx);
         view

@@ -12,7 +12,8 @@ try {
         '--frozen', '-p', 'synra-desktop', '-p', 'synra-host',
         '--features', 'smoke,gpui/leak-detection', '--',
         'live::surface_tests', 'guest::registry', 'renderer::action',
-        'renderer::editors::tests::scrolling', 'retained_handle_must_be_reported',
+        'renderer::editors::tests::scrolling', 'renderer::editors::tests::keyboard',
+        'retained_handle_must_be_reported',
         'roundtrip::two_real_guests_reply_with_a_correlated_business_result',
         'roundtrip::views::', 'roundtrip::protocol::', 'roundtrip::scope::',
         '--include-ignored', '--test-threads=1', '--color=never'
@@ -43,6 +44,9 @@ try {
         'revoking_after_a_queued_click_prevents_publication_and_replay'
         'retained_handle_must_be_reported'
         'focus_survives_a_pending_click_label_change_and_grid_move'
+        'tab_reveals_editors_and_submit_buttons_without_resetting_manual_scroll'
+        'tab_reveals_a_grid_row_and_shift_tab_returns_to_the_top'
+        'file_focus_survives_a_read_but_never_moves_to_a_different_peer'
         'held_enter_cannot_cross_a_publication_even_with_identical_buttons'
         'rebind_disable_or_replace_releases_focus_without_selecting_a_neighbor'
         'changes_during_a_read_collapse_to_one_followup_and_close_wins'

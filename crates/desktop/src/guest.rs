@@ -15,6 +15,7 @@ pub(crate) struct Guest {
     ticket: Rc<Reservation>,
     pub active: bool,
     pub picking: bool,
+    pub scroll: gpui::ScrollHandle,
 }
 
 fn capturing() -> bool {
@@ -43,6 +44,7 @@ impl Workspace {
             ticket,
             active: true,
             picking: false,
+            scroll: gpui::ScrollHandle::new(),
         });
         root.focus_page(window, cx);
         root.observe_appearance(window, cx);

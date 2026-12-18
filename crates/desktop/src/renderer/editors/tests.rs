@@ -1,6 +1,8 @@
 //! Exercise the real renderer with validated, replaceable full trees.
+mod keyboard;
+
 use super::*;
-use gpui::{AnyWindowHandle, Context, ScrollHandle, TestAppContext, div, prelude::*, px};
+use gpui::{AnyWindowHandle, Context, ScrollHandle, TestAppContext, prelude::*, px};
 use synra_host::{
     Language, PublicationError, ViewSession,
     view::{InvalidView, MAX_EDITORS, Node, Tree},
@@ -49,7 +51,7 @@ impl Surface {
 
 impl Render for Surface {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        synra_ui::column()
             .id("plugin-scroll")
             .track_scroll(&self.scroll)
             .overflow_y_scroll()
@@ -58,8 +60,11 @@ impl Render for Surface {
             .child(crate::renderer::content(
                 Language::Chinese,
                 &synra_ui::palette::DARK,
-                &self.session,
-                &self.editors,
+                crate::renderer::Surface {
+                    session: &self.session,
+                    editors: &self.editors,
+                    scroll: &self.scroll,
+                },
                 window,
                 cx,
                 |_, _, _| panic!("rendering dispatched a guest action"),

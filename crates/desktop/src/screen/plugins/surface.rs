@@ -13,11 +13,17 @@ impl Workspace {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let weak = cx.weak_entity();
+        let Some(guest_window) = &self.guest else {
+            return column();
+        };
         let guest = crate::renderer::content(
             lang,
             ui,
-            session,
-            &self.plugins.editors,
+            crate::renderer::Surface {
+                session,
+                editors: &self.plugins.editors,
+                scroll: &guest_window.scroll,
+            },
             window,
             cx,
             move |event, window, cx| {
@@ -75,6 +81,7 @@ impl Workspace {
                     .id(format!("surface-{}-{}", card.key.id, card.key.revision))
                     .flex_1()
                     .min_h_0()
+                    .track_scroll(&guest_window.scroll)
                     .overflow_y_scroll()
                     .rounded(px(12.))
                     .bg(rgb(ui.screen))
