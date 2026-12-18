@@ -15,6 +15,8 @@ mod discovery;
 mod download;
 #[cfg(feature = "registry")]
 pub use discovery::{Discovery, Listing};
+#[cfg(feature = "registry")]
+pub use download::DownloadTicket;
 mod events;
 mod favorites;
 mod invoke;

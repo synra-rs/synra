@@ -122,6 +122,13 @@ impl Workspace {
             "f" if self.settings.diagnostics.is_some() && key.modifiers.secondary(cx) => {
                 self.open_diagnostics(window, cx)
             }
+            "escape" if self.page == Page::Plugins && self.plugins.download.is_some() => {
+                if !event.is_held
+                    && let Some(download) = &self.plugins.download
+                {
+                    self.cancel_download(&download.ticket, window, cx);
+                }
+            }
             "escape" if self.page == Page::Plugins && self.plugins.inspection.is_some() => {
                 if let Some(panel) = &self.plugins.inspection {
                     self.audit_action(&panel.key.clone(), super::AuditAction::Back, window, cx);

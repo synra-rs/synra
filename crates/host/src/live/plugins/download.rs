@@ -11,6 +11,9 @@ use super::{
     packages,
 };
 
+mod ticket;
+pub use ticket::DownloadTicket;
+
 const MAX_ARCHIVE: u64 = 64 * 1024 * 1024;
 
 enum Target {
@@ -36,6 +39,7 @@ impl Target {
 
 pub(crate) struct Download {
     target: Target,
+    ticket: DownloadTicket,
     source: RegistrySource,
     inline: Option<synra_plugin_api::Manifest>,
     package: ReviewedPackage,
@@ -44,7 +48,12 @@ pub(crate) struct Download {
 impl Host {
     /// Fetch one previously checked candidate on a background executor.
     /// The user must still approve the published review before any installation.
-    pub fn review_plugin_update(&self, key: PluginKey, status: &UpdateStatus) -> Result<()> {
+    pub fn review_plugin_update(
+        &self,
+        key: PluginKey,
+        status: &UpdateStatus,
+        ticket: DownloadTicket,
+    ) -> Result<()> {
         let _permit = self.checking.try_lock().context("正在读取插件来源")?;
         let (sources, expected) = {
             let state = self.update_state(&key)?;
@@ -62,13 +71,13 @@ impl Host {
             );
             (sources, row)
         };
-        self.download(Target::Upgrade(key, expected), &sources)
+        self.download(Target::Upgrade(key, expected), &sources, ticket)
     }
 
-    pub fn review_listing(&self, item: &Listing) -> Result<()> {
+    pub fn review_listing(&self, item: &Listing, ticket: DownloadTicket) -> Result<()> {
         let _permit = self.checking.try_lock().context("正在读取插件来源")?;
         self.check_new(item)?;
-        self.download(Target::New(item.clone()), &item.sources)
+        self.download(Target::New(item.clone()), &item.sources, ticket)
     }
 
     fn check_new(&self, item: &Listing) -> Result<()> {
@@ -83,13 +92,21 @@ impl Host {
         Ok(())
     }
 
-    fn download(&self, target: Target, sources: &super::UpdateSources) -> Result<()> {
+    fn download(
+        &self,
+        target: Target,
+        sources: &super::UpdateSources,
+        ticket: DownloadTicket,
+    ) -> Result<()> {
         let (installed, selected) = match &target {
             Target::Upgrade(key, _) => (Some(key), None),
             Target::New(item) => (None, Some(&item.source)),
         };
         let version = target.version()?;
-        let (source, mut document) = check::read(self, sources, target.id(), installed, selected)?;
+        let (source, mut document) =
+            check::read(self, sources, target.id(), installed, selected, &|| {
+                ticket.cancelled()
+            })?;
         let latest = match &target {
             Target::Upgrade(_, row) => document.latest_upgrade(&row.current_version)?,
             Target::New(_) => Some(document.select(None)?),
@@ -123,7 +140,8 @@ impl Host {
                 );
             }
         }
-        let response = check::fetch(&source, url, MAX_ARCHIVE)?;
+        let response = check::fetch(self, &source, url, MAX_ARCHIVE, &|| ticket.cancelled())?;
+        ensure!(!ticket.cancelled(), "下载已取消");
         ensure!(
             (200..300).contains(&response.status),
             "下载失败 HTTP {}",
@@ -139,6 +157,7 @@ impl Host {
         )
         .map_err(|e| anyhow::anyhow!("更新包校验失败 · {}", e.stage))?;
         drop(response);
+        ensure!(!ticket.cancelled(), "下载已取消");
         self.prepare_review(move |_, db, backend| {
             let package = package
                 .review(db, backend, &source, now_ms(), packages::facts())
@@ -146,6 +165,7 @@ impl Host {
             drop(scratch);
             Ok(super::review::Candidate::Registry(Box::new(Download {
                 target,
+                ticket,
                 source,
                 inline: entry.synra,
                 package,
@@ -227,6 +247,10 @@ impl Manager {
             RegistryKind::Static => format!("static:{}", download.source.url()),
             RegistryKind::Npm => download.source.url().to_owned(),
         };
+        // Cancellation may win even while the verified candidate waits in the queue.
+        if !download.ticket.publish() {
+            return Ok(());
+        }
         self.present(package, label, None, Some(guard))
     }
 }

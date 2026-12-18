@@ -140,6 +140,27 @@ impl Workspace {
             area = area.child(ui.caption(lang.text("正在读取本机插件…", "Loading plugins…")));
         } else if let Some(review) = &library.review {
             area = area.child(self.package_review(review, cx));
+        } else if let Some(download) = &self.plugins.download {
+            let ticket = download.ticket.clone();
+            area = area
+                .child(title(ui, lang.text("下载并审核", "Download and review")))
+                .child(ui.text(download.plugin.clone()).truncate());
+            if ticket.cancelled() {
+                area = area.child(ui.caption(lang.text(
+                    "正在取消，等待当前操作结束…",
+                    "Cancelling. Waiting for the current operation to finish…",
+                )));
+            } else {
+                area = area.child(ui.caption(lang.text(
+                    "正在下载并校验插件包，安装前会请你确认。",
+                    "Downloading and verifying the package. Installation requires your approval.",
+                ))).child(
+                    ui.button("cancel-download", lang.text("取消下载", "Cancel download"), ButtonStyle::Quiet)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.cancel_download(&ticket, window, cx);
+                        })),
+                );
+            }
         } else if let Some(key) = &self.plugins.choosing {
             area = area.child(self.sync_panel(snapshot, key, cx));
         } else if self.plugins.discovering() && !self.live.recovery.plugins_paused() {

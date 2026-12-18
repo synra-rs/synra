@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。将 [Core 334b83a](https://github.com/synra-rs/synra-core/commit/334b83ad6411a5999b8cbb45576c221ef6f6af3b) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到这个修订。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core aa74399](https://github.com/synra-rs/synra-core/commit/aa743999c81cbfbffdda1125d6e5b27f4cf2ca12) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的插件仓库仍使用 [SDK 和 CLI 334b83a](https://github.com/synra-rs/synra-core/commit/334b83ad6411a5999b8cbb45576c221ef6f6af3b)。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -69,7 +69,7 @@ cargo build --locked --release -p synra-desktop
 5. Ctrl+4 → 插件更新，可配置按空格分隔的 npm 站点和 `static:` 静态目录。检查时会向这些来源发送所选插件 ID。已停用且签名有效的插件可选择「下载并审核」。桌面端只接受与元数据同源的包，核对摘要、签名和版本后再展示实际权限。取消会保留原安装。后台策略保存在资料中，桌面端暂不自动安装。
 6. Ctrl+4 → 发布者密钥可查看当前资料记录的发布者、签名指纹、决定和使用该密钥的插件。与发布者核对后可选择信任、吊销或重置。Esc 取消确认，再按一次返回设置。安全模式下只读。
 7. 信任密钥不授予插件权限。吊销会停用所有使用该指纹的插件，并结束相关的远程指针会话。卸载插件保留密钥决定，重置不会自动启用插件。首版每个发布者 ID 记录一把密钥，暂不支持换钥。
-8. Ctrl+3 → 发现插件。返回已安装列表可点击「返回已安装」或按 Esc，两边分别保留查询。没有来源时可先输入查询，进入来源设置，保存后返回。按 Enter 或点击「搜索」才会发送查询。npm 来源支持关键词和留空浏览，静态目录只支持完整 ID，例如 `@acme/note`。点击「下载审核」后会重新核对来源、版本和签名。确认安装、授权、启用分开进行。
+8. Ctrl+3 → 发现插件。返回已安装列表可点击「返回已安装」或按 Esc，两边分别保留查询。没有来源时可先输入查询，进入来源设置，保存后返回。按 Enter 或点击「搜索」才会发送查询。npm 来源支持关键词和留空浏览，静态目录只支持完整 ID，例如 `@acme/note`。点击「下载审核」后会重新核对来源、版本和签名。下载新插件或升级包时，在插件页点击「取消下载」或按 Esc。取消期间等待当前网络读取或校验结束，随后可以重试。确认安装、授权、启用分开进行。
 
 ### 填写插件表单
 

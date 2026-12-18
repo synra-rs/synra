@@ -70,7 +70,8 @@ impl Registry {
 
     fn download(&self, host: &Host, check: &UpdateStatus, during: impl FnOnce()) -> Result<()> {
         thread::scope(|scope| {
-            let job = scope.spawn(|| host.review_plugin_update(self.key.clone(), check));
+            let job = scope
+                .spawn(|| host.review_plugin_update(self.key.clone(), check, Default::default()));
             self.metadata()?;
             let path = if self.npm {
                 "/note.tgz"
@@ -81,6 +82,30 @@ impl Registry {
             job.join().unwrap()
         })
     }
+}
+
+#[test]
+fn cancelling_an_upgrade_during_download_keeps_the_check_reusable() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "cancel-upgrade"))?;
+    let server = Registry::new(&host, dir.path(), true)?;
+    let status = server.check(&host)?;
+    let ticket = crate::DownloadTicket::default();
+    thread::scope(|scope| -> Result<()> {
+        let job =
+            scope.spawn(|| host.review_plugin_update(server.key.clone(), &status, ticket.clone()));
+        server.metadata()?;
+        respond(&server.endpoint, "/note.tgz", 200, &server.bytes, || {
+            assert!(ticket.cancel())
+        })?;
+        assert!(job.join().unwrap().is_err());
+        Ok(())
+    })?;
+    assert!(host.snapshot().plugins.review.is_none());
+    assert_eq!(card(&host, |_| true).version, "1.0.0");
+    server.download(&host, &status, || {})?;
+    wait(&host, |s| s.plugins.review.is_some());
+    Ok(())
 }
 
 #[test]
@@ -128,7 +153,7 @@ fn stale_metadata_and_reconfigured_sources_never_commit() -> Result<()> {
     let first = server.check(&host)?;
     let second = server.check(&host)?;
     assert!(
-        host.review_plugin_update(server.key.clone(), &first)
+        host.review_plugin_update(server.key.clone(), &first, Default::default())
             .is_err()
     );
     server.download(&host, &second, || {})?;
@@ -202,7 +227,7 @@ fn metadata_cannot_redirect_a_download_or_omit_integrity() -> Result<()> {
         thread::scope(|scope| -> Result<()> {
             let job = scope.spawn(|| server.metadata());
             let refusal = host
-                .review_plugin_update(server.key.clone(), &check)
+                .review_plugin_update(server.key.clone(), &check, Default::default())
                 .unwrap_err();
             job.join().unwrap()?;
             assert!(refusal.to_string().contains(expected), "{refusal}");

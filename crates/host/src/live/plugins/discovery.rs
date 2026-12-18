@@ -111,7 +111,7 @@ impl Host {
         );
         if let Ok(id) = PluginId::parse(query) {
             ensure!(previous.is_none(), "完整 ID 不支持分页");
-            let (source, document) = check::read(self, sources, &id, None, None)?;
+            let (source, document) = check::read(self, sources, &id, None, None, &|| false)?;
             let version = document.select(None)?.version.clone();
             ensure!(version.len() <= 128, "版本过长");
             check::validate(self, sources, None)?;
@@ -146,7 +146,7 @@ impl Host {
                 .append_pair("text", terms.trim_end())
                 .append_pair("size", &PAGE.to_string())
                 .append_pair("from", &offset.to_string());
-            let Ok(response) = check::fetch(base, url.into(), 1024 * 1024) else {
+            let Ok(response) = check::fetch(self, base, url.into(), 1024 * 1024, &|| false) else {
                 continue;
             };
             match response.status {

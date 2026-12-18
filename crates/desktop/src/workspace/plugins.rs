@@ -9,6 +9,7 @@ pub(crate) use audit::{AuditAction, Inspection};
 mod confirmation;
 use confirmation::Confirmation;
 mod discovery;
+mod download;
 mod file;
 mod observe;
 mod surface;
@@ -17,6 +18,7 @@ mod sync;
 #[derive(Default)]
 pub(crate) struct Panel {
     pub inspection: Option<Inspection>,
+    pub download: Option<download::Pending>,
     pub discover: Option<discovery::Browser>,
     pub editors: crate::renderer::Editors,
     pub surface: Option<synra_host::PluginPage>,
@@ -70,6 +72,7 @@ impl Panel {
 
     pub fn busy(&self) -> bool {
         self.command.is_some()
+            || self.download.is_some()
             || self.picker.is_some()
             || self.planning.is_some()
             || self.page_request.is_some()
@@ -177,11 +180,10 @@ impl Workspace {
             "下载或校验失败。请核对来源、签名与版本，再重新检查更新。",
             "Download or verification failed. Check the source, signature and version.",
         );
-        self.plugin_job(
-            move |host| {
-                host.review_plugin_update(key, &status)
-                    .map_err(|_| anyhow::anyhow!(message))
-            },
+        self.download_package(
+            key.id.to_string(),
+            message,
+            move |host, ticket| host.review_plugin_update(key, &status, ticket),
             cx,
         );
     }
@@ -209,7 +211,20 @@ impl Workspace {
             let result = job.await;
             let _ = weak.update(cx, |this, cx| {
                 this.plugins.command = None;
-                this.plugins.error = result.err().map(|e| format!("{e:#}"));
+                if this
+                    .plugins
+                    .download
+                    .take()
+                    .is_some_and(|d| d.ticket.cancelled())
+                {
+                    this.plugins.notice = Some(
+                        crate::language::language(cx)
+                            .text("下载已取消", "Download cancelled")
+                            .into(),
+                    );
+                } else {
+                    this.plugins.error = result.err().map(|e| format!("{e:#}"));
+                }
                 cx.notify();
             });
         }));

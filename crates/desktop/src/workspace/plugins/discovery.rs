@@ -180,11 +180,10 @@ impl Workspace {
             "Download or verification failed. Check the source, version and signature, then search again.",
         );
         self.focus_page(window, cx);
-        self.plugin_job(
-            move |host| {
-                host.review_listing(&item)
-                    .map_err(|_| anyhow::anyhow!(message))
-            },
+        self.download_package(
+            item.id().to_owned(),
+            message,
+            move |host, ticket| host.review_listing(&item, ticket),
             cx,
         );
     }

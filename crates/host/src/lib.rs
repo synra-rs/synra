@@ -19,7 +19,7 @@ pub use live::plugins::{
 };
 pub use live::plugins::{CapabilityKind, GestureConnection, GestureOffer, GesturePad};
 #[cfg(feature = "registry")]
-pub use live::plugins::{Discovery, Listing};
+pub use live::plugins::{Discovery, DownloadTicket, Listing};
 pub use live::plugins::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
 pub use live::{
     Host, HostConfig, Language, Locale, Network, PairingAction, PluginSyncPlan, Profile, Recovery,

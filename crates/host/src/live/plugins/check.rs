@@ -27,7 +27,7 @@ impl Host {
         let order = state.db.lock().begin_plugin_update_check()?;
         // A stalled socket must not keep the profile lease alive after shutdown.
         drop(state);
-        let (_, document) = read(self, sources, &key.id, Some(&key), None)?;
+        let (_, document) = read(self, sources, &key.id, Some(&key), None, &|| false)?;
         let latest = document.latest_upgrade(&plugin.version)?;
         let mut added = Vec::new();
         if let Some(entry) = latest
@@ -108,6 +108,7 @@ pub(super) fn read(
     id: &synra_protocol::PluginId,
     installed: Option<&PluginKey>,
     selected: Option<&RegistrySource>,
+    cancelled: &dyn Fn() -> bool,
 ) -> Result<(RegistrySource, Packument)> {
     let config = sources.parse()?;
     ensure!(!config.sources().is_empty(), "请先配置插件来源");
@@ -117,13 +118,14 @@ pub(super) fn read(
         .iter()
         .filter(|base| selected.is_none_or(|s| s == *base))
     {
+        ensure!(!cancelled(), "下载已取消");
         validate(host, sources, installed)?;
         let path = match base.kind() {
             RegistryKind::Static => format!("{package}.json"),
             RegistryKind::Npm => package.replace('/', "%2F"),
         };
         let url = format!("{}/{path}", base.url());
-        let Ok(response) = fetch(base, url, 8 * 1024 * 1024) else {
+        let Ok(response) = fetch(host, base, url, 8 * 1024 * 1024, cancelled) else {
             continue;
         };
         match response.status {
@@ -155,10 +157,20 @@ pub(super) fn read(
 }
 
 pub(super) fn fetch(
+    host: &Host,
     base: &RegistrySource,
     url: String,
     max_response_bytes: u64,
+    cancelled: &dyn Fn() -> bool,
 ) -> Result<synra_fetch::BinaryResponse> {
+    let stop = host
+        .running
+        .lock()
+        .as_ref()
+        .context("宿主已停止")?
+        .state
+        .stop
+        .clone();
     let guard = NetworkGuard::for_hosts(&[base.host().to_owned()])
         .allowing_insecure(base.loopback())
         .with_policy(IpPolicy {
@@ -174,11 +186,14 @@ pub(super) fn fetch(
         },
     );
     client
-        .fetch_bytes(&synra_fetch::Request {
-            method: "GET".into(),
-            url,
-            headers: Default::default(),
-            body: None,
-        })
+        .fetch_bytes_cancellable(
+            &synra_fetch::Request {
+                method: "GET".into(),
+                url,
+                headers: Default::default(),
+                body: None,
+            },
+            &|| stop.is_cancelled() || cancelled(),
+        )
         .map_err(|_| anyhow::anyhow!("来源不可用"))
 }

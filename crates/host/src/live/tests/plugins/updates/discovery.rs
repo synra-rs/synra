@@ -55,7 +55,7 @@ fn keywords_skip_static_sources_and_page_by_raw_rows_on_the_answering_origin() -
     assert_eq!(more.items().len(), 2);
     assert!(!more.has_more());
     let result = thread::scope(|scope| {
-        let job = scope.spawn(|| host.review_listing(&page.items()[0]));
+        let job = scope.spawn(|| host.review_listing(&page.items()[0], Default::default()));
         let doc = json!({"name":ID, "dist-tags":{"latest":"1.3.0"},
             "versions":{"1.3.0":{"name":ID,"version":"1.3.0","dist":{"tarball":"note.tgz"}}}});
         respond(&second, "/@acme%2Fnote", 200, doc.to_string(), || {})?;
@@ -87,9 +87,19 @@ fn first_install_requires_the_selected_source_and_a_separate_signed_review() -> 
     })?;
     let item = &page.items()[0];
     assert_eq!(item.version(), "1.2.0");
+    let ticket = crate::DownloadTicket::default();
+    thread::scope(|scope| -> Result<()> {
+        let job = scope.spawn(|| host.review_listing(item, ticket.clone()));
+        respond(&listener, "/plugins/@acme/note.json", 200, &index, || {
+            assert!(ticket.cancel())
+        })?;
+        assert!(job.join().unwrap().is_err());
+        Ok(())
+    })?;
+    assert!(host.snapshot().plugins.review.is_none());
     let review = || -> Result<_> {
         thread::scope(|scope| {
-            let job = scope.spawn(|| host.review_listing(item));
+            let job = scope.spawn(|| host.review_listing(item, Default::default()));
             metadata()?;
             respond(&listener, "/plugins/@acme/note.tgz", 200, &bytes, || {})?;
             job.join().unwrap()
@@ -105,7 +115,7 @@ fn first_install_requires_the_selected_source_and_a_separate_signed_review() -> 
     let token = review()?;
     configure(&host, "")?;
     assert!(!host.snapshot().plugins.review_is_current(token));
-    assert!(host.review_listing(item).is_err());
+    assert!(host.review_listing(item, Default::default()).is_err());
     configure(&host, &origin)?;
     assert!(!host.snapshot().plugins.review_is_current(token));
     assert!(host.manage_plugin(Install(token)).is_err());
@@ -114,6 +124,6 @@ fn first_install_requires_the_selected_source_and_a_separate_signed_review() -> 
     let installed = card(&host, |p| p.version == "1.2.0");
     assert!(!installed.approved && !installed.enabled && !installed.active);
     assert_eq!(installed.source.as_deref(), Some(origin.as_str()));
-    assert!(host.review_listing(item).is_err());
+    assert!(host.review_listing(item, Default::default()).is_err());
     Ok(())
 }
