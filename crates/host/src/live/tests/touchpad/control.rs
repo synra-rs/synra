@@ -1,3 +1,4 @@
+mod interrupted;
 mod load;
 mod stalled;
 mod traffic;
@@ -33,17 +34,22 @@ fn sender(a: &Host, b: &Host) -> Result<(PluginKey, Receiver<PointerEvent>)> {
 
 fn propose(a: &Host, b: &Host, key: &PluginKey) -> Result<PluginPage> {
     discover(a, b)?;
-    let mut page = block_on(a.open_plugin_page(key.clone()))?;
-    press(&mut page, 10)?;
-    press(&mut page, 21)?;
-    assert!(page.gesture_offer(21).is_err());
-    assert!(page.gesture_offer(4).is_ok(), "{}", text(&page, 2));
+    let page = prepare_offer(a, key)?;
     assert!(
         b.snapshot()
             .pointer
             .as_ref()
             .is_none_or(|p| p.phase == PointerPhase::Ended)
     );
+    Ok(page)
+}
+
+fn prepare_offer(a: &Host, key: &PluginKey) -> Result<PluginPage> {
+    let mut page = block_on(a.open_plugin_page(key.clone()))?;
+    press(&mut page, 10)?;
+    press(&mut page, 21)?;
+    assert!(page.gesture_offer(21).is_err());
+    assert!(page.gesture_offer(4).is_ok(), "{}", text(&page, 2));
     Ok(page)
 }
 
@@ -103,7 +109,7 @@ fn dispatch(pad: &GesturePad) -> Result<()> {
     }))
 }
 
-fn drag(pad: &GesturePad, events: &Receiver<PointerEvent>) -> Result<()> {
+fn hold(pad: &GesturePad) -> Result<()> {
     for (at, change) in [
         (0, Change::Down(2)),
         (20_000, Change::Up(2)),
@@ -113,17 +119,27 @@ fn drag(pad: &GesturePad, events: &Receiver<PointerEvent>) -> Result<()> {
     }
     dispatch(pad)?;
     assert_eq!(pad.deadline(), Some(190_000));
+    pad.tick(190_000).unwrap();
+    dispatch(pad)?;
+    assert_eq!(pad.deadline(), None);
+    Ok(())
+}
+
+fn expect_hold(events: &Receiver<PointerEvent>) -> Result<()> {
     assert_eq!(
         events.recv_timeout(LIMIT)?,
         PointerEvent::Applied(Command::LeftClick)
     );
-    pad.tick(190_000).unwrap();
-    dispatch(pad)?;
-    assert_eq!(pad.deadline(), None);
     assert_eq!(
         events.recv_timeout(LIMIT)?,
         PointerEvent::Applied(Command::LeftDown)
     );
+    Ok(())
+}
+
+fn drag(pad: &GesturePad, events: &Receiver<PointerEvent>) -> Result<()> {
+    hold(pad)?;
+    expect_hold(events)?;
     pad.input(210_000, AREA, Change::Move, &[Contact { x: 42., ..POINT }])
         .unwrap();
     assert!(pad.needs_frame());

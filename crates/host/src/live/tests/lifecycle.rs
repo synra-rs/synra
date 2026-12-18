@@ -48,6 +48,42 @@ fn cancellation_and_shutdown_clear_both_prompts_and_release_sockets() -> Result<
 }
 
 #[test]
+fn timed_out_worker_keeps_the_profile_until_a_successful_retry() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut config = profile(&dir, "slow");
+    config.display_name = None;
+    let mut owner = Profile::claim(config.clone())?.unwrap();
+    assert_eq!(owner.begin_desktop(), Recovery::Clean);
+    let host = owner.start()?;
+    let (release, blocked) = std::sync::mpsc::channel::<()>();
+    host.running
+        .lock()
+        .as_mut()
+        .unwrap()
+        .spawn("slow-test", move |_| {
+            let _ = blocked.recv_timeout(LIMIT);
+        })?;
+
+    // The last worker cannot complete until explicitly released. No sleeps
+    // or scheduler assumptions are needed to exercise the timeout.
+    let error = host.shutdown(Duration::from_millis(10)).unwrap_err();
+    assert!(error.to_string().contains("slow-test"), "{error}");
+    assert!(owner.finish_desktop().is_err());
+    assert!(Profile::claim(config.clone())?.is_none());
+    let name = host.snapshot().local_name.clone();
+    assert!(host.rename(&name, "Late change").is_err());
+
+    release.send(())?;
+    host.shutdown(LIMIT)?;
+    host.shutdown(Duration::ZERO)?;
+    owner.finish_desktop()?;
+    drop(owner);
+    let mut fresh = Profile::claim(config)?.unwrap();
+    assert_eq!(fresh.begin_desktop(), Recovery::Clean);
+    fresh.finish_desktop()
+}
+
+#[test]
 fn never_migrate_an_unmarked_profile() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let config = profile(&dir, "other");
