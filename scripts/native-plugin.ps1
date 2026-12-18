@@ -2,7 +2,8 @@
 param(
     [ValidateSet('starter','hotkey','touchpad')][string]$Name,
     [string]$Plugin,
-    [switch]$HostOnly
+    [switch]$HostOnly,
+    [switch]$PackageOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,8 +29,9 @@ try {
     $env:SYNRA_TOUCHPAD_PACKAGE = $null
     [Environment]::SetEnvironmentVariable("SYNRA_$($Name.ToUpperInvariant())_PACKAGE", $package)
     $core = (Resolve-Path '../synra-core').Path
-    $hostRevision = 'bc20092d8627b81c0e032743899ddcc605e9c9db'
-    $sdkRevision = '5c8688f63334c32fd4e0d24b382e875b75351b0b'
+    $pins = & "$PSScriptRoot/native-revisions.ps1"
+    $hostRevision = $pins.core
+    $sdkRevision = $pins.sdk
     $rev = git -C $core rev-parse HEAD
     Assert-PluginStep 'Identify Core'
     if ($rev -ne $hostRevision) { throw "Use the pinned sibling Core checkout $hostRevision" }
@@ -59,8 +61,10 @@ try {
     Push-Location $source
     try {
         $env:CARGO_TARGET_DIR = Join-Path $target 'independent-plugins'
-        cargo test --locked
-        Assert-PluginStep 'plugin tests'
+        if (!$PackageOnly) {
+            cargo test --locked
+            Assert-PluginStep 'plugin tests'
+        }
         & $cli build
         Assert-PluginStep 'Build component'
         & $cli verify --dir dist
@@ -72,6 +76,7 @@ try {
         $env:CARGO_TARGET_DIR = $saved['CARGO_TARGET_DIR']
         Pop-Location
     }
+    if ($PackageOnly) { return }
     if (!$HostOnly) {
         cargo test --locked -p synra-mobile --lib "tests::setup::${Name}_" -- --ignored --test-threads=1
         Assert-PluginStep 'Mobile setup and cancelled sync'

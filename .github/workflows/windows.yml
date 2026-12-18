@@ -9,6 +9,7 @@ on:
       - 'packaging/windows/**'
       - 'scripts/windows-*.ps1'
       - 'scripts/host-boundary*.ps1'
+      - 'scripts/native-revisions.ps1'
       - 'scripts/roundtrip.ps1'
       - 'fixtures/roundtrip/**'
       - 'scripts/lifecycle.ps1'
@@ -35,10 +36,13 @@ jobs:
         with:
           path: synra
           persist-credentials: false
+      - name: Read pinned native revisions
+        id: revisions
+        run: ./scripts/native-revisions.ps1 -GitHubOutput
       - uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-core
-          ref: bc20092d8627b81c0e032743899ddcc605e9c9db
+          ref: ${{ steps.revisions.outputs.core }}
           path: synra-core
           persist-credentials: false
       - name: Prepare Rust and local build cache

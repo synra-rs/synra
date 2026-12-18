@@ -10,6 +10,8 @@ on:
       - 'tools/bindings/**'
       - 'scripts/android*.ps1'
       - 'scripts/host-boundary*.ps1'
+      - 'scripts/native-plugin.ps1'
+      - 'scripts/native-revisions.ps1'
       - 'scripts/roundtrip.ps1'
       - 'fixtures/roundtrip/**'
       - 'Cargo.*'
@@ -34,24 +36,34 @@ jobs:
         with:
           path: synra
           persist-credentials: false
+      - name: Read pinned native revisions
+        id: revisions
+        run: ./scripts/native-revisions.ps1 -GitHubOutput
       - uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-core
-          ref: bc20092d8627b81c0e032743899ddcc605e9c9db
+          ref: ${{ steps.revisions.outputs.core }}
           path: synra-core
           persist-credentials: false
       - uses: actions/checkout@v4
         if: github.event_name == 'workflow_dispatch'
         with:
+          repository: synra-rs/synra-plugin-starter
+          ref: ${{ steps.revisions.outputs.starter }}
+          path: synra-plugin-starter
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
           repository: synra-rs/synra-plugin-hotkey
-          ref: e326f1fa377e4b4390e0554bc31480722192db0e
+          ref: ${{ steps.revisions.outputs.hotkey }}
           path: synra-plugin-hotkey
           persist-credentials: false
       - uses: actions/checkout@v4
         if: github.event_name == 'workflow_dispatch'
         with:
           repository: synra-rs/synra-plugin-touchpad
-          ref: b2e120aca73abd180718356ba9d39f148549357b
+          ref: ${{ steps.revisions.outputs.touchpad }}
           path: synra-plugin-touchpad
           persist-credentials: false
       - uses: actions/setup-java@v4
@@ -74,21 +86,14 @@ jobs:
           cargo fmt -p synra-host -p synra-mobile -p synra-bindings --check
           if ($LASTEXITCODE) { throw 'format' }
           cargo test --locked -p synra-mobile -- --test-threads=1
-      - name: Exercise Touchpad, signed Hotkey and SDK guest sync in isolated hosts
+      - name: Exercise Starter, Touchpad, signed Hotkey and SDK guest sync
         if: github.event_name == 'workflow_dispatch'
         run: |
           rustup target add --toolchain 1.99.1 wasm32-unknown-unknown
           if ($LASTEXITCODE) { throw 'Wasm target' }
           rustup component add --toolchain 1.99.1 clippy rustfmt
           if ($LASTEXITCODE) { throw 'Wasm toolchain' }
-          .\scripts\roundtrip.ps1 -GuestOnly
-          .\scripts\hotkey.ps1 -HostOnly
-          .\scripts\touchpad.ps1 -HostOnly
-          .\scripts\android-fixture.ps1
-          $env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path fixtures/roundtrip/dist/plugin.wasm).Path
-          $env:SYNRA_TOUCHPAD_PACKAGE = (Resolve-Path ../synra-plugin-touchpad/dist/touchpad.synra).Path
-          $env:SYNRA_HOTKEY_PACKAGE = (Resolve-Path android/app/build/generated/synra/fixtures/hotkey.synra).Path
-          cargo test --locked -p synra-mobile -- --include-ignored --test-threads=1
+          ./scripts/android-plugins.ps1 -WithHostTests
       - name: Build both ABIs and verify APK contents
         run: .\scripts\android.ps1
       - name: Android unit tests and lint

@@ -76,18 +76,14 @@ adb -s $serial shell am start -a android.intent.action.VIEW -c android.intent.ca
 
 Hotkey 的移动端控制页需要设备列表、设备发送和两项事件订阅。布局保存另需本地存储。手机不开放模拟按键。打开插件后先选择已配对的在线电脑，返回键退出面板。切至后台会使旧控件失效。
 
-在仓库根目录使用 PowerShell 7.2 以上版本。将匹配 Core 的独立 Hotkey 与 Touchpad 仓库分别放到 `../synra-plugin-hotkey` 与 `../synra-plugin-touchpad`。下面的脚本用一次性测试密钥签名独立副本，仅加入测试 APK。每次重签都会改变摘要与指纹。测试签名不能作为发布者身份证明。
+在仓库根目录使用 PowerShell 7.2 以上版本。按[联调版本](../scripts/native-revisions.ps1)将 Core、Starter、Hotkey 和 Touchpad 分别检出到 `../synra-core`、`../synra-plugin-starter`、`../synra-plugin-hotkey` 和 `../synra-plugin-touchpad`。宿主与 CLI 使用 core，三个插件使用 sdk。日常构建应用不需要插件仓库。
+
+[移动端联调脚本](../scripts/android-plugins.ps1)构建往返组件和三个独立包，用一次性测试密钥签名 Hotkey 副本，测试后恢复调用者原有的包路径。该副本只加入测试 APK，每次签名都会改变摘要与指纹，不能证明发布者身份。联调只跑依赖这些包的移动端用例，不运行连续回执和设备列表计时。手动 Android 工作流传入 `-WithHostTests` 追加独立插件和宿主测试。普通移动端测试单独运行。
 
 ```powershell
 rustup target add --toolchain 1.99.1 wasm32-unknown-unknown
-.\scripts\roundtrip.ps1 -GuestOnly
-$env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path fixtures/roundtrip/dist/plugin.wasm).Path
-.\scripts\hotkey.ps1 -HostOnly
-.\scripts\touchpad.ps1 -HostOnly
-$env:SYNRA_TOUCHPAD_PACKAGE = (Resolve-Path ../synra-plugin-touchpad/dist/touchpad.synra).Path
-.\scripts\android-fixture.ps1
-$env:SYNRA_HOTKEY_PACKAGE = (Resolve-Path android/app/build/generated/synra/fixtures/hotkey.synra).Path
-cargo test --locked -p synra-mobile -- --include-ignored --test-threads=1
+rustup component add --toolchain 1.99.1 clippy rustfmt
+.\scripts\android-plugins.ps1
 .\scripts\android.ps1
 $serial = 'emulator-5580'
 $apk = 'android/app/build/outputs/apk'
