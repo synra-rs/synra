@@ -6,6 +6,8 @@ pub struct Home {
     pub revision: u64,
     pub local_id: String,
     pub local_name: String,
+    pub name_max_bytes: u32,
+    pub scan_request: Option<String>,
     pub devices: Vec<Device>,
     pub packages: Vec<crate::IncomingTransfer>,
     pub files: Vec<crate::IncomingTransfer>,
@@ -57,6 +59,8 @@ impl From<&Snapshot> for Home {
             revision: value.revision,
             local_id: value.local_id.to_string(),
             local_name: value.local_name.clone(),
+            name_max_bytes: synra_host::Host::NAME_BYTES as u32,
+            scan_request: value.scan.map(|id| id.to_string()),
             files: value
                 .transfers
                 .iter()

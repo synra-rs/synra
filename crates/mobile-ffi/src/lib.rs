@@ -1,5 +1,6 @@
 //! Mobile adapters for the shared native Host. No platform UI objects cross this boundary.
 mod audit;
+mod devices;
 mod inbox;
 mod library;
 mod package;
@@ -13,6 +14,7 @@ mod tests;
 mod updates;
 
 pub use audit::*;
+pub use devices::*;
 pub use inbox::*;
 pub use library::*;
 pub use panel::*;
@@ -21,7 +23,7 @@ pub use saved::*;
 pub use snapshot::{Device, Home, PairPrompt};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 pub use sync::SyncOffer;
-use synra_host::{Host, HostConfig, Network, PairingAction, Profile};
+use synra_host::{Host, HostConfig, Network, Profile};
 pub use updates::Updates;
 
 uniffi::setup_scaffolding!();
@@ -52,17 +54,6 @@ pub enum MobileError {
     Delivery,
     #[error("page could not be rendered")]
     Page,
-}
-
-#[derive(uniffi::Enum)]
-pub enum DeviceAction {
-    Pair,
-    Accept,
-    Decline,
-    Cancel,
-    Block,
-    Forget,
-    Unblock,
 }
 
 #[derive(uniffi::Object)]
@@ -111,33 +102,6 @@ impl MobileHost {
 
     pub fn subscribe(&self) -> Arc<Updates> {
         Arc::new(Updates::new(self.host.subscribe()))
-    }
-
-    /// An incoming decision uses the local request ID. A device ID alone
-    /// cannot acknowledge a new prompt from the same peer.
-    pub fn device_action(
-        &self,
-        epoch: String,
-        action: DeviceAction,
-        id: String,
-    ) -> Result<(), MobileError> {
-        if self.host.snapshot().epoch.to_string() != epoch {
-            return Err(MobileError::Stale);
-        }
-        let device = || id.parse().map_err(|_| MobileError::InvalidId);
-        let request = || id.parse().map_err(|_| MobileError::InvalidId);
-        let command = match action {
-            DeviceAction::Pair => PairingAction::Start(device()?),
-            DeviceAction::Accept => PairingAction::Accept(request()?),
-            DeviceAction::Decline => PairingAction::Decline(request()?),
-            DeviceAction::Cancel => PairingAction::Cancel(request()?),
-            DeviceAction::Block => PairingAction::Block(request()?),
-            DeviceAction::Forget => PairingAction::Forget(device()?),
-            DeviceAction::Unblock => PairingAction::Unblock(device()?),
-        };
-        self.host
-            .pairing(command)
-            .map_err(|_| MobileError::Unavailable)
     }
 
     /// Call on an IO worker when the process owner releases its host.

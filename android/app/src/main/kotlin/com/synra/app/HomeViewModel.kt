@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.synra.app.bindings.DeviceAction
 import com.synra.app.bindings.Home
+import com.synra.app.bindings.MobileHost
 import com.synra.app.bindings.PluginCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ data class ScreenState(
     val catalog: PluginCatalog? = null,
     val error: String? = null,
     val sending: Boolean = false,
+    val nameEdit: DeviceNameEdit? = null,
 )
 
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
@@ -44,7 +46,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                         state.update { old ->
                             val last = old.home
                             if (last == null || last.epoch != next.epoch || last.revision < next.revision) {
-                                old.copy(home = next, catalog = catalog)
+                                old.copy(
+                                    home = next,
+                                    catalog = catalog,
+                                    nameEdit = old.nameEdit?.onSnapshot(next),
+                                )
                             } else old
                         }
                     }
@@ -63,20 +69,65 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun send(action: DeviceAction, id: String) {
+    fun send(epoch: String, action: DeviceAction, id: String) =
+        command(epoch, "操作未完成，请核对当前设备和配对请求") { deviceAction(epoch, action, id) }
+
+    fun scan(epoch: String, request: String?) {
+        val message = if (request == null) "无法启动扫描，请稍后重试" else "本轮扫描已结束或已变化"
+        command(epoch, message) {
+            if (request == null) startScan(epoch) else cancelScan(epoch, request)
+        }
+    }
+
+    private fun command(epoch: String, failure: String, action: MobileHost.() -> Unit) {
         val current = state.value
-        val epoch = current.home?.epoch ?: return
-        if (current.sending) return
+        if (current.home?.epoch != epoch || current.sending) return
         state.update { it.copy(sending = true, error = null) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                owner.host().deviceAction(epoch, action, id)
+                owner.host().action()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                state.update { it.copy(error = "操作未完成，请核对当前设备和配对请求") }
+                updateSession(epoch) { it.copy(error = failure) }
             } finally {
-                state.update { it.copy(sending = false) }
+                updateSession(epoch) { it.copy(sending = false) }
+            }
+        }
+    }
+
+    private fun updateSession(epoch: String, change: (ScreenState) -> ScreenState) {
+        state.update { if (it.home?.epoch == epoch) change(it) else it }
+    }
+
+    fun editName(home: Home) {
+        updateSession(home.epoch) {
+            if (it.nameEdit == null && it.home?.localName == home.localName) {
+                it.copy(nameEdit = DeviceNameEdit(home), error = null)
+            } else it
+        }
+    }
+
+    fun updateName(edit: DeviceNameEdit, next: DeviceNameEdit?) {
+        state.update {
+            if (it.nameEdit === edit && !edit.saving) it.copy(nameEdit = next) else it
+        }
+    }
+
+    fun saveName(edit: DeviceNameEdit) {
+        val current = state.value
+        if (current.nameEdit !== edit || !edit.canSave || current.home?.localName != edit.baseline) return
+        val saving = edit.copy(saving = true)
+        state.update { if (it.nameEdit === edit) it.copy(nameEdit = saving) else it }
+        if (state.value.nameEdit !== saving) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                owner.host().renameDevice(edit.epoch, edit.baseline, edit.input.text)
+                updateSession(edit.epoch) { it.copy(nameEdit = null, error = null) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                updateSession(edit.epoch) { it.copy(nameEdit = edit.copy(failed = true)) }
             }
         }
     }

@@ -16,10 +16,11 @@ import com.synra.app.bindings.PairPrompt
 
 @Composable
 fun DeviceRow(device: Device, enabled: Boolean, send: (DeviceAction, String) -> Unit) {
-    val action = when {
-        device.blocked -> DeviceAction.UNBLOCK
-        device.paired -> DeviceAction.FORGET
-        else -> DeviceAction.PAIR
+    val action = when (device.group) {
+        DeviceGroup.BLOCKED -> DeviceAction.UNBLOCK
+        DeviceGroup.PAIRED -> DeviceAction.FORGET
+        DeviceGroup.NEARBY -> DeviceAction.PAIR
+        else -> null
     }
     val label = when (action) {
         DeviceAction.UNBLOCK -> "解除屏蔽"
@@ -30,9 +31,9 @@ fun DeviceRow(device: Device, enabled: Boolean, send: (DeviceAction, String) -> 
         device.blocked -> "已屏蔽"
         device.paired && device.nearby -> "已配对 · 附近"
         device.paired -> "已配对 · 离线"
-        else -> "附近"
+        else -> device.group.label
     }
-    var confirm by remember(device.id, action, enabled) { mutableStateOf(false) }
+    var confirm by remember(device.id, device.name, action, enabled) { mutableStateOf(false) }
     Surface(shape = RoundedCornerShape(16.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
@@ -46,7 +47,7 @@ fun DeviceRow(device: Device, enabled: Boolean, send: (DeviceAction, String) -> 
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(
+            if (action != null) TextButton(
                 enabled = enabled,
                 onClick = {
                     if (action == DeviceAction.PAIR) send(action, device.id) else confirm = true
@@ -54,11 +55,16 @@ fun DeviceRow(device: Device, enabled: Boolean, send: (DeviceAction, String) -> 
             ) { Text(label) }
         }
     }
-    if (confirm) {
+    if (confirm && action != null) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("确认$label？") },
-            text = { Text("${device.name} · ${device.id.takeLast(8)}") },
+            text = {
+                val effect = if (action == DeviceAction.FORGET) {
+                    "这会中断相关传输。对端仍保留配对记录。"
+                } else "解除屏蔽后可再次收到配对请求。"
+                Text("${device.name}\n${device.id}\n\n$effect")
+            },
             dismissButton = { TextButton({ confirm = false }) { Text("取消") } },
             confirmButton = {
                 Button({
@@ -72,6 +78,19 @@ fun DeviceRow(device: Device, enabled: Boolean, send: (DeviceAction, String) -> 
 
 @Composable
 fun PairDialog(prompt: PairPrompt, enabled: Boolean, send: (DeviceAction, String) -> Unit) {
+    var blocking by remember(prompt.request) { mutableStateOf(false) }
+    if (blocking) {
+        AlertDialog(
+            onDismissRequest = { blocking = false },
+            title = { Text("拒绝并屏蔽这台设备？") },
+            text = { Text("${prompt.peerName}\n${prompt.peerId}\n\n解除屏蔽前将拒绝此设备的配对请求。") },
+            dismissButton = { TextButton({ blocking = false }) { Text("返回核对") } },
+            confirmButton = {
+                TextButton({ send(DeviceAction.BLOCK, prompt.request) }, enabled = enabled) { Text("确认屏蔽") }
+            },
+        )
+        return
+    }
     val refuse = if (prompt.incoming) DeviceAction.DECLINE else DeviceAction.CANCEL
     fun decline() { if (enabled) send(refuse, prompt.request) }
     AlertDialog(
@@ -82,6 +101,9 @@ fun PairDialog(prompt: PairPrompt, enabled: Boolean, send: (DeviceAction, String
                 Text("${prompt.peerName} · ${prompt.peerId.takeLast(8)}", maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(prompt.code, fontFamily = FontFamily.Monospace, fontSize = 32.sp, letterSpacing = 4.sp)
                 Text("请核对两台设备上的配对码，只有完全相同才能确认。")
+                if (prompt.incoming) {
+                    TextButton({ blocking = true }, enabled = enabled) { Text("拒绝并屏蔽") }
+                }
             }
         },
         dismissButton = {

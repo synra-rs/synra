@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val screen by model.screen.collectAsStateWithLifecycle()
             ReportDrawnWhen { screen.home != null }
-            SynraScreen(screen, allowed, plugins, inbox, model::send, model::connect) {
+            SynraScreen(screen, allowed, plugins, inbox, model) {
                 if (Build.VERSION.SDK_INT >= 37) {
                     permission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                 }
