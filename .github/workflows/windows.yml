@@ -8,6 +8,7 @@ on:
       - 'crates/ui/**'
       - 'packaging/windows/**'
       - 'scripts/windows-*.ps1'
+      - 'scripts/host-boundary*.ps1'
       - 'scripts/roundtrip.ps1'
       - 'fixtures/roundtrip/**'
       - 'scripts/lifecycle.ps1'
@@ -45,6 +46,8 @@ jobs:
           rustup toolchain install --no-self-update
           if ($LASTEXITCODE) { throw 'Rust toolchain' }
           cargo fetch --locked --target x86_64-pc-windows-msvc
+      - name: Check host isolation rules
+        run: ./scripts/host-boundary-check.ps1
       - name: Check source line limit
         run: cargo run --manifest-path ../synra-core/Cargo.toml --locked -q -p guards -- --lines-only
       - name: Check desktop and host

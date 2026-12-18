@@ -83,7 +83,10 @@ fn until(
 #[ignore = "requires the SDK guest built by scripts/roundtrip.ps1"]
 fn two_real_guests_reply_with_a_correlated_business_result() -> Result<()> {
     roundtrip(ORIGINAL)?;
-    roundtrip("@acme/second")
+    // Only the manifest and action argument change. Neither the component
+    // nor the host can contain this plugin or its qualified event names.
+    let nonce = RequestId::new().to_string();
+    roundtrip(&format!("@external/plugin-{}", &nonce[nonce.len() - 12..]))
 }
 
 fn roundtrip(owner: &str) -> Result<()> {
@@ -145,7 +148,7 @@ fn roundtrip(owner: &str) -> Result<()> {
     assert_ne!(answer["requestId"], handled["requestId"]);
     assert_eq!(local["from"], handled["from"]);
 
-    b.manage_plugin(Revoke(second.key))?;
+    b.manage_plugin(Revoke(second.key.clone()))?;
     let next = json!({"target":target,"token":"after-revocation","owner":owner});
     a.invoke_plugin(first.key.clone(), "probe", next)?;
     until(&b, |_, events| events.unhandled == 1);
@@ -159,7 +162,19 @@ fn roundtrip(owner: &str) -> Result<()> {
         Err(synra_protocol::ErrorCode::CapabilityDenied)
     );
     a.manage_plugin(Revoke(first.key.clone()))?;
-    assert!(a.invoke_plugin(first.key, "probe", args).is_err());
+    assert!(a.invoke_plugin(first.key.clone(), "probe", args).is_err());
+    for (host, old) in [(&a, first), (&b, second)] {
+        let disabled = card(host, |p| p.key.id == old.key.id && !p.approved && !p.active);
+        host.manage_plugin(Remove(disabled.key))?;
+        let empty = wait(host, |s| s.plugins.ready && s.plugins.installed.is_empty());
+        assert!(empty.plugins.error.is_none());
+        assert!(empty.plugins.find_by_id(owner).is_none());
+        assert!(
+            host.invoke_plugin(old.key.clone(), "targets", json!({}))
+                .is_err()
+        );
+        assert!(smol::block_on(host.open_plugin_page(old.key)).is_err());
+    }
     Ok(())
 }
 

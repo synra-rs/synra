@@ -13,6 +13,7 @@ try {
         '--features', 'smoke,gpui/leak-detection', '--',
         'live::surface_tests', 'guest::registry', 'renderer::action',
         'renderer::editors::tests::scrolling', 'retained_handle_must_be_reported',
+        'roundtrip::two_real_guests_reply_with_a_correlated_business_result',
         'roundtrip::views::', 'roundtrip::protocol::', '--include-ignored', '--test-threads=1', '--color=never'
     )
     $output = cargo test @options
@@ -25,6 +26,7 @@ try {
     foreach ($case in @(
         'a_new_peer_cannot_add_an_undeclared_control_to_a_live_page'
         'a_controller_switched_after_start_uses_its_current_role'
+        'two_real_guests_reply_with_a_correlated_business_result'
         'unsupported_desktop_controls_block_only_the_window'
         'a_mobile_declaration_cannot_enable_a_desktop_control'
         'mobile_only_gestures_do_not_block_a_desktop_window'

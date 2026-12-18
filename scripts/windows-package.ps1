@@ -6,6 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows-inventory.ps1')
+. (Join-Path $PSScriptRoot 'host-boundary.ps1')
 $root = Split-Path -Parent $PSScriptRoot
 $target = Join-Path $root 'target'
 $script = Join-Path $root 'packaging/windows/setup.nsi'
@@ -68,6 +69,12 @@ try {
     $name = "Synra-$version-windows-x64"
     $setup = Join-Path $outDir "$name-setup.exe"
     $application = (Get-FileHash -LiteralPath $exe).Hash
+    $binary = [IO.File]::OpenRead($exe)
+    try {
+        Assert-SynraHostStream $binary 'synra-desktop.exe'
+    } finally {
+        $binary.Dispose()
+    }
     if ($TestInstall) {
         $session = Join-Path $outDir ("test-" + [guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path $session

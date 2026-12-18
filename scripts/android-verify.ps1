@@ -6,6 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'host-boundary.ps1')
 $apk = (Resolve-Path -LiteralPath $Path).Path
 $tools = Join-Path $env:ANDROID_HOME 'build-tools/36.0.0'
 $bin = Join-Path $env:ANDROID_HOME 'ndk/28.2.13676358/toolchains/llvm/prebuilt/windows-x86_64/bin'
@@ -53,6 +54,7 @@ foreach ($value in 'android.intent.action.VIEW','android.intent.action.SEND','an
 $zip = [IO.Compression.ZipFile]::OpenRead($apk)
 try {
     if ($zip.Entries.FullName -match '\.synra$') { throw "Bundled plugin package found in $apk" }
+    if ($Variant -eq 'release') { Assert-SynraHostApk $zip }
     foreach ($abi in $architectures.Keys) {
         foreach ($lib in 'libsynra_mobile.so','libjnidispatch.so') {
             $entry = $zip.GetEntry("lib/$abi/$lib")
