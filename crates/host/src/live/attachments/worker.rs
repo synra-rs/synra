@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 use synra_core::{
-    SendOptions, TransferSender, dial_peer, reading_millis, send_prepared,
+    SendOptions, SessionError, TransferSender, dial_peer, reading_millis, send_prepared,
     transfer::{TransferFailure, TransferOutcome},
 };
 use synra_protocol::TraceId;
@@ -34,35 +34,42 @@ impl Job {
         use TransferFailure::*;
         use TransferOutcome::{Cancelled, Failed};
         let binding = &self.binding;
-        if !binding.current(state) || !binding.online(state) {
-            return Err(Failed(Authorization));
-        }
+        let check = || {
+            if self.cancel.load(Ordering::Acquire) || state.stop.is_cancelled() {
+                return Err(Cancelled);
+            }
+            if !binding.online(state) {
+                return Err(Failed(Connection));
+            }
+            if !binding.current(state) {
+                return Err(Failed(Authorization));
+            }
+            Ok(())
+        };
+        check()?;
         if file.metadata().and_then(|meta| meta.modified()).ok() != Some(modified) {
             return Err(Failed(FileIo));
         }
-        let next = Cell::new(Instant::now());
+        // Validate the bound endpoint throughout hashing, approval and transmission.
+        // A changed address requires a new choice. Never redial on the user's behalf.
+        let last = Cell::new(Instant::now());
+        let stopped = Cell::new(None);
         let cancelled = || {
-            if self.cancel.load(Ordering::Acquire) || state.stop.is_cancelled() {
+            if stopped.get().is_some() {
                 return true;
             }
-            if Instant::now() < next.get() {
-                return false;
+            if self.cancel.load(Ordering::Acquire) || state.stop.is_cancelled() {
+                stopped.set(Some(Cancelled));
+            } else if last.get().elapsed() >= Duration::from_millis(100) {
+                last.set(Instant::now());
+                stopped.set(check().err());
             }
-            next.set(Instant::now() + Duration::from_millis(100));
-            !binding.current(state)
+            stopped.get().is_some()
         };
         let size = self.progress.lock().total().bytes;
-        let mut sender =
-            TransferSender::from_selection(file, name, size, cancelled).map_err(|_| {
-                if self.cancel.load(Ordering::Acquire) {
-                    Cancelled
-                } else {
-                    Failed(FileIo)
-                }
-            })?;
-        if !binding.current(state) || !binding.online(state) || cancelled() {
-            return Err(Cancelled);
-        }
+        let mut sender = TransferSender::from_selection(file, name, size, cancelled)
+            .map_err(|_| stopped.get().unwrap_or(Failed(FileIo)))?;
+        check()?;
         let (config, mut flags) = state.kernel.lock().dialling_parts();
         flags.timeout = Some(Duration::from_secs(2));
         let mut link = dial_peer(
@@ -74,9 +81,7 @@ impl Job {
         )
         .map_err(|_| Failed(Connection))?
         .into_link();
-        if !binding.current(state) || !binding.online(state) || cancelled() {
-            return Err(Cancelled);
-        }
+        check()?;
         let mut options = SendOptions::new(
             TraceId::new(),
             now_ms(),
@@ -95,7 +100,10 @@ impl Job {
                 next_progress = now + Duration::from_millis(100);
             }
         })
-        .map_err(|error| TransferOutcome::from(&error))?;
+        .map_err(|error| match error {
+            SessionError::Cancelled => stopped.get().unwrap_or(Cancelled),
+            _ => TransferOutcome::from(&error),
+        })?;
         Ok(())
     }
 }

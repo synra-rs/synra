@@ -70,6 +70,7 @@ impl Job {
         let phase = match life.state() {
             TransferState::Finished { outcome, .. } => match outcome {
                 TransferOutcome::Completed => "completed",
+                TransferOutcome::Unconfirmed => "unconfirmed",
                 TransferOutcome::Cancelled => "cancelled",
                 TransferOutcome::Failed(_) => "failed",
             },

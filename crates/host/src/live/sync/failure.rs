@@ -15,15 +15,12 @@ pub enum SyncFailure {
 }
 
 impl SyncFailure {
-    pub(super) fn during_send(error: &SessionError, all_acknowledged: bool) -> Self {
+    pub(super) fn during_send(error: &SessionError) -> Self {
         match error {
             SessionError::Aborted {
                 reason: TransferAbortReason::UserCancelled | TransferAbortReason::PeerRejected,
             } => Self::PeerDeclined,
-            SessionError::Aborted { .. } => Self::Stopped,
-            // Core only sends Complete after every distinct block is acknowledged.
-            // From that point on the peer may have saved the package before we lost the reply.
-            _ if all_acknowledged => Self::Unconfirmed,
+            SessionError::Unconfirmed { .. } => Self::Unconfirmed,
             _ => Self::Stopped,
         }
     }
@@ -65,22 +62,21 @@ mod tests {
     #[test]
     fn lost_receipt_differs_from_incomplete_transfer_and_explicit_refusal() {
         for error in [SessionError::Cancelled, SessionError::TimedOut] {
+            assert_eq!(SyncFailure::during_send(&error), SyncFailure::Stopped);
             assert_eq!(
-                SyncFailure::during_send(&error, false),
-                SyncFailure::Stopped
-            );
-            assert_eq!(
-                SyncFailure::during_send(&error, true),
+                SyncFailure::during_send(&SessionError::Unconfirmed {
+                    source: Box::new(error)
+                }),
                 SyncFailure::Unconfirmed
             );
         }
         let abort = |reason| SessionError::Aborted { reason };
         assert_eq!(
-            SyncFailure::during_send(&abort(TransferAbortReason::DigestMismatch), true),
+            SyncFailure::during_send(&abort(TransferAbortReason::DigestMismatch)),
             SyncFailure::Stopped
         );
         assert_eq!(
-            SyncFailure::during_send(&abort(TransferAbortReason::PeerRejected), false),
+            SyncFailure::during_send(&abort(TransferAbortReason::PeerRejected)),
             SyncFailure::PeerDeclined
         );
     }

@@ -1,4 +1,6 @@
 //! Only the sender installs Starter. The destination is an empty host.
+mod receipts;
+
 use super::*;
 use crate::{RequestId, TransferAction, TransferState};
 use std::{fs, path::Path};

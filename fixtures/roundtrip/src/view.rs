@@ -100,6 +100,7 @@ fn transfer_status() -> Option<String> {
         let label = match value["state"].as_str()? {
             "completed" => "已送达",
             "failed" => "发送失败",
+            "unconfirmed" => "未确认送达，请先核对收件箱",
             "cancelled" => "已取消",
             _ => "等待接收或传输中",
         };

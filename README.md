@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。将 [Core ce008a2](https://github.com/synra-rs/synra-core/commit/ce008a2aa733902973651676240e208eea9322a7) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用 [SDK 5c8688f](https://github.com/synra-rs/synra-core/commit/5c8688f63334c32fd4e0d24b382e875b75351b0b)，打包使用宿主对应的 Core CLI。三个插件均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core bc20092](https://github.com/synra-rs/synra-core/commit/bc20092d8627b81c0e032743899ddcc605e9c9db) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用 [SDK 5c8688f](https://github.com/synra-rs/synra-core/commit/5c8688f63334c32fd4e0d24b382e875b75351b0b)，打包使用宿主对应的 Core CLI。三个插件均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -175,7 +175,7 @@ Windows 关闭到托盘时丢弃未确认的文件选择和同步请求，清空
 | `transfer_status(id)` | `file:transfer:read` | 当前插件对应任务的 `state`、`acknowledged`、`total` |
 | `transfer_cancel(id)` | `file:transfer:send` | 请求中止。随后查终态，已完成的任务保持原结果 |
 
-状态按 `queued`、`transferring`、`cancelling` 和终态 `completed`、`failed`、`cancelled` 区分。只有接收端校验、保存文件并回复后才显示 `completed`。回执丢失时先核对对方收件箱，再决定是否重发。记录限本次运行、同一插件与授权修订。组件得不到文件内容或本机路径。旧版带三个参数的 `transfer_send` 已移除，需要使用对应 SDK 重编译。
+状态按 `queued`、`transferring`、`cancelling` 和终态 `completed`、`failed`、`cancelled`、`unconfirmed` 区分。只有接收端校验、保存文件并回复后才显示 `completed`。发出完成消息后，如果回执丢失、校验不通过或本机取消等待，会返回 `unconfirmed`。此时对端可能已保存，先核对对方收件箱，再决定是否重发。对端明确中止时仍返回取消或失败。记录限本次运行、同一插件与授权修订。组件得不到文件内容或本机路径。旧版带三个参数的 `transfer_send` 已移除，需要使用对应 SDK 重编译。
 
 ### 对端状态与插件同步
 

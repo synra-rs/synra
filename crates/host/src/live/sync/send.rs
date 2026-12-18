@@ -101,8 +101,6 @@ impl PluginSyncPlan {
     pub fn confirm(self) -> Result<(), SyncFailure> {
         let mut prepared = self.prepare().map_err(|_| SyncFailure::NotSent)?;
         let state = &prepared.state;
-        let total = prepared.sender.blocks().len();
-        let mut acknowledged = total == 0;
         let mut options = SendOptions::new(TraceId::new(), now_ms(), self.expires);
         options.idle_timeout = Duration::from_secs(120);
         options.interactive_review = true;
@@ -121,9 +119,9 @@ impl PluginSyncPlan {
                 last.set(Instant::now());
                 self.validate(state).is_err()
             },
-            |progress| acknowledged = progress.blocks as usize == total,
+            |_| {},
         )
-        .map_err(|error| SyncFailure::during_send(&error, acknowledged))?;
+        .map_err(|error| SyncFailure::during_send(&error))?;
         Ok(())
     }
 }
