@@ -10,18 +10,37 @@ import androidx.compose.ui.unit.dp
 import com.synra.app.bindings.Control
 import com.synra.app.bindings.ControlKind
 import com.synra.app.bindings.PanelTree
+import com.synra.app.bindings.TouchOffer
 
 @Composable
-internal fun PluginPanel(tree: PanelTree, enabled: Boolean, send: (String, UInt, String?) -> Unit) {
+internal fun PluginPanel(
+    tree: PanelTree,
+    enabled: Boolean,
+    send: (String, UInt, String?) -> Unit,
+    offer: (String, UInt) -> TouchOffer?,
+) = key(tree.token) {
+    val surface = remember { tree.nodes.singleOrNull { it.kind is ControlKind.GestureSurface } }
+    var finished by remember { mutableStateOf(false) }
+    // Keep confirmation and stop outside guest layout, including nested grids.
+    val request = if (surface != null && enabled && !finished) {
+        remember { offer(tree.token, surface.id) }
+    } else null
+    if (request != null) {
+        GestureArea(request) { finished = true }
+    } else {
+        GuestControls(tree, enabled, send)
+    }
+}
+
+@Composable
+private fun GuestControls(tree: PanelTree, enabled: Boolean, send: (String, UInt, String?) -> Unit) {
     val controls = remember(tree) { tree.nodes.associateBy { it.id } }
     Column(
         Modifier.fillMaxWidth().timeFirstDraw(tree.token)
             .verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        key(tree.token) {
-            RenderNode(tree.root, controls, enabled) { id, value -> send(tree.token, id, value) }
-        }
+        RenderNode(tree.root, controls, enabled) { id, value -> send(tree.token, id, value) }
     }
 }
 
@@ -58,7 +77,7 @@ private fun RenderNode(
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
         ) { Text(node.label) }
         is ControlKind.Field -> Editor(node, enabled) { submit(id, it) }
-        is ControlKind.GestureSurface -> Text("触摸区域尚未连接")
+        is ControlKind.GestureSurface -> Text("控制已结束，请返回设备列表重新发起请求。")
         ControlKind.File -> OutlinedButton(
             onClick = { submit(id, null) },
             enabled = enabled,

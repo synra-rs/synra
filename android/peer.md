@@ -100,3 +100,21 @@ adb -s $serial logcat -d -v epoch -s SynraProbe:I SynraPanel:D |
 ```
 
 计时单位毫秒。`SubmitToUpdate` 从应用提交到宿主返回变更树，`SubmitToDraw` 计到这棵树第一次执行绘制，`InputToDraw` 还包括注入和输入处理。绘制回调早于物理屏幕显示。遇到歧义、缺项或顺序重叠时保留原始日志并调查。模拟器结果仅用于定位，真机仍需单列。
+
+## 触控板前台控制
+
+使用一次性 `SynraP5` 模拟器和空白应用资料。此测试只记录指令。先退出其他 `android_peer` 实例。构建调试 APK 后在应用仓库执行以下命令，序列号按本机实际值替换。
+
+```powershell
+.\scripts\touchpad.ps1 -HostOnly
+$serial = 'emulator-5582'
+$package = (Resolve-Path ../synra-plugin-touchpad/dist/touchpad.synra).Path
+adb -s $serial push $package /sdcard/Download/touchpad.synra
+cargo run --locked -p synra-host --features test-peer --example android_peer -- 45821 $package --touchpad
+```
+
+1. 启动 Android 应用。新终端运行 `.\scripts\android-loopback.ps1 -Serial emulator-5582 -Seconds 540`，此路径不另建 UDP 转发。等应答后，在示例中用 `status` 查手机端口。按上文建立 adb forward 并核对配对码。脚本限时，超时需重新启动。
+2. 示例输入 `local-review`，再输入 `status`。确认是本次构建的 `@synra-plugin/touchpad`。这个本地包未签名，仅供隔离测试。输入 `touch install 请求ID`。等待安装后依次执行 `touch grant`、`touch enable`，每步用 `status` 检查。授权仅包含 `platform:control-pointer`。
+3. 手机端导入下载目录中的同一个包。只选 `device:list`、`device:input`、`device:send:*`，允许运行并启用。打开插件，选择 Synra Lab 并请求控制。此时示例中的 `touch` 不应出现新会话。核对宿主确认页的完整设备 ID 与示例的 `host` 相同，再在手机上发起控制。
+4. 用 `touch` 查看待处理会话及手机 ID。用 `touch deny 会话ID` 拒绝，确认没有 `Created`。重新请求，用 `touch allow 新会话ID` 同意。`touch` 会打印并取走记录。先测试轻点和滑动，再轻点后立即按住并拖动。看到 `LeftDown` 后切到手机桌面，检查 `Released` 与 `Ended`，恢复应用不应自动连接。
+5. 新会话分别验证手机停止、`touch stop 会话ID` 和 `touch revoke`。每次都重新核对会话 ID。结束时输入 `quit`，等转发脚本退出，移除本次的 adb forward 并核对 reverse 已清理。

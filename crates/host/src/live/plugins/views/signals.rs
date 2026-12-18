@@ -40,6 +40,7 @@ impl PageChanges {
 }
 
 pub(super) struct Signal {
+    pub(super) input: Mutex<Option<Arc<super::input::Control>>>,
     wake: Sender<()>,
     deadline: Arc<Deadline>,
     active: AtomicBool,
@@ -54,6 +55,7 @@ impl Signal {
         let (wake, rx) = async_channel::bounded(1);
         let deadline = Arc::new(Deadline::new());
         let lease = Arc::new(Self {
+            input: Mutex::new(None),
             wake,
             deadline: deadline.clone(),
             active: AtomicBool::new(true),
@@ -94,11 +96,15 @@ impl Signal {
     pub(super) fn set_suspended(&self, suspended: bool) {
         if self.suspended() != suspended {
             self.visibility.fetch_add(1, Ordering::Release);
+            if suspended {
+                self.stop_input();
+            }
         }
     }
 
     pub(super) fn close(&self) {
         self.active.store(false, Ordering::Release);
+        self.stop_input();
         self.wake.close();
     }
 

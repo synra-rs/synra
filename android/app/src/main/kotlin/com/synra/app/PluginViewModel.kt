@@ -92,6 +92,8 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
         session.open { owner.host().openPanel(plugin.key) }
     }
 
+    fun touchOffer(token: String, node: UInt) = page?.touchOffer(token, node)
+
     fun submit(token: String, node: UInt, value: String?) {
         page?.submit(token, node, value)
     }

@@ -9,6 +9,7 @@ import com.synra.app.bindings.ExtensionKey
 import com.synra.app.bindings.Panel
 import com.synra.app.bindings.PanelTree
 import com.synra.app.bindings.SyncOffer
+import com.synra.app.bindings.TouchOffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +82,12 @@ internal class PanelSession(
                 if (current()) close("页面操作已失效，请重新打开插件。")
             }
         }
+    }
+
+    fun touchOffer(token: String, node: UInt): TouchOffer? {
+        val screen = state.value
+        if (disposed || !visible || screen.busy || screen.tree?.token != token) return null
+        return runCatching { panel?.touchOffer(token, node) }.getOrNull()
     }
 
     fun submit(token: String, node: UInt, value: String?) {

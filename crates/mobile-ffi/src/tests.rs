@@ -3,6 +3,7 @@ mod hotkey;
 mod packages;
 mod peers;
 mod sync;
+mod touchpad;
 use super::*;
 use smol::block_on;
 

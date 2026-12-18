@@ -81,6 +81,7 @@ jobs:
           .\scripts\touchpad.ps1 -HostOnly
           .\scripts\android-fixture.ps1
           $env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path fixtures/roundtrip/dist/plugin.wasm).Path
+          $env:SYNRA_TOUCHPAD_PACKAGE = (Resolve-Path ../synra-plugin-touchpad/dist/touchpad.synra).Path
           $env:SYNRA_HOTKEY_PACKAGE = (Resolve-Path android/app/build/generated/synra/fixtures/hotkey.synra).Path
           cargo test --locked -p synra-mobile -- --include-ignored --test-threads=1
       - name: Build both ABIs and verify APK contents

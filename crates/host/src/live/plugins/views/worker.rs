@@ -163,7 +163,7 @@ impl Page {
                 _ => bail!("输入与当前控件不匹配"),
             };
             let press = matches!(input, ViewInput::Press);
-            let (outcome, probe) = super::sync::capture(|| {
+            let call = || {
                 self.call(
                     manager,
                     ViewCall::Interact {
@@ -174,6 +174,20 @@ impl Page {
                         input,
                     },
                 )
+            };
+            let (outcome, probe) = super::sync::capture(|| {
+                if press {
+                    super::input::press(
+                        &self.lease,
+                        &self.key,
+                        self.generation,
+                        self.id,
+                        *revision,
+                        call,
+                    )
+                } else {
+                    call()
+                }
             });
             drop(approved);
             if let Some(ticket) = probe {

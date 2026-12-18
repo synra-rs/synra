@@ -1,5 +1,8 @@
 //! The UI owns the lease. The worker owns the guest, the current tree and event ordering.
 mod file;
+mod input;
+pub(super) use input::{Delivery, request as input_request};
+pub use input::{GestureConnection, GestureOffer, GesturePad};
 mod signals;
 mod sync;
 mod worker;
@@ -191,6 +194,7 @@ impl PluginPage {
     fn submit(&mut self, operation: Operation) -> Result<impl Future<Output = PageUpdate> + use<>> {
         ensure!(self.session().is_some(), "插件页面已失效");
         self.picking = None;
+        self.lease.stop_input();
         let ticket = self.session.begin_read();
         self.queue(operation, ticket, false)
     }
@@ -250,6 +254,7 @@ impl PluginPage {
             {
                 return Ok((false, None));
             }
+            self.lease.stop_input();
             self.session.begin_read()
         } else {
             update.ticket

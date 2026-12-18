@@ -38,6 +38,9 @@ impl State {
         {
             return true;
         }
+        if name == "device:input" {
+            return self.mobile_input();
+        }
         if name == "platform:control-pointer" {
             return self.pointer_receiver().is_some();
         }
@@ -124,6 +127,10 @@ impl Host for NativeAccess {
     fn devices(&self, id: &PluginId) -> Reply<Vec<DeviceTarget>> {
         let state = self.state()?;
         synra_core::plugin::device_targets(&state.db, Some(&state.kernel), id)
+    }
+
+    fn input_session(&self, id: &PluginId, request: &str) -> Reply<String> {
+        super::views::input_request(&self.state()?, id, request)
     }
 
     fn device_plugin_status(

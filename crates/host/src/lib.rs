@@ -9,11 +9,11 @@ pub use live::ApprovedFile;
 pub use live::PointerAction;
 #[cfg(any(test, feature = "test-peer"))]
 pub use live::fixture::{plugin_fixture, storage_fixture, view_fixture};
-pub use live::plugins::CapabilityKind;
 pub use live::plugins::{
     Capability, KeyDecision, PackageReview, PluginAction, PluginCard, PluginKey, PluginLibrary,
     SendDecision, SendReport, SigningKey,
 };
+pub use live::plugins::{CapabilityKind, GestureConnection, GestureOffer, GesturePad};
 pub use live::plugins::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
 pub use live::{
     Host, HostConfig, Network, PairingAction, PluginSyncPlan, Profile, SavedFile, Snapshot,

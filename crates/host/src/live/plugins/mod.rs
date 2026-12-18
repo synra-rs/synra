@@ -30,7 +30,10 @@ pub use events::{SendDecision, SendReport};
 pub use publishers::{KeyDecision, SigningKey};
 pub(super) use views::PageApproval;
 pub(super) use views::ViewSignals;
-pub use views::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
+pub use views::{
+    FileChoice, FileDialog, FileRequest, GestureConnection, GestureOffer, GesturePad, PageChanges,
+    PageUpdate, PluginPage,
+};
 
 // Never derive the controller role from the package or a peer message.
 const HOST_KIND: &str = if cfg!(any(target_os = "android", target_os = "ios")) {
@@ -56,6 +59,7 @@ pub enum PluginAction {
 
 pub(crate) enum Command {
     View(views::Request),
+    Samples(views::Delivery),
     Sweep,
     Manage(PluginAction, Sender<Result<()>>),
     Invoke(
@@ -112,6 +116,7 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
         manager.sweep_pages();
         match command {
             Command::View(request) => manager.handle_view(request, state),
+            Command::Samples(delivery) => delivery.run(&manager),
             Command::Sweep => {}
             Command::Manage(action, reply) => {
                 let outcome = manager.apply(state, action);

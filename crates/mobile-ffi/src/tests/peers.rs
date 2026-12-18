@@ -29,6 +29,15 @@ pub(super) fn install(
     expected: &str,
     receiver: bool,
 ) -> ExtensionKey {
+    install_with(host, path, expected, |p| receiver || p.available)
+}
+
+pub(super) fn install_with(
+    host: &MobileHost,
+    path: &std::path::Path,
+    expected: &str,
+    grant: impl Fn(&Permission) -> bool,
+) -> ExtensionKey {
     let token = host.begin_package().unwrap();
     for chunk in std::fs::read(path).unwrap().chunks(8192) {
         host.append_package(token.clone(), chunk.to_vec()).unwrap();
@@ -44,7 +53,7 @@ pub(super) fn install(
     let grants = fresh
         .permissions
         .into_iter()
-        .filter(|p| receiver || p.available)
+        .filter(grant)
         .map(|p| p.name)
         .collect();
     host.manage(fresh.key.clone(), Consent { grants }).unwrap();

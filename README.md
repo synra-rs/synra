@@ -162,7 +162,9 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 
 Windows 局域网模式支持接收远端指针请求。对端须已配对且未被屏蔽，本机同名插件须已获信任、启用并获授 `platform:control-pointer`。每次都要在宿主顶部点“核对请求”，核对设备、插件和风险提示后点“仅允许本次”。连接未加密，设备 ID 无法证明对方身份，仅限可信网络。可随时在窗口内按 Esc 或点“停止控制”。撤权、停用插件、解除配对或退出也会结束控制。
 
-[Touchpad ce04a36](https://github.com/synra-rs/synra-plugin-touchpad/commit/ce04a368e90bd4b08e617929cdf1554b35cb13ea) 已使用原生页面。插件选择电脑、发起请求并识别手势。宿主通过 `gestures.sample` 提交最多 8 个样本，每个样本内联最多两个触点。Android 当前仅展示未连接状态，前台采集及发送会话仍待接入。
+[Touchpad ce04a36](https://github.com/synra-rs/synra-plugin-touchpad/commit/ce04a368e90bd4b08e617929cdf1554b35cb13ea) 已使用原生页面。插件选择电脑、发起请求并识别手势。宿主通过 `gestures.sample` 提交最多 8 个样本，每个样本内联最多两个触点。Android 通过宿主原生触摸区采样，手势解释留在插件中。
+
+手机和电脑安装同一个包。手机授权 `device:list`、`device:input` 和 `device:send:*`，电脑只需 `platform:control-pointer`。手机选择电脑并点“请求控制”，在宿主确认页核对完整设备 ID。发送后等待电脑逐次允许。失焦、切后台或点击“停止控制”都会断开。需要再次操作时，点“停止并返回”，重新选择设备。见[模拟器复验方法](./android/peer.md#触控板前台控制)。
 
 将插件检出至相邻的 `../synra-plugin-touchpad`。运行 `.\scripts\touchpad.ps1 -HostOnly` 构建、校验和打包，回放合成轨迹并验证回环停止、两端独立授权和旧动作拒绝。测试记录器不会移动真实系统指针。已有组件时也可单独回放。
 

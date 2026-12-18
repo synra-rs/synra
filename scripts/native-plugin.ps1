@@ -73,6 +73,8 @@ try {
         $env:SYNRA_TOUCHPAD_WASM = (Resolve-Path "$source/dist/plugin.wasm").Path
         cargo test --locked -p synra-host --lib -- surface:: live::tests::pointer:: --include-ignored --test-threads=1
         Assert-PluginStep 'Gesture replay and TCP cancellation'
+        cargo test --locked -p synra-mobile --lib tests::touchpad:: -- --ignored --test-threads=1
+        Assert-PluginStep 'Mobile foreground control'
     }
     cargo test --locked -p synra-host --all-features "live::tests::${Name}::" -- --ignored --nocapture --test-threads=1
     Assert-PluginStep 'Two loopback hosts'

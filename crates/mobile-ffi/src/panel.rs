@@ -1,5 +1,6 @@
 //! One revocable host page per mobile handle. Never hold a lock during Wasm execution.
 mod file;
+mod touch;
 mod tree;
 use super::{ExtensionKey, MobileError, MobileHost};
 use crate::sync::PendingSync;
@@ -7,6 +8,7 @@ pub use file::{FileOffer, FilePicker};
 use parking_lot::Mutex;
 use std::sync::Arc;
 use synra_host::{PageChanges, PageUpdate, PluginPage, RequestId};
+pub use touch::*;
 pub use tree::{Control, ControlKind, PanelTree};
 
 struct Publication {

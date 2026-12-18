@@ -1,5 +1,8 @@
 //! Disposable peer for a local Android Emulator. All approvals come from stdin.
 //! No test routes or simulated input are built into the mobile app.
+#[path = "android_peer/touch.rs"]
+mod touch;
+
 use anyhow::{Context, Result, ensure};
 use std::{fs, io::BufRead, path::Path, sync::Arc, time::Duration};
 use synra_host::{
@@ -160,9 +163,14 @@ fn handle(host: &Host, cmd: &[&str], expected: &Path) -> Result<()> {
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let port = args.next().context("expected local UDP port")?.parse()?;
-    let expected = args.next().context("expected signed Hotkey fixture path")?;
+    let expected = args.next().context("expected fixture path")?;
     let expected = Path::new(&expected);
     ensure!(expected.is_file(), "missing fixture");
+    let touchpad = match args.next().as_deref() {
+        None => false,
+        Some("--touchpad") => true,
+        _ => anyhow::bail!("unknown option"),
+    };
     let dir = tempfile::tempdir()?;
     let host = Arc::new(Host::start(HostConfig {
         directory: dir.path().to_owned(),
@@ -170,6 +178,7 @@ fn main() -> Result<()> {
         display_name: Some("Synra Lab".into()),
     })?);
     host.record_simulated_keys()?;
+    let events = touchpad.then(|| host.record_pointer()).transpose()?;
     let weak = Arc::downgrade(&host);
     let probe = std::thread::spawn(move || {
         while let Some(host) = weak.upgrade() {
@@ -186,11 +195,12 @@ fn main() -> Result<()> {
         if line.trim() == "quit" {
             break;
         }
-        if let Err(error) = handle(
-            &host,
-            &line.split_whitespace().collect::<Vec<_>>(),
-            expected,
-        ) {
+        let words = line.split_whitespace().collect::<Vec<_>>();
+        let outcome = match (&events, words.as_slice()) {
+            (Some(log), ["touch", rest @ ..]) => touch::handle(&host, rest, log),
+            _ => handle(&host, &words, expected),
+        };
+        if let Err(error) = outcome {
             eprintln!("{error:#}");
         } else if !line.trim().is_empty() && line.trim() != "status" {
             println!("OK");

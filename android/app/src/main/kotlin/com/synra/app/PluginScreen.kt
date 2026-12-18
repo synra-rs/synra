@@ -30,7 +30,7 @@ internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state:
         if (plugin != null) {
             Text(plugin.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(plugin.key.id, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.tree?.let { PluginPanel(it, !state.busy && state.offer == null, model::submit) }
+            state.tree?.let { PluginPanel(it, !state.busy && state.offer == null, model::submit, model::touchOffer) }
         } else {
             LaunchedEffect(state.opened) { model.closePanel("插件状态已变化。") }
         }
