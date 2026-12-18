@@ -89,6 +89,10 @@ impl Workspace {
     fn review_attachment(&mut self, file: FileChoice, cx: &mut Context<Self>) {
         let lang = crate::language::language(cx);
         let remaining = file.remaining();
+        if !self.accepts_file(&file) {
+            self.discard_review(cx);
+            return;
+        }
         self.plugins.file = Some(Confirmation::new(
             file,
             remaining,
@@ -121,7 +125,7 @@ impl Workspace {
                 .plugins
                 .file
                 .as_ref()
-                .is_none_or(|review| review.id != id || !self.can_send_to(review.value.peer()))
+                .is_none_or(|review| review.id != id || !self.accepts_file(&review.value))
         {
             return;
         }

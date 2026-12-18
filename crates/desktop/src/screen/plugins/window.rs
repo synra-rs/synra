@@ -40,7 +40,7 @@ impl Workspace {
                 card,
                 choice.id,
                 &choice.value,
-                self.can_send_to(choice.value.peer()),
+                self.accepts_file(&choice.value),
                 cx,
             ));
         } else {

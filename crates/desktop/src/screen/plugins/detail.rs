@@ -233,11 +233,7 @@ impl Workspace {
                         ButtonStyle::Quiet,
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.focus_page(window, cx);
-                        this.plugins.clear_draft();
-                        this.plugins.error = None;
-                        this.plugins.choosing = Some(key.clone());
-                        cx.notify();
+                        this.choose_sync(key.clone(), window, cx);
                     })),
                 ),
             );

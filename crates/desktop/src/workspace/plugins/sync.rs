@@ -3,9 +3,30 @@ use super::{Confirmation, Context, PluginKey, Source, Window, Workspace};
 use synra_host::{DeviceId, PluginSyncPlan, RequestId};
 
 impl Workspace {
+    pub(crate) fn choose_sync(
+        &mut self,
+        key: PluginKey,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.plugins.busy() || self.active_detail(&key).is_none() {
+            return;
+        }
+        self.focus_page(window, cx);
+        self.plugins.clear_draft();
+        self.plugins.error = None;
+        self.plugins.choosing = Some(key);
+        cx.notify();
+    }
+
     pub(super) fn review_sync(&mut self, plan: PluginSyncPlan, cx: &mut Context<Self>) {
         let lang = crate::language::language(cx);
         let remaining = plan.remaining();
+        if !self.accepts_plan(&plan) {
+            drop(plan);
+            self.discard_review(cx);
+            return;
+        }
         self.plugins.notice = None;
         self.plugins.choosing = Some(plan.key().clone());
         self.plugins.sync = Some(Confirmation::new(
@@ -48,6 +69,8 @@ impl Workspace {
             return;
         };
         if self.plugins.busy()
+            || !self.sync_source_active(&key)
+            || self.send_target(peer).is_none()
             || self.plugins.choosing.as_ref() != Some(&key)
             || self.plugins.surface.is_some()
             || self.plugins.sync.is_some()
@@ -63,17 +86,20 @@ impl Workspace {
             host.plan_sync_to(key, peer)
         });
         // Leaving the picker drops this task and its result, even if a dial finishes late.
-        self.plugins.planning = Some(cx.spawn(async move |weak, cx| {
-            let result = job.await;
-            let _ = weak.update(cx, |this, cx| {
-                this.plugins.planning = None;
-                match result {
-                    Ok(plan) => this.review_sync(plan, cx),
-                    Err(error) => this.plugins.error = Some(format!("{error:#}")),
-                }
-                cx.notify();
-            });
-        }));
+        self.plugins.planning = Some((
+            peer,
+            cx.spawn(async move |weak, cx| {
+                let result = job.await;
+                let _ = weak.update(cx, |this, cx| {
+                    this.plugins.planning = None;
+                    match result {
+                        Ok(plan) => this.review_sync(plan, cx),
+                        Err(error) => this.plugins.error = Some(format!("{error:#}")),
+                    }
+                    cx.notify();
+                });
+            }),
+        ));
         cx.notify();
     }
 
@@ -89,7 +115,7 @@ impl Workspace {
                 .plugins
                 .sync
                 .as_ref()
-                .is_none_or(|review| review.id != id || !self.can_send_to(review.value.target()))
+                .is_none_or(|review| review.id != id || !self.accepts_plan(&review.value))
         {
             return;
         }

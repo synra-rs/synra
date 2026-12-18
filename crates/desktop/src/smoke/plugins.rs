@@ -7,6 +7,8 @@ use synra_host::{PluginLibrary, storage_fixture};
 use super::{Workspace, pairing::until};
 use crate::workspace::Page;
 mod audit;
+mod changes;
+use changes::{Change, Decision};
 mod external;
 mod home;
 mod hotkey;

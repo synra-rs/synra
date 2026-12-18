@@ -131,7 +131,10 @@ impl Workspace {
         if catalog_changed && self.guest_binding().is_none() {
             return false;
         }
-        if devices_changed && (self.plugins.file.is_some() || self.plugins.sync.is_some()) {
+        if (devices_changed || catalog_changed)
+            && (self.plugins.file.is_some() || self.plugins.sync.is_some())
+        {
+            self.reconcile_reviews(cx);
             cx.notify();
         }
         true

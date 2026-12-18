@@ -103,6 +103,7 @@ impl Workspace {
                 .refresh(&snapshot, self.live.recovery.plugins_paused());
         }
         self.live.snapshot = Some(snapshot);
+        self.reconcile_reviews(cx);
         if refresh {
             self.refresh_palette(cx);
         }

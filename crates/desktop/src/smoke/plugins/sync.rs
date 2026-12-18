@@ -12,7 +12,11 @@ pub(super) async fn run(
 ) -> Result<()> {
     let target = peer.snapshot().local_id;
     let mut cancelled = None;
-    for send in [false, true] {
+    for step in [
+        Decision::Cancel,
+        Decision::Change(Change::Disabled),
+        Decision::Send,
+    ] {
         click(cx, 1)?;
         ensure!(
             view.read_with(cx, |v, _| v.plugins.choosing.is_some())?,
@@ -41,9 +45,13 @@ pub(super) async fn run(
         cancelled = Some(current);
         key(cx, "enter")?;
         ensure!(!peer.snapshot().transfers.iter().any(|t| t.is_plugin()));
-        if !send {
-            key(cx, "escape")?;
-            ensure!(view.read_with(cx, |v, _| v.plugins.sync.is_none())?);
+        match step {
+            Decision::Send => break,
+            Decision::Change(change) => changes::interrupt(view, cx, change).await?,
+            Decision::Cancel => {
+                key(cx, "escape")?;
+                ensure!(view.read_with(cx, |v, _| v.plugins.sync.is_none())?);
+            }
         }
     }
     click(cx, 2)?;

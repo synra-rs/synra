@@ -12,6 +12,7 @@ mod discovery;
 mod download;
 mod file;
 mod observe;
+mod review;
 mod surface;
 mod sync;
 
@@ -33,7 +34,7 @@ pub(crate) struct Panel {
     pub choosing: Option<PluginKey>,
     pub sync: Option<Confirmation<synra_host::PluginSyncPlan>>,
     pub notice: Option<String>,
-    planning: Option<Task<()>>,
+    planning: Option<(synra_host::DeviceId, Task<()>)>,
     pub error: Option<String>,
     picker: Option<Task<()>>,
     command: Option<Task<()>>,
@@ -80,19 +81,6 @@ impl Panel {
 }
 
 impl Workspace {
-    /// Screen and delayed click handlers consult the same live snapshot.
-    /// Host revalidates the pairing, route and grants before sending.
-    pub(crate) fn can_send_to(&self, peer: synra_host::DeviceId) -> bool {
-        self.live.snapshot.as_ref().is_some_and(|snapshot| {
-            !snapshot.devices_unavailable()
-                && snapshot.nearby.contains(&peer)
-                && snapshot
-                    .devices
-                    .iter()
-                    .any(|d| d.device_id == peer && d.paired && !d.blocked)
-        })
-    }
-
     pub(crate) fn choose_plugin(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let lang = crate::language::language(cx);
         if self.plugins.busy() {

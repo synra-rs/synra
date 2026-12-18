@@ -39,11 +39,7 @@ impl Workspace {
                 || page.session().is_none()
                 || page.suspended()
                 || self.plugins.sync.is_none()
-        }) || !snapshot
-            .plugins
-            .installed
-            .iter()
-            .any(|p| p.key == *key && p.active)
+        }) || !self.sync_source_active(key)
         {
             return body
                 .child(ui.caption(lang.text(
@@ -63,7 +59,7 @@ impl Workspace {
         if let Some(review) = &self.plugins.sync {
             let id = review.id;
             let plan = &review.value;
-            let online = self.can_send_to(plan.target());
+            let online = self.accepts_plan(plan);
             let confirm = ui
                 .button(
                     "confirm-sync",

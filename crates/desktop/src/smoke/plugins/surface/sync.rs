@@ -18,7 +18,11 @@ pub(super) async fn run(
             .find(|row| row.is_plugin() && row.file_name.contains("@acme/roundtrip"))
             .cloned()
     };
-    for send in [false, true] {
+    for step in [
+        Decision::Cancel,
+        Decision::Change(Change::Offline),
+        Decision::Send,
+    ] {
         view.update(cx, |v, w, cx| v.focus_page(w, cx))?;
         click(cx, 5)?;
         ready(view, cx, "probe peer", |_| true).await?;
@@ -44,10 +48,14 @@ pub(super) async fn run(
         key(cx, "enter")?;
         ensure!(view.read_with(cx, |v, _| v.plugins.sync.is_some())?);
         ensure!(offer().is_none());
-        if !send {
-            key(cx, "escape")?;
-            ready(view, cx, "cancel guest sync", |_| true).await?;
-            ensure!(view.read_with(cx, |v, _| v.plugins.sync.is_none())?);
+        match step {
+            Decision::Send => break,
+            Decision::Change(change) => changes::interrupt(view, cx, change).await?,
+            Decision::Cancel => {
+                key(cx, "escape")?;
+                ready(view, cx, "cancel guest sync", |_| true).await?;
+                ensure!(view.read_with(cx, |v, _| v.plugins.sync.is_none())?);
+            }
         }
     }
     click(cx, 2)?;

@@ -25,29 +25,8 @@ impl Workspace {
         }
     }
 
-    // A rendered click may arrive after navigation or after the first open
-    // completed. Never close the current session to service a stale click.
     fn can_open_surface(&self, key: &PluginKey) -> bool {
-        self.page == crate::workspace::Page::Plugins
-            && self.palette.is_none()
-            && !self.live.recovery.plugins_paused()
-            && !self.plugins.discovering()
-            && self.guest.is_none()
-            && self.plugins.confirm.is_none()
-            && self.plugins.draft.is_none()
-            && self.plugins.inspection.is_none()
-            && self.plugins.choosing.is_none()
-            && self.plugins.sync.is_none()
-            && self.live.snapshot.as_ref().is_some_and(|snapshot| {
-                let library = &snapshot.plugins;
-                library.ready
-                    && library.review.is_none()
-                    && self
-                        .installed
-                        .index
-                        .current(library)
-                        .is_some_and(|card| card.key == *key && card.active && card.has_view)
-            })
+        self.active_detail(key).is_some_and(|card| card.has_view)
     }
 
     pub(crate) fn open_surface(

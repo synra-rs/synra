@@ -17,7 +17,11 @@ pub(super) async fn run(
     std::fs::write(&path, contents)?;
     let target = peer.snapshot().local_id;
     let mut cancelled = None;
-    for send in [false, true] {
+    for step in [
+        Decision::Cancel,
+        Decision::Change(Change::Renamed),
+        Decision::Send,
+    ] {
         view.update(cx, |v, w, cx| {
             v.focus_page(w, cx);
             v.plugins.smoke_selection = Some(path.clone());
@@ -56,10 +60,14 @@ pub(super) async fn run(
                 .iter()
                 .any(|row| row.file_name.as_ref() == name)
         );
-        if !send {
-            key(cx, "escape")?;
-            ready(view, cx, "cancel file", |_| true).await?;
-            ensure!(view.read_with(cx, |v, _| v.plugins.file.is_none())?);
+        match step {
+            Decision::Send => break,
+            Decision::Change(change) => changes::interrupt(view, cx, change).await?,
+            Decision::Cancel => {
+                key(cx, "escape")?;
+                ready(view, cx, "cancel file", |_| true).await?;
+                ensure!(view.read_with(cx, |v, _| v.plugins.file.is_none())?);
+            }
         }
     }
     // Cancel, then confirm.
