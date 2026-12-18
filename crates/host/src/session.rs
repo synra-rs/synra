@@ -108,13 +108,17 @@ impl ViewSession {
         })
     }
 
+    /// Reject callbacks from previous renders before accessing any current editor.
+    /// Only take_activation consumes the right to dispatch.
+    pub fn accepts(&self, event: &Activation) -> bool {
+        matches!(&self.state, State::Active(publication)
+            if event.publication.upgrade().is_some_and(|p| Arc::ptr_eq(publication, &p)))
+    }
+
     /// Consume a single publication before dispatch, including when the action fails.
     /// A fresh read is required to resume interaction.
     pub fn take_activation(&mut self, event: &Activation) -> Option<&str> {
-        let State::Active(publication) = &self.state else {
-            return None;
-        };
-        if !Arc::ptr_eq(publication, &event.publication.upgrade()?) {
+        if !self.accepts(event) {
             return None;
         }
         let binding = self.snapshot.as_ref()?.activation(event.node)?;

@@ -70,6 +70,10 @@ impl Workspace {
             return;
         }
         if let Some(page) = &mut self.plugins.surface {
+            // A stale button must not clear a draft or read text from a newer binding.
+            if !page.session().is_some_and(|session| session.accepts(event)) {
+                return;
+            }
             if let Some(editor) = self.plugins.editors.get(event.node()) {
                 let Some(text) = editor.read(cx).draft() else {
                     self.plugins.notice = Some(

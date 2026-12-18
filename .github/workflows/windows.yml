@@ -52,16 +52,18 @@ jobs:
           cargo test --frozen -p synra-desktop -p synra-host -p synra-ui --all-features -- --test-threads=1
           if ($LASTEXITCODE) { throw 'Tests' }
           cargo clippy --frozen -p synra-desktop -p synra-host -p synra-ui --all-targets --all-features -- -D warnings
-      - name: Check GPUI workspace cleanup and detector control
+      - name: Check GPUI snapshots, editor lifetimes and leak detection
         env:
           ITERATIONS: '20'
         run: |
-          $output = cargo test --frozen -p synra-desktop --features smoke,gpui/leak-detection gpui_regression -- --include-ignored --test-threads=1
+          $output = cargo test --frozen -p synra-desktop --features smoke,gpui/leak-detection -- gpui_regression renderer::editors live::updates::tests --include-ignored --test-threads=1
           $code = $LASTEXITCODE
           $output
           if ($code -or !($output -match 'closing_a_window_releases_the_query_and_its_field .* ok$') -or
+              !($output -match 'continuous_refills_yield_to_input_and_wake_the_tail .* ok$') -or
+              !($output -match 'rotating_ids_and_closing_fifty_windows_releases_all_fields .* ok$') -or
               !($output -match 'retained_handle_must_be_reported .* ok$')) {
-            throw 'GPUI cleanup checks did not both pass'
+            throw 'GPUI snapshot, editor or leak detector checks failed'
           }
       - name: Exercise native windows and package handoff
         if: github.event_name == 'workflow_dispatch'

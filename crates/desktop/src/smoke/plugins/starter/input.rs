@@ -33,6 +33,12 @@ pub(super) async fn run(
         });
     })?;
     ensure!(field.read_with(cx, |editor, _| editor.draft().is_none()));
+    let stale = view
+        .read_with(cx, |v, _| {
+            let session = v.plugins.surface.as_ref()?.session()?;
+            Some([session.activation(18)?, session.activation(26)?])
+        })?
+        .ok_or_else(|| anyhow::anyhow!("missing Starter actions"))?;
     view.update(cx, |v, w, cx| {
         field.update(cx, |editor, cx| {
             editor.replace_text_in_range(Some(0..URL.encode_utf16().count()), URL, w, cx);
@@ -41,6 +47,13 @@ pub(super) async fn run(
         v.refresh_surface(cx);
     })?;
     ready(view, cx, "Starter draft refresh", |_| true).await?;
+    for event in stale {
+        view.update(cx, |v, _, cx| v.activate_surface(&event, cx))?;
+        ensure!(view.read_with(cx, |v, _| {
+            !v.plugins.busy() && v.plugins.error.is_none() && v.plugins.notice.is_none()
+        })?);
+    }
+    println!("OK: stale target and submit actions leave the current editor untouched");
     ensure!(view.read_with(cx, |v, cx| {
         v.plugins
             .editors

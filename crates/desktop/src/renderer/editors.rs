@@ -1,8 +1,14 @@
 //! Editing state stays on the foreground thread for exactly one page.
 use gpui::{App, Entity, Focusable, Window};
 use std::collections::HashMap;
-use synra_host::{PluginPage, view::Component};
+use synra_host::{
+    PluginPage,
+    view::{Component, View},
+};
 use synra_ui::TextField;
+
+#[cfg(all(test, feature = "smoke"))]
+mod tests;
 
 #[derive(Default)]
 pub(crate) struct Editors(HashMap<u32, (Component, Entity<TextField>)>);
@@ -35,6 +41,10 @@ impl Editors {
             self.clear();
             return;
         };
+        self.reconcile_view(view, cx);
+    }
+
+    fn reconcile_view(&mut self, view: &View, cx: &mut App) {
         self.0
             .retain(|id, (old, _)| view.component(*id) == Some(old));
         for (id, control) in view.editors() {
