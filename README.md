@@ -227,6 +227,8 @@ cargo test --locked --release -p synra-host --all-features --lib live::tests::to
 
 `preview.rs` 和真实的 Wasm 页面共用渲染器。每次读取都冻结旧按钮，只有最新结果可发布。刷新失败保留只读画面，撤销会话则清空内容。事件句柄只在宿主进程内使用。打开真实插件时由工作线程调用 WIT，GPUI 只读取已校验的快照。
 
+插件窗口的定向检查可在本地运行。先执行 `./scripts/roundtrip.ps1 -GuestOnly`，然后运行 `./scripts/windows-plugin-tests.ps1`。脚本在测试平台创建 GPUI 窗口，使用真实 Wasm 组件，检查焦点、刷新、同版本重装和双窗口释放。它会验证泄漏检测确实开启，也会检查关键用例是否执行。Windows CI 在相关 PR 和手动运行时执行这组检查。
+
 在运行 `--smoke-pair` 前先用 `.\scripts\roundtrip.ps1 -GuestOnly` 构建测试组件，再将 `SYNRA_ROUNDTRIP_WASM` 指向 `fixtures/roundtrip/dist/plugin.wasm`，可额外验证真实插件的键盘激活、关闭和重开。该步骤会在隔离资料中自动授予测试组件声明的权限，仅使用本仓库构建的测试组件。
 
 ## 验证

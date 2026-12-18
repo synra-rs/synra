@@ -8,6 +8,8 @@ on:
       - 'crates/ui/**'
       - 'packaging/windows/**'
       - 'scripts/windows-*.ps1'
+      - 'scripts/roundtrip.ps1'
+      - 'fixtures/roundtrip/**'
       - 'scripts/lifecycle.ps1'
       - 'Cargo.*'
       - 'rust-toolchain.toml'
@@ -69,6 +71,12 @@ jobs:
               !($output -match 'retained_handle_must_be_reported .* ok$')) {
             throw 'GPUI focus, snapshot, editor or leak detector checks failed'
           }
+      - name: Verify plugin windows against the SDK guest
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown --no-self-update
+          if ($LASTEXITCODE) { throw 'SDK guest toolchain' }
+          ./scripts/roundtrip.ps1 -GuestOnly
+          ./scripts/windows-plugin-tests.ps1
       - name: Exercise native windows and package handoff
         if: github.event_name == 'workflow_dispatch'
         run: |

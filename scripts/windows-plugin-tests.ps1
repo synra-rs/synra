@@ -1,0 +1,42 @@
+# Run only the native plugin window checks. Build the guest separately with
+# ./scripts/roundtrip.ps1 -GuestOnly before invoking this script.
+$ErrorActionPreference = 'Stop'
+$previous = $env:SYNRA_ROUNDTRIP_WASM
+$iterations = $env:ITERATIONS
+Push-Location (Split-Path $PSScriptRoot -Parent)
+try {
+    $env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path -LiteralPath 'fixtures/roundtrip/dist/plugin.wasm').Path
+    # The lifetime test already exercises fifty windows and a real plugin worker.
+    $env:ITERATIONS = '1'
+    $options = @(
+        '--frozen', '-p', 'synra-desktop', '-p', 'synra-host',
+        '--features', 'smoke,gpui/leak-detection', '--',
+        'live::surface_tests', 'guest::registry', 'renderer::action',
+        'renderer::editors::tests::scrolling', 'retained_handle_must_be_reported',
+        'roundtrip::views::', '--include-ignored', '--test-threads=1', '--color=never'
+    )
+    $output = cargo test @options
+    $code = $LASTEXITCODE
+    $output
+    if ($code) { throw "Plugin window tests failed ($code)" }
+
+    # A filter matching zero tests also exits successfully. Require evidence
+    # of each critical scenario, including the detector's negative control.
+    foreach ($case in @(
+        'retained_handle_must_be_reported'
+        'focus_survives_a_pending_click_label_change_and_grid_move'
+        'held_enter_cannot_cross_a_publication_even_with_identical_buttons'
+        'rebind_disable_or_replace_releases_focus_without_selecting_a_neighbor'
+        'changes_during_a_read_collapse_to_one_followup_and_close_wins'
+        'closing_fifty_windows_preserves_an_independent_guest_and_releases_every_lease'
+        'reinstalling_the_same_package_isolates_old_reads_clicks_and_close_notifications'
+    )) {
+        if (!($output -match "::${case} \.\.\. ok$")) {
+            throw "Missing successful test: $case"
+        }
+    }
+} finally {
+    Pop-Location
+    $env:SYNRA_ROUNDTRIP_WASM = $previous
+    $env:ITERATIONS = $iterations
+}
