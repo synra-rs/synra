@@ -14,6 +14,8 @@ use crate::{DeviceCard, DeviceId, Pairing, RequestId, devices::stored_cards};
 pub struct Snapshot {
     pub epoch: RequestId,
     pub revision: u64,
+    // Full reads include identity, pairing and discovery, even when device rows compare equal.
+    profile_revision: u64,
     pub local_id: DeviceId,
     pub local_name: String,
     pub name_overridden: bool,
@@ -34,6 +36,23 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// Other pages show counts and prompts but never the transferred byte count.
+    /// Compare against the actual subscriber baseline because deliveries may be coalesced.
+    pub fn only_progress_since(&self, old: &Self) -> bool {
+        self.epoch == old.epoch
+            && self.revision > old.revision
+            && self.profile_revision == old.profile_revision
+            && Arc::ptr_eq(&self.plugins, &old.plugins)
+            && self.pointer == old.pointer
+            && self.alerts == old.alerts
+            && self.transfers.len() == old.transfers.len()
+            && self
+                .transfers
+                .iter()
+                .zip(old.transfers.iter())
+                .all(|(next, prev)| next.id == prev.id && next.status == prev.status)
+    }
+
     pub fn devices_unavailable(&self) -> bool {
         self.notice == Some(Event::DeviceRead)
     }
@@ -77,6 +96,7 @@ impl Snapshot {
         Ok(Self {
             epoch,
             revision,
+            profile_revision: revision,
             local_id,
             local_name,
             name_overridden: state.name_overridden,
@@ -156,6 +176,7 @@ impl Hub {
         // shutdown must never see an actionable prompt or an active socket.
         self.publish(Snapshot {
             revision: self.current.revision + 1,
+            profile_revision: self.current.revision + 1,
             scan: None,
             pairing: None,
             pointer: None,
@@ -206,6 +227,7 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             let (transfers, alerts) = state.transfers.view();
             Snapshot {
                 revision,
+                profile_revision: revision,
                 devices: Arc::default(),
                 scan: state.scan.current(),
                 paired_count: 0,

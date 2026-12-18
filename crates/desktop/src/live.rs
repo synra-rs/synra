@@ -86,6 +86,13 @@ impl Workspace {
                             && snapshot.epoch == old.epoch && snapshot.revision <= old.revision {
                             return;
                         }
+                        if this.live.snapshot.as_ref().is_some_and(|old| snapshot.only_progress_since(old)) {
+                            this.live.snapshot = Some(snapshot);
+                            if this.page == crate::workspace::Page::Home {
+                                cx.notify();
+                            }
+                            return;
+                        }
                         #[cfg(windows)]
                         this.follow_receipts(&snapshot, cx);
                         #[cfg(windows)]

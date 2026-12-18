@@ -9,6 +9,19 @@ use crate::{RequestId, Transfer, TransferAction as Act, TransferState::*};
 
 mod alerts;
 
+fn progress_projection(before: &Snapshot) {
+    let mut progress = before.clone();
+    progress.revision += 2;
+    let transfers = Arc::make_mut(&mut progress.transfers);
+    transfers[0].received += 1;
+    assert!(progress.only_progress_since(before));
+    let mut changed = progress.clone();
+    changed.plugins = Arc::default();
+    assert!(!changed.only_progress_since(before));
+    Arc::make_mut(&mut progress.transfers)[0].status = Received;
+    assert!(!progress.only_progress_since(before));
+}
+
 fn pending(host: &Host) -> Transfer {
     wait(host, |s| {
         s.transfers.iter().any(|row| row.status == Pending)
@@ -90,6 +103,8 @@ fn approval_is_single_use_and_only_verified_bytes_survive() -> Result<()> {
         send.join().unwrap()?;
         let done = until(&b, next.id, Received);
         assert!(done.has_new_receipt_since(&before));
+        assert!(!done.only_progress_since(&before));
+        progress_projection(&before);
         assert!(!done.has_new_receipt_since(&done));
         assert!(Arc::ptr_eq(&before.devices, &done.devices));
         assert_eq!(done.transfers[0].received, next.total);

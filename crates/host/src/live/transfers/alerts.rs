@@ -7,7 +7,7 @@ use synra_store::{ConfigRow, sqlite::now_ms};
 
 const KEY: &str = "transfers.notifyOnReceive";
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::live) struct Alerts {
     enabled: bool,
     latest: Option<RequestId>,
