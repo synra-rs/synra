@@ -1,0 +1,75 @@
+name: Native Windows
+
+on:
+  pull_request:
+    paths:
+      - 'crates/desktop/**'
+      - 'crates/host/**'
+      - 'crates/ui/**'
+      - 'packaging/windows/**'
+      - 'scripts/windows-*.ps1'
+      - 'scripts/lifecycle.ps1'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: synra
+        shell: pwsh
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: synra
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: synra-rs/synra-core
+          ref: e439ca239a906ad3efef90c8dafd65ed5f5db4e6
+          path: synra-core
+          persist-credentials: false
+      - name: Prepare Rust and local build cache
+        run: |
+          rustup toolchain install --no-self-update
+          if ($LASTEXITCODE) { throw 'Rust toolchain' }
+          cargo fetch --locked --target x86_64-pc-windows-msvc
+      - name: Check desktop and host
+        run: |
+          cargo fmt -p synra-desktop -p synra-host -p synra-ui --check
+          if ($LASTEXITCODE) { throw 'Formatting' }
+          cargo test --frozen -p synra-desktop -p synra-host -p synra-ui --all-features -- --test-threads=1
+          if ($LASTEXITCODE) { throw 'Tests' }
+          cargo clippy --frozen -p synra-desktop -p synra-host -p synra-ui --all-targets --all-features -- -D warnings
+      - name: Exercise native windows and package handoff
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          cargo build --frozen -p synra-desktop --features smoke
+          if ($LASTEXITCODE) { throw 'Smoke build' }
+          ./scripts/lifecycle.ps1 -AllowMissingTray
+      - name: Build and test the isolated installer
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          cargo clean --profile dev
+          if ($LASTEXITCODE) { throw 'Free debug artifacts' }
+          $programs = ${env:ProgramFiles(x86)}
+          $vs = & "$programs/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dump = Get-ChildItem "$vs/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          $fxc = Get-ChildItem "$programs/Windows Kits/10/bin/*/x64/fxc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$dump -or !$fxc) { throw 'MSVC or Windows SDK missing' }
+          $env:Path = "$($fxc.DirectoryName);$env:Path"
+          $nsis = "$programs/NSIS/makensis.exe"
+          if (!(Test-Path -LiteralPath $nsis)) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE) { throw 'NSIS' }
+          }
+          ./scripts/windows-package.ps1 -MakeNSIS $nsis -Dumpbin $dump.FullName -TestInstall
