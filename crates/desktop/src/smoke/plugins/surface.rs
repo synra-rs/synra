@@ -87,15 +87,27 @@ pub(super) async fn run(
         check(cx, 0)?;
         draw(cx, "view-open.png")?;
         if round == 0 {
-            click(cx, 3)?;
+            // The first two stops are trusted window actions. Keep the actual
+            // button handle across the asynchronous Wasm update.
+            view.update(cx, |v, w, cx| v.focus_page(w, cx))?;
+            for _ in 0..3 {
+                key(cx, "tab")?;
+            }
+            let focused = view.update(cx, |_, w, cx| w.focused(cx).unwrap())?;
+            key(cx, "enter")?;
             ready(view, cx, "activate view button", |_| true).await?;
             check(cx, 1)?;
+            draw(cx, "view-clicked.png")?;
+            ensure!(
+                view.update(cx, |_, w, _| focused.is_focused(w))?,
+                "lost button focus"
+            );
+            println!("OK: the same focused button survived a Wasm publication");
             let current_key = current(cx)?.key;
             main.update(cx, |v, w, cx| v.open_surface(current_key, w, cx))?;
             ensure!(guest(cx)?.window_id() == view.window_id());
             ensure!(!main.read_with(cx, |v, _| v.plugins.busy())?);
             check(cx, 1)?;
-            draw(cx, "view-clicked.png")?;
             file::run(view, peer, cx, &draw, &click, &key).await?;
             check(cx, 1)?;
             sync::run(view, peer, cx, &draw, &click, &key).await?;

@@ -207,7 +207,7 @@ impl Render for Workspace {
                 .child(ui.caption(lang.text("正在关闭设备服务…", "Stopping device services…")));
         }
         if self.guest.is_some() {
-            return self.guest_window(cx);
+            return self.guest_window(window, cx);
         }
         self.follow_device_focus(window, cx);
         if self.palette.is_some() && !self.can_search() {
@@ -258,7 +258,7 @@ impl Render for Workspace {
         } else if self.page == Page::Plugins {
             root = root.child(self.plugin_page(cx));
         } else if let Some(preview) = &self.preview {
-            root = root.child(preview.render(cx));
+            root = root.child(preview.render(window, cx));
         } else {
             root = root.child(
                 div()

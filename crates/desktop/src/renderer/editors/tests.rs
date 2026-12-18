@@ -48,7 +48,7 @@ impl Surface {
 }
 
 impl Render for Surface {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .id("plugin-scroll")
             .track_scroll(&self.scroll)
@@ -60,6 +60,8 @@ impl Render for Surface {
                 &synra_ui::palette::DARK,
                 &self.session,
                 &self.editors,
+                window,
+                cx,
                 |_, _, _| panic!("rendering dispatched a guest action"),
             ))
     }

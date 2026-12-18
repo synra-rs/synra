@@ -73,7 +73,7 @@ impl Preview {
         }
     }
 
-    pub fn render(&self, cx: &mut Context<Workspace>) -> Div {
+    pub fn render(&self, window: &mut gpui::Window, cx: &mut Context<Workspace>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let weak = cx.weak_entity();
@@ -83,6 +83,8 @@ impl Preview {
             ui,
             &self.session,
             &renderer::Editors::default(),
+            window,
+            cx,
             move |event, _, cx| {
                 let _ = weak.update(cx, |this, cx| {
                     if let Some(preview) = &mut this.preview {

@@ -2,7 +2,7 @@
 use super::*;
 
 impl Workspace {
-    pub(crate) fn guest_window(&self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn guest_window(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let root = column()
@@ -44,7 +44,7 @@ impl Workspace {
                 cx,
             ));
         } else {
-            area = area.child(self.surface(card, session, cx));
+            area = area.child(self.surface(card, session, window, cx));
         }
         root.child(area)
     }

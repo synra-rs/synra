@@ -7,6 +7,7 @@ impl Workspace {
         &self,
         card: &PluginCard,
         session: &ViewSession,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let lang = crate::language::language(cx);
@@ -17,12 +18,13 @@ impl Workspace {
             ui,
             session,
             &self.plugins.editors,
+            window,
+            cx,
             move |event, window, cx| {
                 let _ = weak.update(cx, |this, cx| {
                     if this.plugins.editors.composing(window, cx) {
                         return;
                     }
-                    this.focus_page(window, cx);
                     this.activate_surface(&event, cx);
                 });
             },

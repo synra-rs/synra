@@ -58,6 +58,11 @@ impl Workspace {
             root.live.snapshot = Some(host.snapshot());
             root.listen_guest(updates, cx);
         }
+        cx.on_focus_lost(window, |view, window, cx| {
+            // Never forward a removed button's next key to a neighbor.
+            view.focus_page(window, cx);
+        })
+        .detach();
         cx.observe_window_activation(window, |view, window, cx| {
             view.guest_activity(
                 window.is_window_active() && window.visibility().is_visible(),
