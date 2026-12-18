@@ -48,6 +48,8 @@ fn state(ui: &Palette, card: &PluginCard) -> Div {
         ui.status("运行中", Tone::Good)
     } else if card.failure.is_some() {
         ui.status("加载失败", Tone::Warning)
+    } else if card.enabled {
+        ui.status("本次暂停", Tone::Warning)
     } else if !card.approved {
         ui.status("待授权", Tone::Warning)
     } else {
@@ -113,7 +115,7 @@ impl Workspace {
                 area = area.child(self.plugin_detail(card, cx));
             }
         } else {
-            area = area.child(empty(ui));
+            area = area.child(empty(ui, self.live.recovery.plugins_paused()));
         }
         div()
             .flex()
@@ -174,21 +176,27 @@ impl Workspace {
                     .child(title(ui, "插件"))
                     .child(ui.caption(format!("已安装 {} 个", library.installed.len()))),
             )
-            .when(!busy && library.ready && library.review.is_none(), |el| {
-                el.child(
-                    ui.button("pick-package", "选择插件包", ButtonStyle::Selected)
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.choose_plugin(window, cx)),
-                        ),
-                )
-            })
+            .when(
+                !self.live.recovery.plugins_paused()
+                    && !busy
+                    && library.ready
+                    && library.review.is_none(),
+                |el| {
+                    el.child(
+                        ui.button("pick-package", "选择插件包", ButtonStyle::Selected)
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.choose_plugin(window, cx)),
+                            ),
+                    )
+                },
+            )
             .when(busy, |el| el.child(ui.caption("正在处理插件请求…")))
             .child(rows)
             .child(ui.caption("本地安装 · .synra"))
     }
 }
 
-fn empty(ui: &Palette) -> Div {
+fn empty(ui: &Palette, paused: bool) -> Div {
     column()
         .flex_1()
         .gap(px(14.))
@@ -196,6 +204,8 @@ fn empty(ui: &Palette) -> Div {
         .items_center()
         .child(art::logo(ui))
         .child(title(ui, "还没有安装插件"))
-        .child(ui.caption("选择本地 .synra 包，核对来源和权限后再安装。"))
+        .when(!paused, |el| {
+            el.child(ui.caption("选择本地 .synra 包，核对来源和权限后再安装。"))
+        })
         .child(ui.caption("设备发现、配对和接收附件可以直接使用。"))
 }

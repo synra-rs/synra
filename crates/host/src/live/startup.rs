@@ -20,6 +20,7 @@ impl Host {
         lease: Arc<File>,
         system_dark: bool,
         forced: Option<Theme>,
+        recovery: Recovery,
     ) -> Result<Self> {
         let HostConfig {
             directory,
@@ -76,7 +77,11 @@ impl Host {
         let (outgoing, deliveries) = async_channel::bounded(16);
         let journal = Journal::new();
         journal.record(Event::Started);
+        if let Some(event) = recovery.event() {
+            journal.record(event);
+        }
         let state = Arc::new(State {
+            plugins_paused: recovery.plugins_paused(),
             appearance: appearance.clone(),
             journal: journal.clone(),
             #[cfg(any(test, feature = "test-peer"))]

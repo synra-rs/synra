@@ -19,6 +19,9 @@ pub enum Level {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
     Started,
+    Interrupted,
+    SafeMode,
+    RecoveryUnavailable,
     Stopped,
     Scan,
     Rename,
@@ -63,6 +66,21 @@ impl Event {
         use Level::*;
         let (level, message, detail) = match self {
             Self::Started => (Info, "宿主已启动", "本次运行开始，历史记录仅保存在内存中。"),
+            Self::Interrupted => (
+                Warning,
+                "检测到未正常结束的会话",
+                "可能由意外退出、系统中断或强制关闭引起。",
+            ),
+            Self::SafeMode => (
+                Warning,
+                "安全模式已暂停插件",
+                "短时间内多次异常退出。可先停用可疑插件，再选择下次恢复。",
+            ),
+            Self::RecoveryUnavailable => (
+                Warning,
+                "退出记录不可用",
+                "本次已暂停插件。请检查资料目录、写入权限和剩余空间。",
+            ),
             Self::Stopped => (Info, "宿主已停止", "连接与后台任务已退出。"),
             Self::Scan => (Info, "已发起局域网扫描", "扫描由已有的发现服务执行。"),
             Self::Rename => (Info, "已更新本机名称", "新名称会用于后续的发现和配对。"),

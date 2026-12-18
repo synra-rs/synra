@@ -4,7 +4,7 @@ use crate::workspace::Page;
 use gpui::{EntityInputHandler, KeyUpEvent, Keystroke, PlatformInput};
 use std::sync::Arc;
 
-fn key(main: Main, name: &'static str, cx: &mut AsyncApp) -> Result<()> {
+pub(super) fn key(main: Main, name: &'static str, cx: &mut AsyncApp) -> Result<()> {
     AnyWindowHandle::from(main).update(cx, |_, w, cx| {
         w.draw(cx).clear(cx);
         let keystroke = Keystroke::parse(name).unwrap();
@@ -31,6 +31,7 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
     ensure!(!original.name_overridden);
     key(main, "ctrl-4", cx)?;
     ensure!(main.read_with(cx, |v, _| v.page == Page::Settings)?);
+    recovery::exercise(main, false, cx).await?;
     main.update(cx, |v, window, cx| v.edit_name(window, cx))?;
     let owner = slot.clone();
     cx.background_executor()

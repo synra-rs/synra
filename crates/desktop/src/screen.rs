@@ -7,6 +7,7 @@ mod opening;
 mod pairing;
 mod plugins;
 mod pointer;
+mod recovery;
 mod settings;
 mod transfer;
 
@@ -156,7 +157,8 @@ impl Render for Workspace {
             .bg(rgb(ui.screen))
             .text_color(rgb(ui.ink))
             .on_key_down(cx.listener(Self::key))
-            .child(self.header(cx));
+            .child(self.header(cx))
+            .children(self.recovery_banner(cx));
         if let Some(banner) = self.pointer_banner(cx) {
             root = root.child(banner);
         }

@@ -2,6 +2,7 @@
 pub(super) mod exit;
 mod incoming;
 mod packages;
+mod recovery;
 mod settings;
 mod theme;
 mod visibility;

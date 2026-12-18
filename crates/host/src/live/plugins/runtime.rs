@@ -33,6 +33,9 @@ impl Manager {
             pending: None,
             failures: Default::default(),
         };
+        if state.plugins_paused {
+            return Ok(manager);
+        }
         for row in manager.db.plugins()?.into_iter().filter(|r| r.should_run()) {
             if state.stop.is_cancelled() {
                 break;
@@ -47,6 +50,7 @@ impl Manager {
 
     /// Profiles without plugins never construct the compiler or its epoch worker.
     pub(super) fn engine(&mut self, state: &Arc<State>) -> Result<Backend> {
+        ensure!(!state.plugins_paused, "安全模式下无法运行插件");
         if let Some(set) = self.runtime.as_ref() {
             return Ok(set.lock().backend().clone());
         }

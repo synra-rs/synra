@@ -1,6 +1,7 @@
 use std::fs;
 mod admission;
 mod publishers;
+mod recovery;
 mod roundtrip;
 use std::path::Path;
 

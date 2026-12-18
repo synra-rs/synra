@@ -10,6 +10,14 @@ use super::{Manager, PluginAction, PluginKey, State};
 impl Manager {
     pub(super) fn apply(&mut self, state: &Arc<State>, action: PluginAction) -> Result<()> {
         use PluginAction::*;
+        ensure!(
+            !state.plugins_paused
+                || matches!(
+                    &action,
+                    Refresh | Disable(_) | Revoke(_) | Remove(_) | Discard(_)
+                ),
+            "安全模式下仅可停用、撤销权限或卸载插件"
+        );
         match action {
             Review(path) => self.review(state, path, None),
             ReviewReceived(id) => self.review_received(state, id),

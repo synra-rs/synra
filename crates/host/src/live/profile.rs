@@ -3,7 +3,7 @@ use std::{
     sync::Arc,
 };
 
-use super::{Host, HostConfig};
+use super::{Host, HostConfig, Recovery, recovery::Session};
 use anyhow::{Context, Result, ensure};
 use synra_store::DB_FILE_NAME;
 
@@ -12,6 +12,7 @@ use synra_store::DB_FILE_NAME;
 pub struct Profile {
     config: HostConfig,
     lease: Arc<File>,
+    session: Option<Session>,
 }
 
 impl Profile {
@@ -34,6 +35,7 @@ impl Profile {
             Ok(()) => Ok(Some(Self {
                 config,
                 lease: Arc::new(file),
+                session: None,
             })),
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(e)) => Err(e).context("无法锁定资料目录"),
@@ -42,6 +44,30 @@ impl Profile {
 
     pub fn start(&mut self) -> Result<Host> {
         self.start_with_theme(true, None)
+    }
+
+    /// A retry in the same process must never count as another interrupted launch.
+    pub fn begin_desktop(&mut self) -> Recovery {
+        self.session
+            .get_or_insert_with(|| Session::begin(&self.config.directory))
+            .status()
+    }
+
+    pub fn acknowledge_exit(&mut self) -> Result<Recovery> {
+        self.session
+            .as_mut()
+            .context("桌面会话尚未开始")?
+            .acknowledge()
+    }
+
+    /// Call only after joining all workers, while still holding the profile lock.
+    pub fn finish_desktop(&mut self) -> Result<()> {
+        ensure!(Arc::strong_count(&self.lease) == 1, "宿主仍在运行");
+        if let Some(session) = &self.session {
+            session.finish()?;
+            self.session = None;
+        }
+        Ok(())
     }
 
     /// Resolve the system appearance before restoring any background plugins.
@@ -54,6 +80,17 @@ impl Profile {
             Arc::strong_count(&self.lease) == 1,
             "宿主仍在使用该资料目录"
         );
-        Host::open(self.config.clone(), self.lease.clone(), system_dark, forced)
+        let recovery = self
+            .session
+            .as_ref()
+            .map(Session::status)
+            .unwrap_or_default();
+        Host::open(
+            self.config.clone(),
+            self.lease.clone(),
+            system_dark,
+            forced,
+            recovery,
+        )
     }
 }

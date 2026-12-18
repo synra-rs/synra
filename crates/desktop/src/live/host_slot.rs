@@ -2,7 +2,7 @@ use std::{sync::OnceLock, time::Duration};
 
 use anyhow::{Context as _, Result};
 use parking_lot::Mutex;
-use synra_host::{Host, Profile, Subscription};
+use synra_host::{Host, Profile, Recovery, Subscription};
 
 /// Only worker threads take the gate. Shutdown also waits for a pending start
 /// if the user closes the window before the first snapshot reaches GPUI.
@@ -27,21 +27,33 @@ impl HostSlot {
         &self,
         system_dark: bool,
         forced: Option<synra_host::Theme>,
-    ) -> Result<Subscription> {
+    ) -> Result<(Subscription, Recovery)> {
         let mut gate = self.gate.lock();
         let profile = gate.as_mut().context("宿主正在退出")?;
+        let recovery = profile.begin_desktop();
         let host = profile.start_with_theme(system_dark, forced)?;
         let subscription = host.subscribe();
         self.host
             .set(host)
             .map_err(|_| anyhow::anyhow!("宿主已启动"))?;
-        Ok(subscription)
+        Ok((subscription, recovery))
+    }
+
+    pub(crate) fn acknowledge_exit(&self) -> Result<Recovery> {
+        self.gate
+            .lock()
+            .as_mut()
+            .context("宿主正在退出")?
+            .acknowledge_exit()
     }
 
     pub fn shutdown(&self) -> Result<()> {
         let mut gate = self.gate.lock();
         if let Some(host) = self.get() {
             host.shutdown(Duration::from_secs(8))?;
+        }
+        if let Some(profile) = gate.as_mut() {
+            profile.finish_desktop()?;
         }
         *gate = None;
         Ok(())

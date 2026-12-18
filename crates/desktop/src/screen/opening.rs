@@ -48,7 +48,8 @@ impl Workspace {
     }
 
     fn ready_for_package(&self) -> bool {
-        self.settings.editor.is_none()
+        !self.live.recovery.plugins_paused()
+            && self.settings.editor.is_none()
             && !self.plugins.busy()
             && self.plugins.confirm.is_none()
             && self.plugins.draft.is_none()
@@ -122,6 +123,8 @@ impl Workspace {
                 format!("open-review-{id}"),
                 if ready {
                     "查看并审核"
+                } else if self.live.recovery.plugins_paused() {
+                    "安全模式已暂停审核"
                 } else {
                     "等待处理"
                 },

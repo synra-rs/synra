@@ -22,6 +22,7 @@ serde_json = "1"
 parking_lot = "0.12"
 async-channel = "2"
 synra-ipc = { path = "../synra-core/crates/synra-ipc" }
+synra-observe = { path = "../synra-core/crates/synra-observe" }
 synra-store = { path = "../synra-core/crates/synra-store" }
 synra-protocol = { path = "../synra-core/crates/synra-protocol" }
 synra-host = { path = "crates/host" }

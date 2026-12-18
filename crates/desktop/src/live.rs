@@ -12,6 +12,9 @@ pub(super) use host_slot::HostSlot;
 pub(super) struct Live {
     pub snapshot: Option<Arc<Snapshot>>,
     pub starting: bool,
+    pub recovery: synra_host::Recovery,
+    pub acknowledging: Option<Task<()>>,
+    pub ack_failed: bool,
     pub confirm: Option<PairingAction>,
     pub pointer_review: Option<synra_host::SessionId>,
     subscription: Option<Task<()>>,
@@ -48,7 +51,8 @@ impl Workspace {
                 this.live.starting = false;
                 cx.notify();
                 match result {
-                    Ok(updates) => {
+                    Ok((updates, recovery)) => {
+                        this.live.recovery = recovery;
                         this.refresh_theme(cx);
                         Some(updates)
                     }

@@ -88,7 +88,9 @@ impl Workspace {
                     .map(|task| {
                         super::transfer::history(
                             task,
-                            !self.plugins.busy() && snapshot.plugins.review.is_none(),
+                            !self.live.recovery.plugins_paused()
+                                && !self.plugins.busy()
+                                && snapshot.plugins.review.is_none(),
                             cx,
                         )
                     }),

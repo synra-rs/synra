@@ -29,6 +29,7 @@ pub(super) async fn close_request(desktop: &Desktop, first: Main, cx: &mut Async
         })?
     })
     .await?;
+    recovery::exercise(first, true, cx).await?;
     println!("READY: close fallback");
     std::io::stdout().flush()?;
     until(cx, "OS close request", |_| Ok(desktop.signals.stopping())).await?;

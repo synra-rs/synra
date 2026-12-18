@@ -79,6 +79,12 @@ impl Workspace {
                     Act::Disable(key),
                     cx,
                 ))
+        } else if self.live.recovery.plugins_paused() {
+            actions
+                .child(confirm("卸载", Act::Remove(key.clone()), cx))
+                .when(card.approved, |el| {
+                    el.child(confirm("撤销权限", Act::Revoke(key), cx))
+                })
         } else {
             let grants = card
                 .capabilities

@@ -40,6 +40,7 @@ impl Manager {
     }
 
     fn view_operation(&mut self, request: &mut Request, state: &Arc<State>) -> Result<Frame> {
+        ensure!(!state.plugins_paused, "安全模式下无法打开插件");
         let (id, approved, enabled) = self.current(request.key.clone())?;
         ensure!(
             approved && enabled && request.lease.current(request.generation),

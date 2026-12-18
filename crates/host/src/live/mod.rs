@@ -11,6 +11,8 @@ pub(crate) mod plugins;
 mod pointer;
 mod profile;
 mod projection;
+mod recovery;
+pub use recovery::Recovery;
 #[cfg(any(test, feature = "test-peer"))]
 mod simulation;
 #[cfg(any(test, feature = "test-peer"))]
@@ -77,6 +79,7 @@ struct Running {
 }
 
 struct State {
+    plugins_paused: bool,
     appearance: Arc<Appearance>,
     journal: Journal,
     #[cfg(any(test, feature = "test-peer"))]

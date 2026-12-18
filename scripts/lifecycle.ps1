@@ -24,7 +24,12 @@ function Invoke-SynraWindowCheck([string]$Scenario, [string[]]$Expected) {
                     throw 'No fallback window'
                 }
             } until ($process.MainWindowTitle -eq 'Synra')
-            Start-Sleep -Milliseconds 300
+            while (-not (Select-String -LiteralPath $out -Pattern '^READY: close fallback' -Quiet)) {
+                if ($process.HasExited -or $clock.Elapsed.TotalSeconds -gt 15) {
+                    throw 'Fallback window did not finish recovery'
+                }
+                Start-Sleep -Milliseconds 50
+            }
             $clock.Restart()
             if (-not $process.CloseMainWindow()) {
                 throw 'Could not deliver WM_CLOSE to test child'
@@ -59,8 +64,8 @@ function Invoke-SynraWindowCheck([string]$Scenario, [string[]]$Expected) {
 }
 
 try {
-    Invoke-SynraWindowCheck 'exit' @('OK: OS close', 'OK: foreground responsive', 'OK: host stopped')
-    Invoke-SynraWindowCheck 'lifecycle' @('OK: theme', 'OK: diagnostics', 'OK: settings', 'OK: package opens', 'OK: second launch', 'OK: pairing and attachment requests')
+    Invoke-SynraWindowCheck 'exit' @('keyboard acknowledgement, safe=true', 'OK: OS close', 'OK: foreground responsive', 'OK: host stopped')
+    Invoke-SynraWindowCheck 'lifecycle' @('keyboard acknowledgement, safe=false', 'OK: theme', 'OK: diagnostics', 'OK: settings', 'OK: package opens', 'OK: second launch', 'OK: pairing and attachment requests')
 } finally {
     $env:SYNRA_SMOKE_DIR = $previous
 }

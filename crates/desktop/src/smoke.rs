@@ -61,11 +61,17 @@ pub fn source(capture: bool) -> Result<(crate::Source, Option<std::sync::Arc<tem
     let source = crate::Source::Live(config, Default::default());
     #[cfg(windows)]
     if crate::smoke_lifecycle()
-        && !crate::smoke_exit()
         && let crate::Source::Live(config, slot) = &source
     {
-        let path = config.directory.join("冷启动 未读取.synra");
-        slot.opens.admit(crate::opening::Open::new(&path)?)?;
+        // Model incomplete sessions only inside this temporary profile.
+        for _ in 0..if crate::smoke_exit() { 3 } else { 1 } {
+            let mut prior = synra_host::Profile::claim(config.clone())?.unwrap();
+            ensure!(!prior.begin_desktop().plugins_paused());
+        }
+        if !crate::smoke_exit() {
+            let path = config.directory.join("冷启动 未读取.synra");
+            slot.opens.admit(crate::opening::Open::new(&path)?)?;
+        }
     }
     Ok((source, Some(std::sync::Arc::new(dir))))
 }

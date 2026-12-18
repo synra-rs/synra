@@ -20,6 +20,8 @@ tracing = "0.1"
 synra-plugin-api.workspace = true
 synra-plugin-host.workspace = true
 synra-testkit = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive"] }
+synra-observe.workspace = true
 serde_json.workspace = true
 synra-ipc.workspace = true
 synra-store.workspace = true
