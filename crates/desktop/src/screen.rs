@@ -224,7 +224,16 @@ impl Render for Workspace {
                 .children(self.open_banner(cx));
         }
         if self.page == Page::Home {
-            root = root.child(self.home(cx));
+            root = root.child(self.home(window.viewport_size().height < px(706.), cx));
+            if !self.home_model.marked_ready
+                && self.live.snapshot.is_some()
+                && let crate::Source::Live(_, slot) = &self.source
+                && let Some(host) = slot.get()
+            {
+                self.home_model.marked_ready = true;
+                let journal = host.diagnostics();
+                window.on_next_frame(move |_, _| journal.mark_home_ready());
+            }
         } else if self.page == Page::Settings {
             root = root.child(self.settings_page(window.viewport_size().height < px(706.), cx));
         } else if self.page == Page::Plugins {

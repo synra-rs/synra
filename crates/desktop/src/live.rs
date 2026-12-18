@@ -121,10 +121,16 @@ impl Workspace {
                         }
                         this.follow_sources(&snapshot, cx);
                         this.follow_name(&snapshot, cx);
-                        let refresh = this.palette.is_some() && this.live.snapshot.as_ref().is_none_or(|old| {
+                        let refresh = this.live.snapshot.as_ref().is_none_or(|old| {
                             !Arc::ptr_eq(&old.devices, &snapshot.devices)
                                 || !Arc::ptr_eq(&old.plugins, &snapshot.plugins)
                         });
+                        if refresh || this.live.snapshot.as_ref().is_some_and(|old| {
+                            !Arc::ptr_eq(&old.nearby, &snapshot.nearby)
+                                || old.notice != snapshot.notice
+                        }) {
+                            this.home_model.refresh(&snapshot, this.live.recovery.plugins_paused());
+                        }
                         this.live.snapshot = Some(snapshot);
                         if refresh { this.refresh_palette(cx); }
                         cx.notify();

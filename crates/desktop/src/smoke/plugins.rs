@@ -7,7 +7,9 @@ use synra_host::{PluginLibrary, storage_fixture};
 use super::{Workspace, pairing::until};
 use crate::workspace::Page;
 mod external;
+mod home;
 mod hotkey;
+use crate::model::home::Guide;
 mod receive;
 mod starter;
 mod surface;
@@ -74,6 +76,15 @@ pub(super) async fn run(
         p.ready && p.installed.is_empty()
     })
     .await?;
+    home::step(
+        view,
+        Guide::Install,
+        "home-install.png",
+        cx,
+        &draw,
+        &click,
+        &key,
+    )?;
     draw(cx, "plugins.png")?;
     if let Some(path) = std::env::var_os("SYNRA_STARTER_PACKAGE") {
         starter::run(view, path.into(), peer, cx, &draw, &click, &key).await?;
@@ -112,6 +123,20 @@ pub(super) async fn run(
                 .is_some_and(|c| !c.approved && !c.enabled)
     })
     .await?;
+    let pending = view.read_with(cx, |v, _| {
+        v.live.snapshot.as_ref().unwrap().plugins.installed[0]
+            .key
+            .clone()
+    })?;
+    home::step(
+        view,
+        Guide::Review(pending),
+        "home-review.png",
+        cx,
+        &draw,
+        &click,
+        &key,
+    )?;
     draw(cx, "installed.png")?;
     click(cx, 2)?;
     ensure!(
@@ -135,6 +160,15 @@ pub(super) async fn run(
             .is_some_and(|c| c.approved && !c.enabled && c.capabilities[0].granted)
     })
     .await?;
+    home::step(
+        view,
+        Guide::Manage,
+        "home-manage.png",
+        cx,
+        &draw,
+        &click,
+        &key,
+    )?;
     draw(cx, "approved.png")?;
     click(cx, 4)?;
     ready(view, cx, "Wasm activation", |p| {

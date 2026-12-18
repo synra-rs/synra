@@ -20,6 +20,7 @@ pub enum Level {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
     Started,
+    HomeReady,
     Interrupted,
     SafeMode,
     RecoveryUnavailable,
@@ -70,6 +71,11 @@ impl Event {
     pub fn describe(self) -> Description {
         use Level::*;
         let (level, message, detail) = match self {
+            Self::HomeReady => (
+                Info,
+                "桌面首页已就绪",
+                "主窗已用首份宿主快照构建首页，无需等待插件目录。",
+            ),
             Self::Started => (Info, "宿主已启动", "本次运行开始，历史记录仅保存在内存中。"),
             Self::Interrupted => (
                 Warning,
@@ -195,6 +201,11 @@ impl Journal {
         }
         history.entries.push_back(entry);
         history.subscribers.retain(|tx| tx.force_send(()).is_ok());
+    }
+
+    /// The desktop records this on the first frame after building the live home view.
+    pub fn mark_home_ready(&self) {
+        self.record(Event::HomeReady);
     }
 
     /// Subscribe before reading. Notifications only mean there may be newer

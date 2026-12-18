@@ -73,7 +73,7 @@ impl Workspace {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let Some(snapshot) = self.live.snapshot.as_deref() else {
-            return self.home(cx);
+            return self.home(compact, cx);
         };
         #[cfg(windows)]
         if self.settings.system {

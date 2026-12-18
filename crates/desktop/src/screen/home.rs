@@ -1,10 +1,13 @@
 //! Host activity uses authoritative pending work and this run's retained results.
+mod favorites;
+mod guide;
+use crate::model::home::Guide;
 use synra_host::Snapshot;
 
 use super::*;
 
 impl Workspace {
-    pub(super) fn home(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn home(&self, short: bool, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let Some(snapshot) = &self.live.snapshot else {
@@ -32,7 +35,16 @@ impl Workspace {
         let side = if let Some(pairing) = &snapshot.pairing {
             self.pairing_prompt(panel(ui).p(px(22.)).gap(px(14.)), pairing, cx)
         } else {
-            devices(snapshot, cx)
+            let pinned = self.home_model.favorite_count() > 0;
+            if pinned {
+                column()
+                    .min_h_0()
+                    .gap(px(14.))
+                    .child(devices(snapshot, true, cx))
+                    .child(self.favorites(&snapshot.plugins, short, cx))
+            } else {
+                devices(snapshot, false, cx)
+            }
         };
         div()
             .flex()
@@ -64,7 +76,7 @@ impl Workspace {
             body = body.child(ui.text(error.clone()).text_color(rgb(ui.danger)));
         }
         if tasks.is_empty() {
-            return body.child(standby(ui, snapshot, lang));
+            return body.child(self.guidance(snapshot, false, cx));
         }
         let feed = column()
             .id("transfers")
@@ -104,71 +116,12 @@ impl Workspace {
                         )
                     }),
             );
+        let show_guide = active == 0
+            && snapshot.pairing.is_none()
+            && !matches!(self.home_model.guide, Guide::Ready | Guide::Waiting);
         body.child(feed)
+            .when(show_guide, |it| it.child(self.guidance(snapshot, true, cx)))
     }
-}
-
-fn standby(ui: &Palette, snapshot: &Snapshot, lang: synra_host::Language) -> Div {
-    let (heading, hint) = if snapshot.paired_count == 0 {
-        (
-            lang.text("连接你的第一台设备", "Connect your first device"),
-            lang.text(
-                "在同一局域网内打开 Synra，进入设备页核对配对码。",
-                "Open Synra on the same network. Compare the codes on the Devices page.",
-            ),
-        )
-    } else {
-        (
-            lang.text("暂无接收任务", "No incoming transfers"),
-            lang.text(
-                "收到附件请求后，你可以在这里核对来源并决定是否接收。",
-                "When someone sends a file, check the sender here before accepting.",
-            ),
-        )
-    };
-    column()
-        .flex_1()
-        .items_center()
-        .justify_center()
-        .gap(px(14.))
-        .pb(px(30.))
-        .child(
-            row()
-                .gap(px(10.))
-                .mb(px(12.))
-                .child(art::thumbnail(ui, "desktop"))
-                .child(link(ui))
-                .child(art::logo(ui))
-                .child(link(ui))
-                .child(art::thumbnail(ui, "android")),
-        )
-        .child(
-            ui.text(heading)
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_size(px(18.)),
-        )
-        .child(ui.caption(hint).text_center())
-        .when(
-            snapshot.paired_count > 0
-                && snapshot.plugins.ready
-                && snapshot.plugins.installed.is_empty(),
-            |el| {
-                el.child(
-                    ui.caption(lang.text(
-                        "按 Ctrl + 3 选择本地插件包，添加设备之间可用的功能。",
-                        "Press Ctrl + 3 to install a local plugin for your devices.",
-                    ))
-                    .text_center(),
-                )
-            },
-        )
-}
-
-fn link(ui: &Palette) -> Div {
-    row().gap(px(5.)).children(
-        [ui.line, ui.muted, ui.lilac, ui.primary]
-            .map(|ink| div().size(px(4.)).rounded_full().bg(rgb(ink))),
-    )
 }
 
 fn metric(ui: &Palette, value: usize, label: &str) -> Div {
@@ -183,7 +136,7 @@ fn metric(ui: &Palette, value: usize, label: &str) -> Div {
         .child(ui.caption(label.to_owned()))
 }
 
-fn devices(snapshot: &Snapshot, cx: &mut Context<Workspace>) -> Div {
+fn devices(snapshot: &Snapshot, compact: bool, cx: &mut Context<Workspace>) -> Div {
     let lang = crate::language::language(cx);
     let ui = current(cx);
     let mut body = panel(ui)
@@ -194,21 +147,31 @@ fn devices(snapshot: &Snapshot, cx: &mut Context<Workspace>) -> Div {
                 .text_size(px(18.))
                 .font_weight(FontWeight::SEMIBOLD),
         )
-        .child(
-            row()
-                .child(metric(
-                    ui,
-                    snapshot.nearby.len(),
-                    lang.text("附近可见", "Nearby"),
-                ))
-                .child(metric(
-                    ui,
-                    snapshot.paired_count,
-                    lang.text("已配对", "Paired"),
-                )),
+        .when_else(
+            snapshot.notice == Some(synra_host::diagnostics::Event::DeviceRead),
+            |it| it.child(ui.caption(lang.text("暂时无法读取设备", "Cannot load devices"))),
+            |it| {
+                it.child(
+                    row()
+                        .child(metric(
+                            ui,
+                            snapshot.nearby.len(),
+                            lang.text("附近可见", "Nearby"),
+                        ))
+                        .child(metric(
+                            ui,
+                            snapshot.paired_count,
+                            lang.text("已配对", "Paired"),
+                        )),
+                )
+            },
         )
         .child(div().h(px(1.)).bg(rgb(ui.line)));
-    if snapshot.devices.is_empty() {
+    if compact {
+        body = body.flex_none().p(px(16.)).gap(px(10.));
+    } else if snapshot.notice == Some(synra_host::diagnostics::Event::DeviceRead) {
+        body = body.child(art::illustration(ui, "desktop"));
+    } else if snapshot.devices.is_empty() {
         body = body.child(art::illustration(ui, "desktop")).child(
             ui.caption(lang.text("尚未发现其他设备", "No other devices found"))
                 .text_center(),
@@ -236,7 +199,7 @@ fn devices(snapshot: &Snapshot, cx: &mut Context<Workspace>) -> Div {
             );
         }
     }
-    body.child(div().flex_1()).child(
+    body.when(!compact, |el| el.child(div().flex_1())).child(
         ui.button(
             "manage-devices",
             lang.text("管理设备", "Manage devices"),

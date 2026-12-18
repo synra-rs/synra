@@ -1,0 +1,205 @@
+//! Follow the same keyboard path as the user on disposable paired profiles.
+use super::*;
+use crate::model::{home::Guide, installed::Filter};
+use synra_host::{PluginAction, PluginKey};
+
+type View = WindowHandle<Workspace>;
+
+pub(super) fn step(
+    view: View,
+    expected: Guide,
+    screenshot: &str,
+    cx: &mut AsyncApp,
+    draw: &impl Fn(&mut AsyncApp, &str) -> Result<()>,
+    click: &impl Fn(&mut AsyncApp, usize) -> Result<()>,
+    key: &impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
+) -> Result<()> {
+    key(cx, "ctrl-1")?;
+    ensure!(
+        view.read_with(cx, |v, _| v.home_model.guide == expected)?,
+        "guide {expected:?}"
+    );
+    draw(cx, screenshot)?;
+    click(cx, 1)?;
+    ensure!(view.read_with(cx, |v, _| v.page == Page::Plugins
+        && v.plugins.draft.is_none()
+        && v.plugins.surface.is_none()
+        && !v.plugins.busy())?);
+    Ok(())
+}
+
+pub(super) async fn pin(
+    view: View,
+    cx: &mut AsyncApp,
+    draw: &impl Fn(&mut AsyncApp, &str) -> Result<()>,
+    click: &impl Fn(&mut AsyncApp, usize) -> Result<()>,
+    key: &impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
+) -> Result<PluginKey> {
+    let target = view.read_with(cx, |v, _| {
+        v.installed
+            .index
+            .current(&v.live.snapshot.as_ref().unwrap().plugins)
+            .unwrap()
+            .key
+            .clone()
+    })?;
+    key(cx, "ctrl-1")?;
+    ensure!(view.read_with(cx, |v, _| v.home_model.guide == Guide::Pending)?);
+    // The earlier received package has one review button, before the guidance.
+    click(cx, 2)?;
+    ensure!(
+        view.read_with(cx, |v, _| v.installed.index.filter == Filter::Pending
+            && v.installed.index.len() == 2)?
+    );
+    view.update(cx, |v, w, cx| v.select_installed(&target, w, cx))?;
+    click(cx, 3)?;
+    ready(view, cx, "pin without granting", |lib| {
+        lib.installed
+            .iter()
+            .any(|p| p.key == target && p.favorite && !p.approved)
+    })
+    .await?;
+    key(cx, "ctrl-1")?;
+    draw(cx, "home-pending.png")?;
+    // Package history, guide, devices, unpin and manage.
+    click(cx, 5)?;
+    ensure!(
+        view.read_with(cx, |v, _| v.page == Page::Plugins
+            && v.plugins.surface.is_none()
+            && v.plugins.draft.is_none()
+            && v.installed.index.selected(target.id.as_str())
+            && !v.installed.index.filtered())?,
+        "unapproved favorite must open details"
+    );
+    Ok(target)
+}
+
+pub(super) async fn launch(
+    view: View,
+    previous: &PluginKey,
+    cx: &mut AsyncApp,
+    draw: &impl Fn(&mut AsyncApp, &str) -> Result<()>,
+    click: &impl Fn(&mut AsyncApp, usize) -> Result<()>,
+    key: &impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
+) -> Result<()> {
+    key(cx, "ctrl-1")?;
+    view.update(cx, |v, w, cx| v.favorite_action(previous, false, w, cx))?;
+    ensure!(
+        view.read_with(cx, |v, _| v.page == Page::Home && !v.plugins.busy())?,
+        "stale pin launched"
+    );
+    draw(cx, "home-active.png")?;
+    gpui::AnyWindowHandle::from(view).update(cx, |_, w, cx| w.simulate_next_frame(cx))?;
+    view.read_with(cx, |v, _| check_projection(v))??;
+    click(cx, 4)?;
+    ready(view, cx, "unpin from home", |lib| {
+        lib.installed.iter().all(|p| !p.favorite)
+    })
+    .await?;
+    ensure!(view.read_with(cx, |v, _| v.home_model.favorite_count() == 0)?);
+    key(cx, "ctrl-3")?;
+    click(cx, 5)?;
+    ready(view, cx, "pin enabled guest", |lib| {
+        lib.installed.iter().any(|p| p.favorite && p.active)
+    })
+    .await?;
+    key(cx, "ctrl-1")?;
+    click(cx, 5)?;
+    ready(view, cx, "open pinned guest", |_| true).await?;
+    ensure!(view.read_with(cx, |v, _| v.page == Page::Plugins
+        && v.plugins.surface.is_some())?);
+    Ok(())
+}
+
+pub(super) async fn disable(
+    view: View,
+    cx: &mut AsyncApp,
+    draw: &impl Fn(&mut AsyncApp, &str) -> Result<()>,
+    click: &impl Fn(&mut AsyncApp, usize) -> Result<()>,
+    key: &impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
+) -> Result<()> {
+    click(cx, 4)?;
+    ready(view, cx, "disable pinned guest", |lib| {
+        lib.installed.iter().any(|p| p.favorite && !p.enabled)
+    })
+    .await?;
+    key(cx, "ctrl-1")?;
+    draw(cx, "home-disabled.png")?;
+    click(cx, 5)?;
+    let target = view.read_with(cx, |v, _| {
+        ensure!(v.page == Page::Plugins && v.plugins.surface.is_none());
+        let p = v
+            .installed
+            .index
+            .current(&v.live.snapshot.as_ref().unwrap().plugins)
+            .unwrap();
+        ensure!(p.favorite && !p.active && !p.enabled);
+        Ok::<_, anyhow::Error>(p.key.clone())
+    })??;
+    view.update(cx, |v, _, cx| {
+        v.plugin_command(PluginAction::Remove(target.clone()), cx)
+    })?;
+    ready(view, cx, "remove pinned guest", |lib| {
+        lib.installed.iter().all(|p| p.key.id != target.id)
+    })
+    .await?;
+    key(cx, "ctrl-1")?;
+    view.update(cx, |v, w, cx| v.favorite_action(&target, false, w, cx))?;
+    ensure!(view.read_with(cx, |v, _| v.page == Page::Home
+        && v.home_model.favorite_count() == 0
+        && v.plugins.surface.is_none())?);
+    draw(cx, "home-removed.png")?;
+    println!("OK: home guide, pending and active favorites, stale clicks, disable and uninstall");
+    Ok(())
+}
+
+fn check_projection(v: &Workspace) -> Result<()> {
+    use std::sync::Arc;
+    use synra_host::diagnostics::Event;
+    let crate::Source::Live(_, slot) = &v.source else {
+        unreachable!()
+    };
+    let events = slot.get().unwrap().diagnostics().after(0);
+    let mut frames = events.iter().filter(|e| e.event == Event::HomeReady);
+    let frame = frames
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("missing home frame"))?;
+    ensure!(frames.next().is_none(), "duplicate home frames");
+    println!(
+        "OK: first live home frame at {} ms on host journal",
+        frame.elapsed_ms
+    );
+
+    // Simulate reachability changes without interrupting the real two-host session.
+    let mut snap = (**v.live.snapshot.as_ref().unwrap()).clone();
+    let mut home = crate::model::home::Home::default();
+    Arc::make_mut(&mut snap.plugins)
+        .installed
+        .retain(|p| p.active);
+    snap.nearby = Arc::default();
+    for device in Arc::make_mut(&mut snap.devices) {
+        device.online = false;
+    }
+    home.refresh(&snap, false);
+    ensure!(home.guide == Guide::Offline);
+    let peer = snap
+        .devices
+        .iter()
+        .find(|d| d.paired && !d.blocked)
+        .unwrap();
+    Arc::make_mut(&mut snap.nearby).insert(peer.device_id);
+    home.refresh(&snap, false);
+    ensure!(home.guide == Guide::Ready);
+    home.refresh(&snap, true);
+    ensure!(home.guide == Guide::Manage);
+    snap.plugins = Arc::default();
+    home.refresh(&snap, false);
+    ensure!(home.guide == Guide::Waiting);
+    Arc::make_mut(&mut snap.plugins).error = Some("offline".into());
+    home.refresh(&snap, false);
+    ensure!(home.guide == Guide::PluginError);
+    snap.notice = Some(Event::DeviceRead);
+    home.refresh(&snap, false);
+    ensure!(home.guide == Guide::DeviceError);
+    Ok(())
+}

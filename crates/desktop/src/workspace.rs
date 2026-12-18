@@ -1,5 +1,6 @@
 mod appearance;
 pub(crate) mod device;
+mod home;
 mod installed;
 mod navigation;
 mod plugins;
@@ -43,6 +44,7 @@ pub struct Workspace {
     pub(super) palette: Option<search::Palette>,
     pub(super) search_notice: Option<&'static str>,
     pub(super) home_focus: FocusHandle,
+    pub(super) home_model: crate::model::home::Home,
     pub(super) language: crate::language::LanguageState,
     pub(super) theme: appearance::ThemeState,
     pub(super) settings_focus: FocusHandle,
@@ -105,6 +107,7 @@ impl Workspace {
             palette: None,
             search_notice: None,
             home_focus: cx.focus_handle().tab_stop(true),
+            home_model: Default::default(),
             language: Default::default(),
             theme: Default::default(),
             settings_focus: cx.focus_handle().tab_stop(true),

@@ -65,6 +65,11 @@ fn zero_capability_component_needs_consent_and_enable_even_after_review() -> Res
     assert!(host.manage_plugin(Install(token)).is_err());
     let fresh = card(&host, |_| true);
     assert!(!fresh.approved && !fresh.enabled && !fresh.active);
+    assert!(!fresh.has_view && !fresh.favorite);
+    assert!(
+        host.manage_plugin(Favorite(fresh.key.clone(), true))
+            .is_err()
+    );
     assert!(host.manage_plugin(Enable(fresh.key.clone())).is_err());
     host.manage_plugin(Consent(fresh.key.clone(), vec![]))?;
     let allowed = card(&host, |p| p.approved);

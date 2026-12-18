@@ -43,6 +43,7 @@ pub(super) async fn run(
             v.installed.index.current(library).unwrap().clone()
         })
     };
+    let pinned = home::pin(view, cx, &draw, &click, &key).await?;
     let card = current(cx)?;
     ensure!(card.has_view);
     let grants = card.capabilities.into_iter().map(|cap| cap.name).collect();
@@ -58,8 +59,12 @@ pub(super) async fn run(
     .await?;
     draw(cx, "view-detail.png")?;
     for round in 0..2 {
-        click(cx, 1)?;
-        ready(view, cx, "open view", |_| true).await?;
+        if round == 0 {
+            home::launch(view, &pinned, cx, &draw, &click, &key).await?;
+        } else {
+            click(cx, 1)?;
+            ready(view, cx, "open view", |_| true).await?;
+        }
         let check = |cx: &AsyncApp, count| -> Result<()> {
             let expected = Component::Status(format!("已点击 {count} 次").into());
             ensure!(
@@ -106,6 +111,7 @@ pub(super) async fn run(
         ensure!(view.read_with(cx, |v, _| v.plugins.surface.is_none())?);
         draw(cx, "view-closed.png")?;
     }
+    home::disable(view, cx, &draw, &click, &key).await?;
     println!("OK: real SDK guest, native controls, keyboard activation, close and reopen");
     Ok(())
 }

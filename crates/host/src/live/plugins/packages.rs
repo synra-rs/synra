@@ -164,6 +164,14 @@ impl Manager {
                     );
                 }
             }
+            if card.previous.is_none() {
+                // A crash after uninstall must not give a fresh install a home shortcut.
+                super::favorites::Favorites::load(&self.db)?.set(
+                    &self.db,
+                    card.id.as_str(),
+                    false,
+                )?;
+            }
             package
                 .install(&mut self.db, &self.root, now_ms())
                 .map_err(refusal)?;
@@ -190,10 +198,12 @@ impl Manager {
             bail!("插件已卸载");
         }
         self.retire(id, false);
+        let cleanup = super::favorites::Favorites::load(&self.db)
+            .and_then(|list| list.set(&self.db, id.as_str(), false));
         if moved {
             synra_store::remove_tree(self.root.parent().context("资料目录不可用")?, &trash)
                 .context("已卸载，旧文件清理失败")?;
         }
-        Ok(())
+        cleanup.context("已卸载，收藏记录清理失败")
     }
 }

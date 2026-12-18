@@ -83,7 +83,7 @@ fn ability(lang: synra_host::Language, ui: &Palette, cap: &synra_host::Capabilit
         })
 }
 
-fn state(lang: synra_host::Language, ui: &Palette, card: &PluginCard) -> Div {
+pub(super) fn state(lang: synra_host::Language, ui: &Palette, card: &PluginCard) -> Div {
     if card.active {
         ui.status(lang.text("运行中", "Active"), Tone::Good)
     } else if card.failure.is_some() {

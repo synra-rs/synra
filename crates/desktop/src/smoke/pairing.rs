@@ -48,6 +48,8 @@ pub(super) async fn run(
 ) -> Result<Arc<Host>> {
     until(view, cx, "initial snapshot", |v| v.live.snapshot.is_some()).await?;
     draw(cx, "home.png")?;
+    // Hidden windows have no platform frame loop. Deliver the post-render callback.
+    gpui::AnyWindowHandle::from(view).update(cx, |_, w, cx| w.simulate_next_frame(cx))?;
     key(cx, "ctrl-2")?;
     ensure!(
         view.read_with(cx, |v, _| v.page == crate::workspace::Page::Devices)?,

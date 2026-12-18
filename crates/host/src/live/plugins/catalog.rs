@@ -128,6 +128,7 @@ pub struct PluginCard {
     pub enabled: bool,
     pub active: bool,
     pub has_view: bool,
+    pub favorite: bool,
     pub capabilities: Vec<Capability>,
     pub failure: Option<String>,
 }
@@ -201,6 +202,7 @@ impl Manager {
 
     pub(super) fn catalog(&self) -> Result<PluginLibrary> {
         let mut installed = Vec::new();
+        let favorites = super::favorites::Favorites::load(&self.db)?;
         let publishers: Vec<_> = self
             .db
             .publishers()?
@@ -230,6 +232,7 @@ impl Manager {
                 approved: row.trusted,
                 enabled: row.enabled,
                 has_view: false,
+                favorite: false,
                 active: self
                     .runtime
                     .as_ref()
@@ -246,6 +249,7 @@ impl Manager {
                     let digest = synra_plugin_api::manifest_digest(&text);
                     card.capabilities = requested(&manifest);
                     card.has_view = manifest.runtime.view.is_some();
+                    card.favorite = card.has_view && favorites.contains(id.as_str());
                     for cap in &mut card.capabilities {
                         cap.granted = auth.grants.iter().any(|g| {
                             g.granted && g.capability == cap.name && g.manifest_digest == digest

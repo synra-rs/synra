@@ -8,6 +8,10 @@ impl Event {
             return base;
         }
         let (message, detail) = match self {
+            Self::HomeReady => (
+                "Home ready",
+                "Desktop rendered a host snapshot without waiting for the plugin catalog.",
+            ),
             Self::Started => (
                 "Host started",
                 "Events are kept in memory for this session.",

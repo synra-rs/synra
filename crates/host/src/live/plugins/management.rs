@@ -24,6 +24,7 @@ impl Manager {
             Discard(token) => self.resolve(token, false),
             Install(token) => self.resolve(token, true),
             Refresh => Ok(()),
+            Favorite(key, selected) => self.favorite(state, key, selected),
             Sources(baseline, next) => self.sources(&baseline, &next),
             Policy(value) => self.policy(value),
             Publisher(request, signer, decision) => {
