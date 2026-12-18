@@ -15,6 +15,15 @@ fn controller(
     b.host.record_simulated_keys().unwrap();
     let key = hotkey(&a, false);
     hotkey(&b, true);
+    for (host, available) in [(&a, false), (&b, true)] {
+        let plugin = super::peers::card(host, |p| p.active);
+        let keys = plugin
+            .permissions
+            .iter()
+            .find(|p| p.name == "platform:simulate-keys")
+            .unwrap();
+        assert_eq!(keys.available, available);
+    }
     a.host.discover_local(&b.host).unwrap();
     let panel = block_on(a.open_panel(key.clone())).unwrap();
     (a, b, key, panel)

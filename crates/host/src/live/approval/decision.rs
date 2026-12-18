@@ -80,26 +80,20 @@ impl Host {
         };
         let _ = state.dirty.try_send(());
         let action = incoming.review.prompt.action;
-        let handler = state
-            .approval
-            .handlers
-            .lock()
-            .get(action)
-            .cloned()
-            .context("操作不可用")?;
         let state = Arc::clone(state);
         let status = incoming.approval.resolve(approve, |bound| {
             // Do not hold the command lock across a potentially slow OS handoff.
             drop(running);
             bound == action
                 && (action != ReviewAction::OpenApplication || verified.is_some())
-                && handler(&incoming.review.text)
+                && (incoming.effect)(&incoming.review.text)
         })?;
         if matches!(status, ActionOutcome::Completed) {
             state.report(match action {
                 ReviewAction::WriteClipboard => Event::ClipboardWritten,
                 ReviewAction::OpenUrl => Event::UrlDispatched,
                 ReviewAction::OpenApplication => Event::ApplicationStarted,
+                ReviewAction::SimulateKeys => Event::ShortcutSent,
             });
         }
         ensure!(

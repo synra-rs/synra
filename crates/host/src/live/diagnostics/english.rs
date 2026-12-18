@@ -132,6 +132,7 @@ impl Event {
                 "Check the source, permissions and status in Plugins.",
             ),
             Self::PluginReply => ("Plugin response failed", "Check the connection and retry."),
+            Self::ShortcutSent => ("Shortcut sent", "Check the result in the target window."),
             Self::ApplicationStarted => (
                 "Application started",
                 "Each launch request requires separate approval.",

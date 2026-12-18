@@ -15,6 +15,8 @@ mod catalog;
 pub use catalog::{AppName, MAX_APPLICATIONS};
 mod content;
 mod decision;
+#[cfg(windows)]
+mod keyboard;
 mod native;
 use crate::ReviewAction;
 
@@ -37,7 +39,10 @@ pub struct ActionReview {
     pub origin: Option<Arc<str>>,
 }
 
+type Effect = Box<dyn FnOnce(&str) -> bool + Send>;
+
 struct Incoming {
+    effect: Effect,
     application: Option<catalog::Application>,
     approval: ActionApproval,
     review: ActionReview,
@@ -156,7 +161,7 @@ impl State {
         };
         let mut slot = self.approval.slot.lock();
         let invalid = || CallError::new(CallError::BAD_ARGUMENT, "invalid action content");
-        let (text, origin, application) = if action == ReviewAction::OpenApplication {
+        let (text, mut origin, application) = if action == ReviewAction::OpenApplication {
             let app = self
                 .approval
                 .catalog
@@ -176,8 +181,16 @@ impl State {
         if slot.pending.is_some() || slot.next.is_some_and(|due| due > now) {
             return Err(CallError::new("busy", "action approval busy"));
         }
+        let effect = self
+            .approval
+            .handlers
+            .lock()
+            .get(action)
+            .and_then(|adapter| adapter.bind(&text, &mut origin))
+            .ok_or_else(|| CallError::new("unavailable", "cannot bind action target"))?;
         slot.next = Some(now + Duration::from_secs(2));
         slot.pending = Some(Incoming {
+            effect,
             application,
             approval,
             review: ActionReview {

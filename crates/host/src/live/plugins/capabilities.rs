@@ -1,4 +1,6 @@
 //! Map manifest requests to capabilities that this native host can provide.
+use super::{PluginLibrary, State};
+use crate::ReviewAction;
 use synra_plugin_api::Manifest;
 
 #[derive(Debug, Clone)]
@@ -18,6 +20,7 @@ pub enum CapabilityKind {
     WriteClipboard,
     OpenUrl,
     OpenApplication,
+    SimulateKeys,
     LocalStorage,
     Devices,
     WatchDevices,
@@ -33,20 +36,38 @@ pub enum CapabilityKind {
 }
 
 impl CapabilityKind {
-    pub(super) fn for_name(name: &str) -> Self {
-        match name {
-            "platform:open-path" if cfg!(windows) => Self::OpenApplication,
-            "platform:open-url" if cfg!(windows) => Self::OpenUrl,
-            "platform:write-clipboard" if cfg!(windows) => Self::WriteClipboard,
-            "file:transfer:send" => Self::SendFile,
-            "platform:control-pointer" if synra_platform::pointer::supported() => {
-                Self::ControlPointer
+    fn available(self, state: &State) -> bool {
+        match self {
+            Self::Unavailable => false,
+            Self::Input => state.mobile_input(),
+            Self::ControlPointer => state.pointer_receiver().is_some(),
+            Self::OpenApplication => state.approval.available(ReviewAction::OpenApplication),
+            Self::OpenUrl => state.approval.available(ReviewAction::OpenUrl),
+            Self::WriteClipboard => state.approval.available(ReviewAction::WriteClipboard),
+            Self::SimulateKeys => {
+                #[cfg(any(test, feature = "test-peer"))]
+                if state.simulation.as_ref().is_some_and(|s| s.records_keys()) {
+                    return true;
+                }
+                state.approval.available(ReviewAction::SimulateKeys)
             }
+            _ => true,
+        }
+    }
+
+    fn for_name(name: &str) -> Self {
+        match name {
+            "platform:simulate-keys" => Self::SimulateKeys,
+            "platform:open-path" => Self::OpenApplication,
+            "platform:open-url" => Self::OpenUrl,
+            "platform:write-clipboard" => Self::WriteClipboard,
+            "file:transfer:send" => Self::SendFile,
+            "platform:control-pointer" => Self::ControlPointer,
             "file:transfer:read" => Self::ReadTransfer,
             "storage:local:read" => Self::ReadLocal,
             "storage:local:write" => Self::WriteLocal,
             "storage:local:*" => Self::LocalStorage,
-            "device:input" if cfg!(target_os = "android") => Self::Input,
+            "device:input" => Self::Input,
             "device:list" => Self::Devices,
             "event:subscribe:_synra.device.changed" => Self::WatchDevices,
             name if name.starts_with("device:send:") => Self::Send,
@@ -54,6 +75,26 @@ impl CapabilityKind {
             name if name.starts_with("event:subscribe:_plugin.") => Self::Subscribe,
             name if name.starts_with("log:") => Self::Log,
             _ => Self::Unavailable,
+        }
+    }
+}
+
+impl State {
+    pub(super) fn supports_plugin_capability(&self, name: &str) -> bool {
+        CapabilityKind::for_name(name).available(self)
+    }
+}
+
+impl PluginLibrary {
+    /// Resolve both package previews and installed cards against the same
+    /// adapters used for consent and host calls, before publishing the snapshot.
+    pub(super) fn project_capabilities(&mut self, state: &State) {
+        let installed = self.installed.iter_mut().flat_map(|p| &mut p.capabilities);
+        let review = self.review.iter_mut().flat_map(|p| &mut p.capabilities);
+        for cap in installed.chain(review) {
+            if !cap.kind.available(state) {
+                cap.kind = CapabilityKind::Unavailable;
+            }
         }
     }
 }

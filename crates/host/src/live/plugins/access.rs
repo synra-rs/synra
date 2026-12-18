@@ -31,33 +31,6 @@ fn unsupported<T>(name: &str) -> Reply<T> {
     ))
 }
 
-impl State {
-    pub(super) fn supports_plugin_capability(&self, name: &str) -> bool {
-        #[cfg(any(test, feature = "test-peer"))]
-        if name == "platform:simulate-keys"
-            && self.simulation.as_ref().is_some_and(|s| s.records_keys())
-        {
-            return true;
-        }
-        for action in [
-            ReviewAction::WriteClipboard,
-            ReviewAction::OpenUrl,
-            ReviewAction::OpenApplication,
-        ] {
-            if name == action.capability() {
-                return self.approval.available(action);
-            }
-        }
-        if name == "device:input" {
-            return self.mobile_input();
-        }
-        if name == "platform:control-pointer" {
-            return self.pointer_receiver().is_some();
-        }
-        super::CapabilityKind::for_name(name) != super::CapabilityKind::Unavailable
-    }
-}
-
 impl NativeAccess {
     fn state(&self) -> Reply<Arc<State>> {
         self.0
@@ -124,7 +97,7 @@ impl Host for NativeAccess {
         };
         let mut capabilities: Vec<_> = [
             "platform:control-pointer",
-            "platform:simulate-keys",
+            ReviewAction::SimulateKeys.capability(),
             ReviewAction::WriteClipboard.capability(),
             ReviewAction::OpenUrl.capability(),
             ReviewAction::OpenApplication.capability(),
@@ -221,6 +194,11 @@ impl Host for NativeAccess {
             PlatformAction::WriteClipboard => Some(ReviewAction::WriteClipboard),
             PlatformAction::OpenUrl => Some(ReviewAction::OpenUrl),
             PlatformAction::OpenPath => Some(ReviewAction::OpenApplication),
+            PlatformAction::SimulateKeys
+                if self.state()?.approval.available(ReviewAction::SimulateKeys) =>
+            {
+                Some(ReviewAction::SimulateKeys)
+            }
             _ => None,
         };
         if let Some(kind) = review {

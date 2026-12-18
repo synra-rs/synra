@@ -12,6 +12,7 @@ impl Workspace {
         let ui = current(cx);
         let lang = crate::language::language(cx);
         let id = prompt.id;
+        let keys = prompt.action == ReviewAction::SimulateKeys;
         let app = prompt.action == ReviewAction::OpenApplication;
         let (heading, reveal, confirm, warning) = if app {
             (
@@ -21,6 +22,16 @@ impl Workspace {
                 lang.text(
                     "请核对本机程序路径。应用更新后需要重新登记。",
                     "Check the local path. Register the app again after updates.",
+                ),
+            )
+        } else if keys {
+            (
+                lang.text("快捷键请求","Shortcut request"),
+                lang.text("核对窗口和按键","Review shortcut"),
+                lang.text("切回并发送一次","Switch back and send once"),
+                lang.text(
+                    "仅在信任原窗口和内容时确认。请松开按键，发送时不要切换窗口。粘贴可能提交命令。",
+                    "Trust the original window and its contents before approving. Release keys and keep focus steady. Pasting may run commands.",
                 ),
             )
         } else if prompt.action == ReviewAction::OpenUrl {
@@ -76,7 +87,12 @@ impl Workspace {
             let bytes = review.text.len();
             let label = if let Some(origin) = &review.origin {
                 body = body
-                    .child(ui.caption(if app {
+                    .child(ui.caption(if keys {
+                        lang.text(
+                            "原窗口和程序路径（仅本机可见）",
+                            "Original window and path (local only)",
+                        )
+                    } else if app {
                         lang.text("本机应用", "Local app")
                     } else {
                         lang.text("目标网站", "Destination")
@@ -88,12 +104,20 @@ impl Workspace {
                             .whitespace_normal()
                             .flex_none(),
                     );
-                if app {
+                if keys {
+                    lang.text(
+                        "快捷键（Meta 为 Windows 键）",
+                        "Shortcut (Meta is the Windows key)",
+                    )
+                    .to_owned()
+                } else if app {
                     lang.text("程序路径（仅本机可见）", "Path (local only)")
                         .to_owned()
                 } else {
                     crate::localized!(lang, "完整网址 · {bytes} 字节", "Full URL · {bytes} bytes")
                 }
+            } else if keys {
+                lang.text("测试快捷键", "Test shortcut").to_owned()
             } else {
                 crate::localized!(lang, "写入内容 · {bytes} 字节", "Text · {bytes} bytes")
             };

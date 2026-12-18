@@ -23,12 +23,21 @@ fn register_locally_and_review_application_before_launch(cx: &mut TestAppContext
     exercise(cx, ReviewAction::OpenApplication);
 }
 
-fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
-    let package = PathBuf::from(std::env::var_os("SYNRA_STARTER_PACKAGE").unwrap());
+pub(super) fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
+    let shortcut = action == ReviewAction::SimulateKeys;
+    let variable = if shortcut {
+        "SYNRA_HOTKEY_PACKAGE"
+    } else {
+        "SYNRA_STARTER_PACKAGE"
+    };
+    let package = PathBuf::from(std::env::var_os(variable).unwrap());
     let sender = Session::open(cx, Page::Plugins);
     let receiver = Session::open(cx, Page::Plugins);
     let a = sender.slot.get().unwrap();
     let b = receiver.slot.get().unwrap();
+    if shortcut {
+        a.emulate_controller(true).unwrap();
+    }
     let writes = Arc::new(Mutex::new(Vec::new()));
     let recorded = writes.clone();
     b.record_action(
@@ -60,43 +69,56 @@ fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
             .any(|d| d.paired && d.device_id == target)
             .then_some(())
     });
-    let (name, mut args, text) = match action {
-        ReviewAction::OpenApplication => {
-            let path = receiver.temp.path().join("Sketch.exe");
-            std::fs::write(&path, b"MZ inert fixture").unwrap();
-            receiver
-                .window
-                .update(cx, |view, w, cx| {
-                    view.navigate(Page::Settings, w, cx);
-                    view.live.snapshot = Some(b.snapshot());
-                    view.settings.applications.candidate = Some(path.clone());
-                    view.confirm_application(&path, w, cx);
-                })
-                .unwrap();
-            cx.run_until_parked();
-            let local = poll(|| b.snapshot().applications.first().cloned());
-            let id = format!("synra-app-{}", local.id);
-            (
-                "starter.apps-open",
-                json!({"appId":id}),
-                path.to_str().unwrap().to_owned(),
-            )
+    let text = if shortcut {
+        use futures_lite::future::block_on;
+        let mut page = block_on(a.open_plugin_page(key)).unwrap();
+        for node in [10, 100] {
+            let click = page.session().unwrap().activation(node).unwrap();
+            let update = block_on(page.activate(&click).unwrap());
+            page.apply(update).unwrap();
         }
-        ReviewAction::WriteClipboard => (
-            "starter.clipboard-write",
-            json!({"text":"a".repeat(1024)}),
-            "a".repeat(1024),
-        ),
-        ReviewAction::OpenUrl => (
-            "starter.open-url",
-            json!({"url":"https://EXAMPLE.org/中文"}),
-            "https://example.org/%E4%B8%AD%E6%96%87".into(),
-        ),
+        String::from("Ctrl+C")
+    } else {
+        let (name, mut args, text) = match action {
+            ReviewAction::SimulateKeys => unreachable!("Hotkey uses its own panel"),
+            ReviewAction::OpenApplication => {
+                let path = receiver.temp.path().join("Sketch.exe");
+                std::fs::write(&path, b"MZ inert fixture").unwrap();
+                receiver
+                    .window
+                    .update(cx, |view, w, cx| {
+                        view.navigate(Page::Settings, w, cx);
+                        view.live.snapshot = Some(b.snapshot());
+                        view.settings.applications.candidate = Some(path.clone());
+                        view.confirm_application(&path, w, cx);
+                    })
+                    .unwrap();
+                cx.run_until_parked();
+                let local = poll(|| b.snapshot().applications.first().cloned());
+                let id = format!("synra-app-{}", local.id);
+                (
+                    "starter.apps-open",
+                    json!({"appId":id}),
+                    path.to_str().unwrap().to_owned(),
+                )
+            }
+            ReviewAction::WriteClipboard => (
+                "starter.clipboard-write",
+                json!({"text":"a".repeat(1024)}),
+                "a".repeat(1024),
+            ),
+            ReviewAction::OpenUrl => (
+                "starter.open-url",
+                json!({"url":"https://EXAMPLE.org/中文"}),
+                "https://example.org/%E4%B8%AD%E6%96%87".into(),
+            ),
+        };
+        args["target"] = json!(target);
+        args["requestId"] = json!("gpui");
+        let sent = a.invoke_plugin(key, name, args).unwrap();
+        assert_eq!(sent["status"], "queued");
+        text
     };
-    args["target"] = json!(target);
-    args["requestId"] = json!("gpui");
-    let sent = a.invoke_plugin(key, name, args).unwrap();
-    assert_eq!(sent["status"], "queued");
     let prompt = poll(|| b.snapshot().approval.clone());
     let id = prompt.id;
     let window = receiver.window;
@@ -119,7 +141,7 @@ fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
                 match action {
                     ReviewAction::OpenUrl => Some("https://example.org"),
                     ReviewAction::OpenApplication => Some("Sketch.exe"),
-                    ReviewAction::WriteClipboard => None,
+                    ReviewAction::WriteClipboard | ReviewAction::SimulateKeys => None,
                 }
             );
             view.navigate(Page::Devices, w, cx);

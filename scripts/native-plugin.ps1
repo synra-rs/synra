@@ -30,7 +30,7 @@ try {
     $core = (Resolve-Path '../synra-core').Path
     # Pin the guest SDK separately. Host-only changes need no new Wasm SDK.
     $sdkRevision = 'c24169f9c5aa957c11d43c832669438cdfcfb2d8'
-    $hostRevision = '3746734adaf288150f73dc315a7ff559222924bc'
+    $hostRevision = '90a4a414da21424c596be6245da974a1d6aa4d7d'
     $rev = git -C $core rev-parse HEAD
     Assert-PluginStep 'Identify Core'
     if ($rev -ne $hostRevision) { throw "Use the pinned sibling Core checkout $hostRevision" }
@@ -82,6 +82,10 @@ try {
     }
     cargo test --locked -p synra-host --all-features "live::tests::${Name}::" -- --ignored --nocapture --test-threads=1
     Assert-PluginStep 'Two loopback hosts'
+    if (!$HostOnly -and $IsWindows -and $Name -eq 'hotkey') {
+        cargo test --locked -p synra-desktop --features smoke -- live::surface_tests::shortcut_review --ignored --test-threads=1
+        Assert-PluginStep 'GPUI shortcut consent'
+    }
     if (!$HostOnly -and $IsWindows -and $Name -eq 'starter') {
         cargo test --locked -p synra-desktop --features smoke -- live::surface_tests::approval:: --ignored --test-threads=1
         Assert-PluginStep 'GPUI action consent'

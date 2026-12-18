@@ -10,6 +10,7 @@ pub(super) fn validate(action: ReviewAction, text: &str) -> Option<Content> {
         ReviewAction::WriteClipboard => 1024,
         ReviewAction::OpenUrl => 2048,
         ReviewAction::OpenApplication => return None,
+        ReviewAction::SimulateKeys => 6,
     };
     if text.is_empty() || text.len() > limit || text.trim() != text || text.chars().any(hidden) {
         return None;
@@ -18,6 +19,11 @@ pub(super) fn validate(action: ReviewAction, text: &str) -> Option<Content> {
         ReviewAction::WriteClipboard => Some((text.into(), None)),
         ReviewAction::OpenUrl => link(text, limit),
         ReviewAction::OpenApplication => None,
+        ReviewAction::SimulateKeys => match text {
+            "Ctrl+C" | "Ctrl+X" | "Ctrl+V" | "Ctrl+Z" | "Ctrl+Y" | "Ctrl+A" | "Ctrl+S"
+            | "Ctrl+F" | "Meta+E" => Some((text.into(), None)),
+            _ => None,
+        },
     }
 }
 
@@ -76,6 +82,16 @@ mod tests {
             assert!(validate(WriteClipboard, text).is_none());
         }
         assert!(validate(WriteClipboard, &"中".repeat(342)).is_none());
+    }
+
+    #[test]
+    fn shortcut_arguments_cannot_add_keys_or_change_modifiers() {
+        assert!(validate(SimulateKeys, "Ctrl+C").is_some());
+        for text in [
+            "Ctrl+W", "Alt+F4", "Meta+R", "ctrl+c", "Ctrl+C+V", "Ctrl+C\n",
+        ] {
+            assert!(validate(SimulateKeys, text).is_none());
+        }
     }
 
     #[test]

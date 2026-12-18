@@ -1,6 +1,14 @@
 //! Delayed clicks from an old detail pane must not replace a live guest.
 #[cfg(windows)]
 mod approval;
+
+#[cfg(windows)]
+#[gpui::test]
+#[ignore = "requires scripts/hotkey.ps1"]
+fn shortcut_review(cx: &mut TestAppContext) {
+    approval::exercise(cx, synra_host::ReviewAction::SimulateKeys);
+}
+
 mod lifecycle;
 mod updates;
 

@@ -112,4 +112,6 @@ fn missing_platform_and_revoked_grants_never_execute() -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(target_os = "macos"))]
+mod approval;
 mod delivery;

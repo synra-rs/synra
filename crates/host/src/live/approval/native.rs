@@ -1,24 +1,49 @@
 //! Adapters are per profile. A loopback test never inherits an OS handler.
-use super::{Handler, Network, ReviewAction};
+use super::{Effect, Handler, Network, ReviewAction};
+use std::sync::Arc;
+
+pub(super) enum Adapter {
+    Direct(Handler),
+    #[cfg(windows)]
+    Keyboard,
+}
+
+impl Adapter {
+    pub(super) fn bind(&self, _text: &str, _origin: &mut Option<Arc<str>>) -> Option<Effect> {
+        match self {
+            Self::Direct(handler) => {
+                let handler = Arc::clone(handler);
+                Some(Box::new(move |value| handler(value)))
+            }
+            #[cfg(windows)]
+            Self::Keyboard => {
+                let (target, label) = super::keyboard::Target::capture(_text)?;
+                *_origin = Some(label.into());
+                Some(Box::new(move |_| target.send()))
+            }
+        }
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Handlers {
-    clipboard: Option<Handler>,
-    browser: Option<Handler>,
-    application: Option<Handler>,
+    clipboard: Option<Adapter>,
+    browser: Option<Adapter>,
+    application: Option<Adapter>,
+    keyboard: Option<Adapter>,
 }
 
 impl Handlers {
     pub(super) fn new(network: Network) -> Self {
         #[cfg(windows)]
         if network != Network::Loopback {
-            use std::sync::Arc;
             return Self {
-                clipboard: Some(Arc::new(|text| {
+                clipboard: Some(Adapter::Direct(Arc::new(|text| {
                     clipboard_win::set_clipboard_string(text).is_ok()
-                })),
-                browser: Some(Arc::new(open_link)),
-                application: Some(Arc::new(start_application)),
+                }))),
+                browser: Some(Adapter::Direct(Arc::new(open_link))),
+                application: Some(Adapter::Direct(Arc::new(start_application))),
+                keyboard: Some(Adapter::Keyboard),
             };
         }
         #[cfg(not(windows))]
@@ -26,20 +51,23 @@ impl Handlers {
         Self::default()
     }
 
-    pub(super) fn get(&self, action: ReviewAction) -> Option<&Handler> {
+    pub(super) fn get(&self, action: ReviewAction) -> Option<&Adapter> {
         match action {
             ReviewAction::WriteClipboard => self.clipboard.as_ref(),
             ReviewAction::OpenUrl => self.browser.as_ref(),
             ReviewAction::OpenApplication => self.application.as_ref(),
+            ReviewAction::SimulateKeys => self.keyboard.as_ref(),
         }
     }
 
     #[cfg(any(test, feature = "test-peer"))]
     pub(super) fn record(&mut self, action: ReviewAction, handler: Handler) {
+        let handler = Adapter::Direct(handler);
         match action {
             ReviewAction::WriteClipboard => self.clipboard = Some(handler),
             ReviewAction::OpenUrl => self.browser = Some(handler),
             ReviewAction::OpenApplication => self.application = Some(handler),
+            ReviewAction::SimulateKeys => self.keyboard = Some(handler),
         }
     }
 }
@@ -91,4 +119,5 @@ fn isolated_profiles_have_no_native_effects() {
     assert!(handlers.get(ReviewAction::WriteClipboard).is_none());
     assert!(handlers.get(ReviewAction::OpenUrl).is_none());
     assert!(handlers.get(ReviewAction::OpenApplication).is_none());
+    assert!(handlers.get(ReviewAction::SimulateKeys).is_none());
 }

@@ -100,10 +100,18 @@ impl Workspace {
         let Some(review) = self.live.approval.text.take() else {
             return;
         };
-        let message = crate::language::language(cx).text(
-            "操作未完成，请检查权限或请求是否已过期。",
-            "Action failed. Check permissions and request expiry.",
-        );
+        let lang = crate::language::language(cx);
+        let message = if review.prompt.action == synra_host::ReviewAction::SimulateKeys {
+            lang.text(
+                "按键发送未确认，请核实原窗口和焦点，避免重复操作。",
+                "Shortcut delivery unconfirmed. Check the original window and focus before trying again.",
+            )
+        } else {
+            lang.text(
+                "操作未完成，请检查权限或请求是否已过期。",
+                "Action failed. Check permissions and request expiry.",
+            )
+        };
         self.host_command(
             move |host| {
                 host.approve_action(review)

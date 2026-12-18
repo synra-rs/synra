@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。将 [Core 3746734](https://github.com/synra-rs/synra-core/commit/3746734adaf288150f73dc315a7ff559222924bc) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用 [SDK 和 CLI c24169f](https://github.com/synra-rs/synra-core/commit/c24169f9c5aa957c11d43c832669438cdfcfb2d8)。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core 90a4a41](https://github.com/synra-rs/synra-core/commit/90a4a414da21424c596be6245da974a1d6aa4d7d) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用 [SDK 和 CLI c24169f](https://github.com/synra-rs/synra-core/commit/c24169f9c5aa957c11d43c832669438cdfcfb2d8)。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -122,7 +122,9 @@ synra-plugin pack --dir dist --out plugin.synra
 
 将 [Hotkey](https://github.com/synra-rs/synra-plugin-hotkey) 检出到 `../synra-plugin-hotkey`。在本仓库运行 `.\scripts\hotkey.ps1`。使用 `-Plugin` 可指定其他路径，`-HostOnly` 跳过实窗。脚本构建未签名的 `dist/hotkey.synra`，验证两个独立实例的请求去重、乱序响应、超时、关页重开、布局保存与撤权。
 
-测试环境将回环资料中的一个宿主设为控制端，另一端只记录组合键。生产桌面展示接收状态，未开放模拟按键。控制端不保存目标，手机真机尚待验证。截图保存在 `target/render-hotkey`。
+Windows 局域网资料支持逐次确认固定快捷键。让目标窗口保持前台，再从控制端发起请求。请先通过可信渠道核对发送人。在电脑首页核对原窗口、程序路径和按键，松开按键后点「切回并发送一次」。请求 30 秒过期。系统可能拒绝切换，前台也可能在校验后变化。粘贴可能执行剪贴板里的命令。请在目标程序内核实效果。
+
+回环测试只记录组合键，覆盖即时记录和逐次审批。控制端不保存目标，手机真机和真实 Windows 按键仍待验证。截图保存在 `target/render-hotkey`。
 
 ### 独立 Starter 插件
 

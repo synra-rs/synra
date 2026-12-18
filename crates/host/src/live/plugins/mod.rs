@@ -231,6 +231,7 @@ fn publish(state: &State, snapshot: Result<PluginLibrary>) {
         error: Some(format!("{error:#}")),
         ..Default::default()
     });
+    snapshot.project_capabilities(state);
     let mut current = state.library.lock();
     snapshot.revision = current.revision + 1;
     *current = Arc::new(snapshot);
