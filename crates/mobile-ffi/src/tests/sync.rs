@@ -52,7 +52,7 @@ fn same_package_requires_independent_local_decisions() {
             join.join().unwrap().unwrap();
         } else {
             act(ReceiveAction::Decline).unwrap();
-            assert_eq!(join.join().unwrap(), Err(MobileError::Delivery));
+            assert_eq!(join.join().unwrap(), Err(MobileError::SyncDeclined));
             incoming(&b, TransferStatus::Declined);
         }
         assert!(act(ReceiveAction::Accept).is_err());

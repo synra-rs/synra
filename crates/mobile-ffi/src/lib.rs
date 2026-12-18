@@ -50,6 +50,12 @@ pub enum MobileError {
     Attachment,
     #[error("input is too large")]
     TooLarge,
+    #[error("package was not sent")]
+    SyncNotSent,
+    #[error("package transfer stopped")]
+    SyncStopped,
+    #[error("recipient declined or cancelled the package")]
+    SyncDeclined,
     #[error("package delivery was not confirmed")]
     Delivery,
     #[error("page could not be rendered")]

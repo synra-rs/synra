@@ -23,8 +23,8 @@ pub use live::plugins::{FileChoice, FileDialog, FileRequest, PageChanges, PageUp
 pub use live::{ActionPrompt, ActionReview, AppName, ApprovedFile, MAX_APPLICATIONS};
 pub use live::{
     Host, HostConfig, Language, Locale, Network, PairingAction, PluginSyncPlan, Profile, Recovery,
-    SavedFile, Snapshot, StartupPreferences, Subscription, Theme, Transfer, TransferAction,
-    TransferState,
+    SavedFile, Snapshot, StartupPreferences, Subscription, SyncFailure, Theme, Transfer,
+    TransferAction, TransferState,
 };
 #[cfg(any(test, feature = "test-peer"))]
 pub use live::{PointerEvent, PointerProbe};

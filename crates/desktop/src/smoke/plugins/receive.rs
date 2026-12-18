@@ -31,6 +31,7 @@ fn send(peer: &Host, target: DeviceId) -> Result<()> {
     let running = wait(|library| library.installed[0].active)?;
     peer.plan_sync_to(running.installed[0].key.clone(), target)?
         .confirm()
+        .map_err(Into::into)
 }
 
 pub(super) async fn run(

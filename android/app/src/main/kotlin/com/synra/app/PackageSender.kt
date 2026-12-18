@@ -1,6 +1,7 @@
 package com.synra.app
 
 import com.synra.app.bindings.ExtensionKey
+import com.synra.app.bindings.MobileException
 import com.synra.app.bindings.MobileHost
 import com.synra.app.bindings.SyncOffer
 import kotlinx.coroutines.CancellationException
@@ -19,8 +20,17 @@ internal fun packageResult(send: Boolean, decide: () -> Unit): PluginState {
         PluginState(notice = if (send) "插件包已送达。对方仍需审核安装并授权。" else null)
     } catch (e: CancellationException) {
         throw e
-    } catch (_: Exception) {
-        PluginState(error = "未确认送达，请核对设备状态和对方的接收记录。")
+    } catch (e: Exception) {
+        val message = when {
+            !send -> "确认请求已失效，未发送插件包。"
+            e is MobileException.Stale || e is MobileException.SyncNotSent ->
+                "插件包未发送。请检查插件状态和设备连接后重新确认。"
+            e is MobileException.SyncStopped ->
+                "插件包传输已中止。请检查设备连接和插件状态后重试。"
+            e is MobileException.SyncDeclined -> "对方已拒收或取消接收插件包。"
+            else -> "未确认送达。请先核对对方的接收记录，避免重复发送。"
+        }
+        PluginState(error = message)
     }
 }
 

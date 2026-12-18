@@ -15,7 +15,15 @@ use synra_core::{
 use synra_protocol::{TraceId, ids::SessionId, session::PluginQuery};
 use synra_store::{DB_FILE_NAME, SynraDb, sqlite::now_ms};
 
-use super::{PluginSyncPlan, State};
+use super::{Arc, PluginSyncPlan, State, SyncFailure};
+
+struct Prepared {
+    state: Arc<State>,
+    link: PeerLink,
+    sender: TransferSender,
+    // Keep the archive alive until the sender releases its handle.
+    _scratch: tempfile::TempDir,
+}
 
 impl PluginSyncPlan {
     fn connect(&self, state: &State) -> Result<PeerLink> {
@@ -56,8 +64,7 @@ impl PluginSyncPlan {
         self.validate(&state)
     }
 
-    /// Consumes a user-confirmed plan. Success means a verified file receipt only.
-    pub fn confirm(self) -> Result<()> {
+    fn prepare(&self) -> Result<Prepared> {
         let state = self.state.upgrade().context("宿主已停止")?;
         self.validate(&state)?;
         let scratch = tempfile::Builder::new()
@@ -78,17 +85,31 @@ impl PluginSyncPlan {
             version: self.version.clone(),
             session: SessionId::new(),
         };
-        let mut sender = TransferSender::open_bundle(&archive, DEFAULT_CHUNK_SIZE, &round)?;
+        let sender = TransferSender::open_bundle(&archive, DEFAULT_CHUNK_SIZE, &round)?;
         // Recheck after packaging. The peer may have installed it during confirmation.
         self.ensure_missing()?;
-        let mut link = self.connect(&state)?;
+        let link = self.connect(&state)?;
+        Ok(Prepared {
+            state,
+            link,
+            sender,
+            _scratch: scratch,
+        })
+    }
+
+    /// Consumes a user-confirmed plan. Success means a verified file receipt only.
+    pub fn confirm(self) -> Result<(), SyncFailure> {
+        let mut prepared = self.prepare().map_err(|_| SyncFailure::NotSent)?;
+        let state = &prepared.state;
+        let total = prepared.sender.blocks().len();
+        let mut acknowledged = total == 0;
         let mut options = SendOptions::new(TraceId::new(), now_ms(), self.expires);
         options.idle_timeout = Duration::from_secs(120);
         options.interactive_review = true;
         let last = Cell::new(Instant::now());
         send_prepared(
-            &mut link,
-            &mut sender,
+            &mut prepared.link,
+            &mut prepared.sender,
             options,
             || {
                 if state.stop.is_cancelled() {
@@ -98,11 +119,11 @@ impl PluginSyncPlan {
                     return false;
                 }
                 last.set(Instant::now());
-                self.validate(&state).is_err()
+                self.validate(state).is_err()
             },
-            |_| {},
+            |progress| acknowledged = progress.blocks as usize == total,
         )
-        .context("对端未确认收包")?;
+        .map_err(|error| SyncFailure::during_send(&error, acknowledged))?;
         Ok(())
     }
 }

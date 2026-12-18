@@ -1,7 +1,7 @@
 //! The UI gets an expiring description and an opaque, single-use decision token.
 //! The actual target, authority and optional page lease remain in the host plan.
 use crate::{ExtensionKey, MobileError, MobileHost};
-use synra_host::{PluginSyncPlan, RequestId};
+use synra_host::{PluginSyncPlan, RequestId, SyncFailure};
 
 #[derive(uniffi::Record)]
 pub struct SyncOffer {
@@ -44,7 +44,12 @@ impl PendingSync {
 
     pub(crate) fn decide(self, send: bool) -> Result<(), MobileError> {
         if send {
-            self.plan.confirm().map_err(|_| MobileError::Delivery)?;
+            self.plan.confirm().map_err(|failure| match failure {
+                SyncFailure::NotSent => MobileError::SyncNotSent,
+                SyncFailure::Stopped => MobileError::SyncStopped,
+                SyncFailure::PeerDeclined => MobileError::SyncDeclined,
+                SyncFailure::Unconfirmed => MobileError::Delivery,
+            })?;
         }
         Ok(())
     }

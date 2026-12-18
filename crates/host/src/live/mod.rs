@@ -51,7 +51,7 @@ pub use pointer::PointerAction;
 pub use profile::Profile;
 use projection::Hub;
 pub use projection::{Snapshot, Subscription};
-pub use sync::PluginSyncPlan;
+pub use sync::{PluginSyncPlan, SyncFailure};
 pub use transfers::{SavedFile, Transfer, TransferAction, TransferState};
 use workers::Workers;
 

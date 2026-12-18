@@ -1,5 +1,8 @@
 //! One foreground choice. Dropping it cancels without sending any package.
+mod failure;
 mod send;
+
+pub use failure::SyncFailure;
 
 use std::{
     net::SocketAddr,

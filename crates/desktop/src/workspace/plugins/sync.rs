@@ -156,7 +156,7 @@ impl Workspace {
                         )
                         .into(),
                     ),
-                    Err(error) => this.plugins.error = Some(format!("{error:#}")),
+                    Err(error) => this.plugins.error = Some(error.message(lang).into()),
                 }
                 cx.notify();
             });

@@ -1,8 +1,9 @@
 //! The sender can deliver bytes. Only the receiving user can authorize the guest.
 use super::*;
-use crate::{PluginSyncPlan, TransferAction, TransferState};
+use crate::{PluginSyncPlan, SyncFailure, TransferAction, TransferState};
 use std::thread;
 
+mod interruption;
 mod views;
 
 fn missing(a: &Host, key: &PluginKey, b: &Host) -> Result<RequestId> {
@@ -35,7 +36,7 @@ fn transfer(plan: PluginSyncPlan, b: &Host, accept: bool) -> Result<crate::Trans
         TransferState::Received
     } else {
         b.transfer(TransferAction::Decline(task.id))?;
-        assert!(worker.join().unwrap().is_err());
+        assert_eq!(worker.join().unwrap(), Err(SyncFailure::PeerDeclined));
         TransferState::Declined
     };
     let complete = wait(b, |s| {
@@ -115,18 +116,13 @@ fn changed_selection_grants_or_disk_bytes_invalidate_confirmation() -> Result<()
     let peer = b.snapshot().local_id;
     let plan = a.plan_plugin_sync(key.clone(), missing(&a, &key, &b)?)?;
     check(&a, &key, DeviceId::new(), None)?;
-    assert!(plan.confirm().is_err());
+    assert_eq!(plan.confirm(), Err(SyncFailure::NotSent));
     let plan = a.plan_sync_to(key.clone(), peer)?;
     fs::write(plugin.directory.join("plugin.wasm"), "tampered")?;
-    assert!(plan.confirm().is_err());
+    assert_eq!(plan.confirm(), Err(SyncFailure::NotSent));
     let plan = a.plan_sync_to(key.clone(), peer)?;
     a.manage_plugin(Revoke(key))?;
-    assert!(
-        plan.confirm()
-            .unwrap_err()
-            .to_string()
-            .contains("状态已变化")
-    );
+    assert_eq!(plan.confirm(), Err(SyncFailure::NotSent));
     assert!(b.snapshot().transfers.is_empty());
     Ok(())
 }
