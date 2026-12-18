@@ -106,7 +106,11 @@ pub(super) fn local(
 }
 
 impl Manager {
-    pub(super) fn present_candidate(&mut self, candidate: Candidate) -> Result<()> {
+    pub(super) fn present_candidate(
+        &mut self,
+        candidate: Candidate,
+        renderer: super::renderer::Renderer,
+    ) -> Result<()> {
         ensure!(self.pending.is_none(), "请先处理已有安装请求");
         match candidate {
             Candidate::Local(local) => {
@@ -118,10 +122,10 @@ impl Manager {
                 if let Some(offer) = &incoming {
                     offer.validate(&self.db)?;
                 }
-                self.present(package, label, incoming, None)
+                self.present(package, label, incoming, None, renderer)
             }
             #[cfg(feature = "registry")]
-            Candidate::Registry(download) => self.review_download(*download),
+            Candidate::Registry(download) => self.review_download(*download, renderer),
         }
     }
 }

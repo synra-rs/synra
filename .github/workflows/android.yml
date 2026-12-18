@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-core
-          ref: bfd9e7de77489d004eca15243af0f31127be2e11
+          ref: c24169f9c5aa957c11d43c832669438cdfcfb2d8
           path: synra-core
           persist-credentials: false
       - uses: actions/checkout@v4

@@ -17,6 +17,7 @@ pub(crate) struct Page {
     key: PluginKey,
     lease: Lease,
     bindings: Vec<String>,
+    components: synra_plugin_api::manifest::ViewComponents,
     revision: u64,
     tree: Option<Arc<View>>,
     signals: Arc<ViewSignals>,
@@ -47,7 +48,7 @@ impl Manager {
             "插件页面已失效"
         );
         if matches!(request.operation, Operation::Open) {
-            return self.open_page(request, &state.appearance);
+            return self.open_page(request, state);
         }
         let current = self.pages.get(&id).context("页面已关闭")?;
         ensure!(
@@ -57,23 +58,25 @@ impl Manager {
         let mut page = self.pages.remove(&id).context("页面已关闭")?;
         page.generation = request.generation;
         let result = page.update(self, &mut request.operation, state);
-        if !page.lease.discarded() {
+        if !page.lease.active() {
+            page.close(self);
+        } else if !page.lease.discarded() {
             self.pages.insert(id, page);
         }
         result
     }
 
-    fn open_page(
-        &mut self,
-        request: &Request,
-        appearance: &crate::live::Appearance,
-    ) -> Result<Frame> {
+    fn open_page(&mut self, request: &Request, state: &State) -> Result<Frame> {
         let id = &request.key.id;
         ensure!(!self.pages.contains_key(id), "插件页面已打开");
         ensure!(self.pages.len() < 16, "打开的插件页面过多");
         let version = self.db.active_plugin(id.as_str())?.context("未安装插件")?;
         let (manifest, _) = self.manifest(id, &version.version)?;
         let entry = manifest.runtime.view.context("插件没有原生页面")?;
+        let components = state
+            .renderer()
+            .negotiate(&entry)
+            .map_err(|feature| anyhow::anyhow!("当前设备不支持页面组件 {feature}"))?;
         self.next_page = self.next_page.checked_add(1).context("页面编号耗尽")?;
         let read = synra_capability::Capability::parse("file:transfer:read")?;
         let progress = self
@@ -88,6 +91,7 @@ impl Manager {
             key: request.key.clone(),
             lease: request.lease.clone(),
             bindings: entry.bindings,
+            components,
             revision: 0,
             tree: None,
             signals: self.views.clone(),
@@ -95,8 +99,8 @@ impl Manager {
         let call = ViewCall::Open {
             id: page.id,
             entry: entry.entry,
-            language: appearance.language().code().into(),
-            dark: appearance.dark(),
+            language: state.appearance.language().code().into(),
+            dark: state.appearance.dark(),
         };
         match page.read(self, call) {
             Ok(frame) => {
@@ -247,9 +251,9 @@ impl Page {
         let CallOutcome::View { root, nodes } = self.call(manager, call)? else {
             bail!("无法读取插件页面");
         };
-        let bindings: Vec<_> = self.bindings.iter().map(String::as_str).collect();
         let tree = Tree { root, nodes }
-            .validate(&bindings)
+            .validate_for(&self.bindings, self.components)
+            .inspect_err(|_| self.lease.close())
             .context("页面校验失败")?;
         if let Some(view) = previous.filter(|old| **old == tree) {
             self.tree = Some(view.clone());

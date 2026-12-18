@@ -4,6 +4,8 @@
 mod access;
 mod audit;
 pub use audit::{AuditOutcome, AuditRow, MAX_AUDIT_DAYS, PluginActivity};
+mod capabilities;
+pub use capabilities::{Capability, CapabilityKind};
 mod catalog;
 #[cfg(test)]
 mod catalog_timing;
@@ -26,6 +28,7 @@ mod maintenance;
 mod management;
 mod packages;
 mod publishers;
+mod renderer;
 mod review;
 mod runtime;
 mod status;
@@ -44,9 +47,7 @@ use synra_store::SynraDb;
 
 use super::{Host, State};
 pub(super) use access::permits;
-pub use catalog::{
-    Capability, CapabilityKind, PackageReview, PluginCard, PluginKey, PluginLibrary,
-};
+pub use catalog::{PackageReview, PluginCard, PluginKey, PluginLibrary};
 pub(super) use events::send_events;
 pub use events::{SendDecision, SendReport};
 pub use publishers::{KeyDecision, SigningKey};
@@ -161,7 +162,7 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
             return;
         }
     };
-    publish(state, manager.catalog());
+    publish(state, manager.catalog(state.renderer()));
     let mut tick = async_io::Timer::after(maintenance::INTERVAL);
     while let Some(command) = manager.next(state, requests, &mut tick) {
         if state.stop.is_cancelled() {
@@ -180,12 +181,12 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
                 // Publish failures too, so stale publisher confirmations expire.
                 let result = candidate.and_then(|candidate| {
                     manager.engine(state)?;
-                    manager.present_candidate(candidate)
+                    manager.present_candidate(candidate, state.renderer())
                 });
                 if result.is_err() {
                     state.journal.record(super::Event::PluginFailed);
                 }
-                publish(state, manager.catalog());
+                publish(state, manager.catalog(state.renderer()));
                 let _ = reply.try_send(result);
             }
             #[cfg(feature = "registry")]
@@ -199,7 +200,7 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
                 if result.is_ok() {
                     state.journal.record(super::Event::PluginChanged);
                 }
-                publish(state, manager.catalog());
+                publish(state, manager.catalog(state.renderer()));
                 let _ = reply.try_send(result);
             }
             Command::Manage(action, reply) => {
@@ -210,7 +211,7 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
                 } else if changed {
                     state.journal.record(super::Event::PluginChanged);
                 }
-                publish(state, manager.catalog());
+                publish(state, manager.catalog(state.renderer()));
                 let _ = reply.try_send(outcome);
             }
             Command::Invoke(key, name, args, reply) => {

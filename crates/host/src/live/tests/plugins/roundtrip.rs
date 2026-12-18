@@ -6,6 +6,7 @@ mod files;
 mod incoming;
 mod latency;
 mod notifications;
+mod protocol;
 mod status;
 mod views;
 

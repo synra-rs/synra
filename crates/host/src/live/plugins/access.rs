@@ -75,14 +75,10 @@ impl Host for NativeAccess {
         synra_plugin_host::SDK_VERSION.into()
     }
     fn host_kind(&self) -> String {
-        #[cfg(any(test, feature = "test-peer"))]
-        if self
-            .state()
-            .is_ok_and(|state| state.simulation.as_ref().is_some_and(|s| s.mobile()))
-        {
-            return "mobile".into();
-        }
-        super::HOST_KIND.into()
+        self.0
+            .upgrade()
+            .map_or(super::HOST_KIND, |s| s.renderer().kind())
+            .into()
     }
     fn locale(&self) -> String {
         self.0

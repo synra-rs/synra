@@ -11,6 +11,8 @@
   "wit": "synra:plugin@1.0.0",
   "runtime": {
     "view": {
+      "protocol": 1,
+      "components": { "desktop": ["selectFile"], "mobile": ["selectFile"] },
       "entry": "counter",
       "bindings": ["increment", "attach", "checkPeer", "syncPeer"]
     },

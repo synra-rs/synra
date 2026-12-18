@@ -1,5 +1,5 @@
 //! Review, commit and remove packages while the runtime is stopped for this plugin.
-use super::{Manager, PackageReview, catalog::requested};
+use super::{Manager, PackageReview, capabilities::requested};
 use crate::live::transfers::IncomingBundle;
 use anyhow::{Context, Result, ensure};
 use synra_core::install;
@@ -52,6 +52,7 @@ impl Manager {
         source: String,
         incoming: Option<IncomingBundle>,
         registry: Option<super::catalog::RegistryReview>,
+        renderer: super::renderer::Renderer,
     ) -> Result<()> {
         package.revalidate(&self.db).map_err(refusal)?;
         let manifest = package.manifest();
@@ -76,6 +77,7 @@ impl Manager {
             fingerprint: package.fingerprint().map(str::to_owned),
             capabilities: requested(manifest),
             warnings: package.warnings().to_vec(),
+            missing_view_component: renderer.missing(manifest.runtime.view.as_ref()),
         };
         self.pending = Some((card, package));
         Ok(())

@@ -4,7 +4,10 @@ use anyhow::{Context, Result};
 use synra_plugin_api::Manifest;
 use synra_protocol::{PluginId, RequestId};
 
-use super::Manager;
+use super::{
+    Manager,
+    capabilities::{Capability, requested},
+};
 
 #[derive(Debug, Clone, Default)]
 pub struct PluginLibrary {
@@ -74,57 +77,6 @@ pub struct PluginKey {
 }
 
 #[derive(Debug, Clone)]
-pub struct Capability {
-    pub name: String,
-    pub optional: bool,
-    pub kind: CapabilityKind,
-    pub reason: Option<String>,
-    pub granted: bool,
-}
-
-/// The native handler set, independent of the guest's declared capabilities.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CapabilityKind {
-    ReadLocal,
-    WriteLocal,
-    LocalStorage,
-    Devices,
-    WatchDevices,
-    Send,
-    SendFile,
-    ControlPointer,
-    Input,
-    ReadTransfer,
-    Emit,
-    Subscribe,
-    Log,
-    Unavailable,
-}
-
-impl CapabilityKind {
-    pub(super) fn for_name(name: &str) -> Self {
-        match name {
-            "file:transfer:send" => Self::SendFile,
-            "platform:control-pointer" if synra_platform::pointer::supported() => {
-                Self::ControlPointer
-            }
-            "file:transfer:read" => Self::ReadTransfer,
-            "storage:local:read" => Self::ReadLocal,
-            "storage:local:write" => Self::WriteLocal,
-            "storage:local:*" => Self::LocalStorage,
-            "device:input" if cfg!(target_os = "android") => Self::Input,
-            "device:list" => Self::Devices,
-            "event:subscribe:_synra.device.changed" => Self::WatchDevices,
-            name if name.starts_with("device:send:") => Self::Send,
-            name if name.starts_with("event:emit:_plugin.") => Self::Emit,
-            name if name.starts_with("event:subscribe:_plugin.") => Self::Subscribe,
-            name if name.starts_with("log:") => Self::Log,
-            _ => Self::Unavailable,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
 pub struct PluginCard {
     pub key: PluginKey,
     pub description: Option<String>,
@@ -138,6 +90,7 @@ pub struct PluginCard {
     pub enabled: bool,
     pub active: bool,
     pub has_view: bool,
+    pub missing_view_component: Option<&'static str>,
     pub favorite: bool,
     pub capabilities: Vec<Capability>,
     pub failure: Option<String>,
@@ -167,20 +120,7 @@ pub struct PackageReview {
     pub fingerprint: Option<String>,
     pub capabilities: Vec<Capability>,
     pub warnings: Vec<String>,
-}
-
-pub(super) fn requested(manifest: &Manifest) -> Vec<Capability> {
-    manifest
-        .capabilities
-        .iter()
-        .map(|cap| Capability {
-            name: cap.cap.clone(),
-            optional: cap.optional,
-            kind: CapabilityKind::for_name(&cap.cap),
-            reason: cap.reason.clone(),
-            granted: false,
-        })
-        .collect()
+    pub missing_view_component: Option<&'static str>,
 }
 
 fn source(path: &Path) -> Option<String> {
@@ -214,7 +154,7 @@ impl Manager {
         parse_manifest(id, version, text)
     }
 
-    pub(super) fn catalog(&self) -> Result<PluginLibrary> {
+    pub(super) fn catalog(&self, renderer: super::renderer::Renderer) -> Result<PluginLibrary> {
         let mut installed = Vec::new();
         let favorites = super::favorites::Favorites::load(&self.db)?;
         let publishers: Vec<_> = self
@@ -242,6 +182,7 @@ impl Manager {
                 approved: row.trusted,
                 enabled: row.enabled,
                 has_view: false,
+                missing_view_component: None,
                 favorite: false,
                 active: false,
                 capabilities: Vec::new(),
@@ -259,7 +200,9 @@ impl Manager {
                 Ok((manifest, text)) => {
                     let digest = synra_plugin_api::manifest_digest(&text);
                     card.capabilities = requested(&manifest);
-                    card.has_view = manifest.runtime.view.is_some();
+                    let view = manifest.runtime.view.as_ref();
+                    card.missing_view_component = renderer.missing(view);
+                    card.has_view = view.is_some() && card.missing_view_component.is_none();
                     card.favorite = card.has_view && favorites.contains(id.as_str());
                     for cap in &mut card.capabilities {
                         cap.granted = entry.grants.iter().any(|g| {

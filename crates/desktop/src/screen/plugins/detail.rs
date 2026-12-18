@@ -1,5 +1,13 @@
 use super::*;
 
+fn unavailable(lang: synra_host::Language, name: &str) -> String {
+    crate::localized!(
+        lang,
+        "此设备不支持组件 {name}，无法打开插件窗口。后台功能仍需授权。",
+        "This device lacks {name}. The plugin window is unavailable. Background features still require permission."
+    )
+}
+
 fn path(ui: &Palette, value: &str) -> Div {
     ui.caption(value.replace('\\', "\\\u{200b}").replace('/', "/\u{200b}"))
 }
@@ -106,6 +114,9 @@ impl Workspace {
                     .iter()
                     .map(|cap| ability(lang, ui, cap).flex_none()),
             )
+            .when_some(review.missing_view_component, |el, name| {
+                el.child(ui.text(unavailable(lang, name)).text_color(rgb(ui.warn)))
+            })
             .children(
                 review
                     .warnings
@@ -203,6 +214,9 @@ impl Workspace {
                     card.directory.display()
                 ),
             ));
+        if let Some(name) = card.missing_view_component {
+            body = body.child(ui.text(unavailable(lang, name)).text_color(rgb(ui.warn)));
+        }
         if let Some(failure) = &card.failure {
             body = body.child(ui.text(failure.clone()).text_color(rgb(ui.danger)));
         }

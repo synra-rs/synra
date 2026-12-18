@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。将 [Core bfd9e7d](https://github.com/synra-rs/synra-core/commit/bfd9e7de77489d004eca15243af0f31127be2e11) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的插件仓库仍使用 [SDK 和 CLI 334b83a](https://github.com/synra-rs/synra-core/commit/334b83ad6411a5999b8cbb45576c221ef6f6af3b)。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core c24169f](https://github.com/synra-rs/synra-core/commit/c24169f9c5aa957c11d43c832669438cdfcfb2d8) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用同一版 SDK 和 CLI。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -129,7 +129,7 @@ synra-plugin pack --dir dist --out plugin.synra
 声明 `runtime.view` 并启用后，在详情页点击“打开插件”。使用 Tab 和 Enter 操作，Esc 返回详情。刷新会重读状态，关闭后重新打开会创建新会话。页面运行在当前插件的 Wasm 实例中，控件由宿主提供。见 `fixtures/roundtrip/src/view.rs`。
 
 ```json
-{ "headless": { "artifact": "plugin.wasm", "stateful": true }, "view": { "entry": "counter", "bindings": ["increment", "attach", "checkPeer", "syncPeer"] } }
+{ "headless": { "artifact": "plugin.wasm", "stateful": true }, "view": { "protocol": 1, "components": { "desktop": ["selectFile"], "mobile": ["selectFile"] }, "entry": "counter", "bindings": ["increment", "attach", "checkPeer", "syncPeer"] } }
 ```
 
 上面是清单的 `runtime` 字段。入口和本地事件名由插件声明。使用 `synra_plugin_sdk::export!(Guest, views)`，实现打开、读取、交互和关闭。无页面插件沿用 `export!(Guest)`，SDK 自动给出不可用的页面响应。只有交互可以调用产生外部效果的宿主能力，仍需相应权限。

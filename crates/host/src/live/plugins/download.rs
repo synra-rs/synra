@@ -181,7 +181,11 @@ impl Host {
 }
 
 impl Manager {
-    pub(super) fn review_download(&mut self, download: Download) -> Result<()> {
+    pub(super) fn review_download(
+        &mut self,
+        download: Download,
+        renderer: super::renderer::Renderer,
+    ) -> Result<()> {
         let (guard, previous) = match &download.target {
             Target::Upgrade(key, expected) => {
                 let (_, _, enabled) = self.current(key.clone())?;
@@ -219,6 +223,6 @@ impl Manager {
         if !download.ticket.publish() {
             return Ok(());
         }
-        self.present(package, label, None, Some(guard))
+        self.present(package, label, None, Some(guard), renderer)
     }
 }
