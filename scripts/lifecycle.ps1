@@ -61,7 +61,7 @@ function Invoke-SynraWindowCheck([string]$Scenario, [string[]]$Expected) {
 }
 
 try {
-    Invoke-SynraWindowCheck 'lifecycle' @('keyboard acknowledgement, safe=false', 'OK: sign-in settings', 'OK: publisher keys', 'OK: update sources', 'OK: discover', 'OK: installed search', 'OK: global search', 'OK: language', 'OK: theme', 'OK: diagnostics', 'OK: settings', 'OK: package opens', 'OK: shared text', 'OK: destroyed workspace released', 'OK: second launch', 'OK: pairing and attachment requests', 'OK: muted approval')
+    Invoke-SynraWindowCheck 'lifecycle' @('keyboard acknowledgement, safe=false', 'OK: sign-in settings', 'OK: publisher keys', 'OK: update sources', 'OK: discover', 'OK: installed search', 'OK: global search', 'OK: language', 'OK: theme', 'OK: diagnostics', 'OK: settings', 'OK: package opens', 'OK: shared text', 'OK: device link queued', 'OK: destroyed workspace released', 'OK: second launch', 'OK: pairing and attachment requests', 'OK: muted approval')
     # After the normal desktop has exited, the fallback process should be
     # able to acquire Ctrl+Shift+Space before it tests the conflict path.
     $lifecycle = Join-Path $session.FullName 'lifecycle.out'

@@ -81,6 +81,17 @@ fn health(ui: &Palette, snapshot: &Snapshot, lang: synra_host::Language) -> Div 
 }
 
 impl Workspace {
+    fn local_device_id(&self, snapshot: &Snapshot, cx: &mut Context<Self>) -> Div {
+        let id = snapshot.local_id;
+        let details = row()
+            .flex_wrap()
+            .gap(px(10.))
+            .child(current(cx).caption(id.to_string()));
+        #[cfg(windows)]
+        let details = details.child(self.copy_link_button(id, cx));
+        details
+    }
+
     pub(super) fn settings_page(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
@@ -207,7 +218,7 @@ impl Workspace {
                         ui.text(lang.text("设备 ID", "Device ID"))
                             .font_weight(FontWeight::SEMIBOLD),
                     )
-                    .child(ui.caption(snapshot.local_id.to_string()))
+                    .child(self.local_device_id(snapshot, cx))
                     .child(ui.caption(if snapshot.devices_unavailable() {
                         lang.text(
                             "暂时无法读取配对信息，请在设备页重试。",

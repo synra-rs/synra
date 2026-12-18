@@ -54,7 +54,7 @@ impl Workspace {
                 .justify_between()
                 .py(px(8.))
                 .child(ui.status(
-                    lang.text("无法识别分享链接", "Unsupported share link"),
+                    lang.text("无法识别 Synra 链接", "Unsupported Synra link"),
                     Tone::Warning,
                 ))
                 .child(dismiss);

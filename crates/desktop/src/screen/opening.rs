@@ -5,6 +5,7 @@ use crate::{
     Source,
     opening::{Open, Target},
 };
+mod device;
 mod share;
 use synra_host::RequestId;
 
@@ -135,6 +136,7 @@ impl Workspace {
         let id = open.id;
         let path = match open.target {
             Target::Package(path) => path,
+            Target::Device(device) => return Some(self.device_banner(id, device, cx)),
             Target::Share(content) => return Some(self.link_banner(id, Some(content), cx)),
             Target::UnknownLink => return Some(self.link_banner(id, None, cx)),
         };

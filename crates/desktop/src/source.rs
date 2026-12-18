@@ -56,8 +56,10 @@ fn parse(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<Source> {
         }
         #[cfg(windows)]
         Some("--open-link") => {
-            let link = args.next().ok_or_else(|| anyhow::anyhow!("缺少分享链接"))?;
-            ensure!(crate::opening::Open::is_link(&link), "需要 Synra 分享链接");
+            let link = args
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("缺少 Synra 链接"))?;
+            ensure!(crate::opening::Open::is_link(&link), "需要 Synra 链接");
             external = Some(link);
             default_live()?
         }
@@ -78,7 +80,7 @@ fn parse(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<Source> {
         None if flag.is_none() => default_live()?,
         #[cfg(windows)]
         _ => bail!(
-            "synra-desktop [--profile <dir>] [package.synra | synra://share?text=...] | --demo [0..10000] | --snapshot <file>"
+            "synra-desktop [--profile <dir>] [package.synra | synra://share?text=... | synra://device?id=...] | --demo [0..10000] | --snapshot <file>"
         ),
         #[cfg(not(windows))]
         _ => bail!("synra-desktop [--profile <dir> | --demo [0..10000] | --snapshot <file>]"),

@@ -8,10 +8,12 @@ use std::{
     path::{Component, Path, PathBuf, Prefix},
     time::Duration,
 };
-use synra_host::RequestId;
+use synra_host::{DeviceId, RequestId};
 use winsafe::GetTickCount64;
 
+mod device;
 mod share;
+pub(crate) use device::device_link;
 
 #[cfg(test)]
 mod tests;
@@ -33,6 +35,7 @@ pub struct Open {
 pub enum Target {
     Package(PathBuf),
     Share(String),
+    Device(DeviceId),
     UnknownLink,
 }
 
@@ -41,6 +44,7 @@ impl Target {
         match self {
             Self::Package(path) => valid_path(path),
             Self::Share(text) => share::valid(text),
+            Self::Device(id) => !id.is_nil(),
             Self::UnknownLink => true,
         }
     }
@@ -61,7 +65,10 @@ impl Open {
             return Ok(Self {
                 id: RequestId::new(),
                 created: GetTickCount64(),
-                target: share::parse(link).map_or(Target::UnknownLink, Target::Share),
+                target: device::parse(link)
+                    .map(Target::Device)
+                    .or_else(|| share::parse(link).map(Target::Share))
+                    .unwrap_or(Target::UnknownLink),
             });
         }
         Self::new(Path::new(value))

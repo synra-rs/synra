@@ -2,6 +2,7 @@
 //! against a disposable profile, without installing anything.
 use super::*;
 use crate::{opening::Target, workspace::Page};
+use anyhow::Context as _;
 use gpui::{ExternalPaths, FileDropEvent, PlatformInput, point, px};
 use std::path::PathBuf;
 use synra_host::{PluginAction, plugin_fixture};
@@ -130,6 +131,12 @@ async fn shares(
             .spawn(async move { visibility::wake_process(directory, Some(link.into())) })
             .await?;
     }
+    let device = synra_host::DeviceId::new();
+    let link = crate::opening::device_link(device);
+    let directory = profile.to_owned();
+    cx.background_executor()
+        .spawn(async move { visibility::wake_process(directory, Some(link.into())) })
+        .await?;
     let id = slot.opens.peek().unwrap().id;
     until(cx, "share banner", |cx| {
         first.read_with(cx, |v, _| {
@@ -169,7 +176,15 @@ async fn shares(
         && v.page == Page::Plugins)?);
     ensure!(slot.opens.peek().unwrap().id == last.id);
     first.update(cx, |v, w, cx| v.resolve_open(last.id, false, w, cx))?;
+    let queued = slot.opens.peek().context("missing device link")?;
+    ensure!(queued.target == Target::Device(device));
+    language::capture(first, "device-link.png", cx)?;
+    let snapshot = slot.get().unwrap().snapshot();
+    ensure!(snapshot.scan.is_none() && snapshot.pairing.is_none());
+    ensure!(first.read_with(cx, |v, _| v.page == Page::Plugins)?);
+    first.update(cx, |v, w, cx| v.resolve_open(queued.id, false, w, cx))?;
     ensure!(slot.opens.peek().is_none());
+    println!("OK: device link queued during package review without navigation or scan");
     println!("OK: shared text, duplicate links, unknown link, private preview, stale dismissal");
     Ok(())
 }

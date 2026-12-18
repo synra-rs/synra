@@ -7,7 +7,7 @@ mod settings_tests;
 #[cfg(all(test, feature = "smoke"))]
 mod surface_tests;
 #[cfg(all(test, feature = "smoke"))]
-mod test_session;
+pub(crate) mod test_session;
 mod updates;
 
 use gpui::{Context, Task, px};
@@ -63,21 +63,7 @@ impl Workspace {
             return;
         }
         if self.live.subscription.is_some() && slot.get().is_some() {
-            let lang = crate::language::language(cx);
-            self.host_command(
-                move |host| {
-                    host.scan().map_err(|_| {
-                        anyhow::anyhow!(
-                            "{}",
-                            lang.text(
-                                "扫描未启动，请重试。",
-                                "Could not start the scan. Try again."
-                            )
-                        )
-                    })
-                },
-                cx,
-            );
+            self.scan_devices(cx);
             return;
         }
         self.live.starting = true;
@@ -114,6 +100,24 @@ impl Workspace {
             .await;
         }));
         cx.notify();
+    }
+
+    pub(crate) fn scan_devices(&mut self, cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
+        self.host_command(
+            move |host| {
+                host.scan().map_err(|_| {
+                    anyhow::anyhow!(
+                        "{}",
+                        lang.text(
+                            "扫描未启动，请重试。",
+                            "Could not start the scan. Try again."
+                        )
+                    )
+                })
+            },
+            cx,
+        );
     }
 
     fn follow_devices(&mut self, snapshot: &Snapshot) {
