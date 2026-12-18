@@ -49,7 +49,7 @@ impl Manager {
         };
         // Repair the filesystem before any guest loads. This does not change
         // trust, enablement or the safe-mode decision for this boot.
-        match synra_core::install::recover_replacements(&manager.db, &manager.root) {
+        match synra_core::install::recover_installations(&manager.db, &manager.root) {
             Ok(issues) => manager.failures.extend(issues),
             Err(_) => state.journal.record(super::super::Event::PluginFailed),
         }

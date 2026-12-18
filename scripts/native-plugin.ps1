@@ -30,7 +30,7 @@ try {
     $core = (Resolve-Path '../synra-core').Path
     # Pin the guest SDK separately. Host-only changes need no new Wasm SDK.
     $sdkRevision = '334b83ad6411a5999b8cbb45576c221ef6f6af3b'
-    $hostRevision = '1f2b9a2aca3c57905ff6ca4e908e45092ca4823a'
+    $hostRevision = '6097a67aef9a5d276c56b12f293ee9f0024f0466'
     $rev = git -C $core rev-parse HEAD
     Assert-PluginStep 'Identify Core'
     if ($rev -ne $hostRevision) { throw "Use the pinned sibling Core checkout $hostRevision" }

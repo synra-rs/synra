@@ -2,6 +2,35 @@ use super::*;
 use crate::diagnostics::Event;
 
 #[test]
+fn restarting_after_an_unrecorded_install_allows_a_clean_retry() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let config = profile(&dir, "interrupted-install");
+    let host = Host::start(config.clone())?;
+    let package = plugin_fixture(dir.path(), ID, "1.0.0", &[])?;
+    install(&host, &package)?;
+    host.shutdown(LIMIT)?;
+
+    // Recreate the on-disk boundary just before the first DB transaction.
+    let target = config.directory.join("plugins/acme+note");
+    let marker = config
+        .directory
+        .join(".install-staging/install-acme+note.json");
+    fs::copy(target.join("manifest.json"), &marker)?;
+    let mut db = synra_store::SynraDb::open(&config.directory.join(synra_store::DB_FILE_NAME))?;
+    assert!(db.remove_plugin(ID)?);
+    drop(db);
+    let restarted = Host::start(config)?;
+    let ready = wait(&restarted, |s| s.plugins.ready);
+    assert!(ready.plugins.installed.is_empty());
+    assert!(ready.plugins.review.is_none());
+    assert!(!marker.exists() && !target.exists());
+    let fresh = install(&restarted, &package)?;
+    assert!(!fresh.approved && !fresh.active && !fresh.enabled);
+    restarted.shutdown(LIMIT)?;
+    Ok(())
+}
+
+#[test]
 fn restarting_after_the_first_rename_recovers_the_authorized_version() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let config = profile(&dir, "interrupted-upgrade");
