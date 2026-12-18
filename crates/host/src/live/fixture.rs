@@ -48,11 +48,12 @@ pub(crate) fn watched_manifest(entry: &str) -> Result<String> {
 }
 
 /// Package the SDK fixture with explicit device notifications in an isolated profile.
-pub fn view_fixture(root: &Path, component: &Path) -> Result<std::path::PathBuf> {
+pub fn view_fixture(root: &Path, component: &Path, id: &str) -> Result<std::path::PathBuf> {
     let source = tempfile::tempdir_in(root)?;
     std::fs::write(
         source.path().join("manifest.json"),
-        watched_manifest("counter")?,
+        // The manifest scopes event names to its plugin ID as well.
+        watched_manifest("counter")?.replace("@acme/roundtrip", id),
     )?;
     std::fs::copy(component, source.path().join("plugin.wasm"))?;
     let package = root.join("view.synra");

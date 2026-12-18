@@ -9,21 +9,21 @@ use super::Workspace;
 impl Workspace {
     pub(crate) fn watch_surface(&mut self, changes: PageChanges, cx: &mut Context<Self>) {
         self.plugins.page_watch = Some(cx.spawn(async move |weak, cx| {
-            while changes.changed().await {
-                // Sample bursts at most ten times a second. Keep the next hint if it
-                // arrives while a read is queued or executing.
-                let delay = cx.background_executor().timer(Duration::from_millis(100));
-                if changes.while_active(delay).await.is_none() || !changes.coalesce() {
-                    break;
-                }
-                let read = weak.update(cx, |this, cx| this.observe_page(&changes, cx));
-                let Ok(read) = read else { return };
-                let Some(read) = read else { continue };
-                let Some(result) = changes.while_active(read).await else {
-                    break;
-                };
-                let _ = weak.update(cx, |this, cx| this.update_page(&changes, result, cx));
-            }
+            let timer = cx.background_executor().clone();
+            let mut reader = cx.clone();
+            crate::renderer::observe(
+                &changes,
+                || timer.timer(Duration::from_millis(100)),
+                || {
+                    weak.update(&mut reader, |this, cx| this.observe_page(&changes, cx))
+                        .ok()
+                        .flatten()
+                },
+                |result| {
+                    let _ = weak.update(cx, |this, cx| this.update_page(&changes, result, cx));
+                },
+            )
+            .await;
             let _ = weak.update(cx, |this, cx| this.expire_page(&changes, cx));
         }));
     }

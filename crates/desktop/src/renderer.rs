@@ -1,11 +1,13 @@
 //! Exhaustive mapping into the same controls used by the device screen.
 mod action;
 mod editors;
+mod updates;
 pub(crate) use editors::Editors;
 use gpui::{AnyElement, App, Div, Window, div, prelude::*, px};
 use synra_host::view::{Component, View};
 use synra_host::{Activation, Language, ViewSession};
 use synra_ui::{Tone, column, palette::Palette, row};
+pub(crate) use updates::observe;
 
 pub fn content(
     lang: Language,

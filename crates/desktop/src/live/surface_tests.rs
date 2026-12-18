@@ -1,4 +1,7 @@
 //! Delayed clicks from an old detail pane must not replace a live guest.
+mod lifecycle;
+mod updates;
+
 use super::test_session::Session;
 use crate::{Workspace, guest::Reservation, model::search::Target, workspace::Page};
 use gpui::TestAppContext;
@@ -23,15 +26,13 @@ fn install(session: &Session, package: PathBuf, cx: &mut TestAppContext) -> Plug
     let host = session.slot.get().unwrap();
     let manage = |action| host.manage_plugin(action).unwrap();
     manage(PluginAction::Review(package));
-    let request = poll(|| {
-        host.snapshot()
-            .plugins
-            .review
-            .as_ref()
-            .map(|review| review.request)
+    let (request, id) = poll(|| {
+        let snapshot = host.snapshot();
+        let review = snapshot.plugins.review.as_ref()?;
+        Some((review.request, review.id.clone()))
     });
     manage(PluginAction::Install(request));
-    let card = |snapshot: &Snapshot| snapshot.plugins.installed.first().cloned();
+    let card = |snapshot: &Snapshot| snapshot.plugins.find_by_id(id.as_str()).cloned();
     let first = poll(|| card(&host.snapshot()));
     let grants = first.capabilities.into_iter().map(|c| c.name).collect();
     manage(PluginAction::Consent(first.key, grants));
@@ -73,7 +74,7 @@ fn headless_plugins_never_reserve_a_window_or_open_request(cx: &mut TestAppConte
 fn duplicate_open_preserves_the_current_wasm_publication(cx: &mut TestAppContext) {
     let session = Session::open(cx, Page::Plugins);
     let wasm = PathBuf::from(std::env::var_os("SYNRA_ROUNDTRIP_WASM").expect("fixture path"));
-    let package = synra_host::view_fixture(session.temp.path(), &wasm).unwrap();
+    let package = synra_host::view_fixture(session.temp.path(), &wasm, "@acme/roundtrip").unwrap();
     let key = install(&session, package, cx);
     let window = session.window;
     // The real plugin worker must not wake GPUI's single-thread test scheduler.

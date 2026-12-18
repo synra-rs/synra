@@ -223,7 +223,9 @@ pub(super) async fn run(
         let root = dir.path().to_owned();
         let package = cx
             .background_executor()
-            .spawn(async move { synra_host::view_fixture(&root, std::path::Path::new(&component)) })
+            .spawn(async move {
+                synra_host::view_fixture(&root, std::path::Path::new(&component), "@acme/roundtrip")
+            })
             .await?;
         surface::run(view, package, peer, cx, &draw, &click, &key).await?;
     }

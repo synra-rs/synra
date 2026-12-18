@@ -106,6 +106,41 @@ fn revocation_beats_a_same_revision_read_and_cannot_target_the_next_page() -> Re
 
 #[test]
 #[ignore = "requires scripts/roundtrip.ps1"]
+fn reinstalling_the_same_package_isolates_old_reads_clicks_and_close_notifications() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "reinstall"))?;
+    let archive = prepare(dir.path())?;
+    let first = run(&host, install(&host, &archive)?, "none")?;
+    let mut old = block_on(host.open_plugin_page(first.key.clone()))?;
+    let changes = old.take_changes().unwrap();
+    let click = old.session().unwrap().activation(4).unwrap();
+    let read = old.refresh()?;
+    host.manage_plugin(Revoke(first.key))?;
+    let revoked = card(&host, |p| !p.approved);
+    assert!(old.session().is_none());
+    host.manage_plugin(Remove(revoked.key))?;
+    wait(&host, |s| s.plugins.installed.is_empty());
+
+    let installed = install(&host, &archive)?;
+    assert_eq!(installed.version, first.version);
+    assert!(!installed.enabled && !installed.approved);
+    let active = run(&host, installed, "none")?;
+    let mut fresh = block_on(host.open_plugin_page(active.key))?;
+    let current = fresh.session().unwrap().activation(4).unwrap();
+    assert!(!changes.belongs_to(&fresh));
+    assert!(!block_on(changes.changed()));
+    assert!(fresh.apply(block_on(read)).is_err());
+    assert!(fresh.activate(&click).is_err());
+    drop(old);
+    check(&fresh, 0);
+    let result = block_on(fresh.activate(&current)?);
+    fresh.apply(result)?;
+    check(&fresh, 1);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires scripts/roundtrip.ps1"]
 fn an_undeclared_local_binding_refuses_the_first_frame_and_releases_the_guest() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let host = Host::start(profile(&dir, "bindings"))?;
