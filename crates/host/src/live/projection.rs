@@ -23,6 +23,7 @@ pub struct Snapshot {
     pub transfers: Arc<[Transfer]>,
     pub plugins: Arc<super::plugins::PluginLibrary>,
     pub pairing: Option<Pairing>,
+    pub pointer: Option<crate::PointerSession>,
     pub notice: Option<String>,
 }
 
@@ -76,6 +77,7 @@ impl Snapshot {
             transfers: state.transfers.snapshot(),
             plugins: state.library.lock().clone(),
             pairing: desk.pending(),
+            pointer: state.pointer_snapshot(),
             notice: state.notice.lock().clone(),
         })
     }
@@ -129,6 +131,7 @@ impl Hub {
         self.publish(Snapshot {
             revision: self.current.revision + 1,
             pairing: None,
+            pointer: None,
             transfers,
             plugins: Arc::default(),
             nearby: Arc::default(),
@@ -151,7 +154,9 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
         if !state.devices_dirty.swap(false, Ordering::AcqRel) {
             // Progress never requires a full SQLite query or device-list rebuild.
             let transfers = state.transfers.snapshot();
+            let pointer = state.pointer_snapshot();
             hub.lock().publish(Snapshot {
+                pointer,
                 revision,
                 transfers,
                 plugins: state.library.lock().clone(),
@@ -174,6 +179,7 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             transfers: state.transfers.snapshot(),
             plugins: state.library.lock().clone(),
             pairing: None,
+            pointer: state.pointer_snapshot(),
             notice: Some(format!("无法读取设备资料 · {e}")),
             ..(*previous).clone()
         });

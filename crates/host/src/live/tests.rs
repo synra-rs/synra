@@ -2,6 +2,7 @@ mod hotkey;
 mod lifecycle;
 mod panel;
 mod plugins;
+mod pointer;
 mod saved;
 mod starter;
 mod transfers;

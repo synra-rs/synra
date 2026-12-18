@@ -5,10 +5,13 @@ mod attachments;
 pub(crate) mod fixture;
 mod network;
 pub(crate) mod plugins;
+mod pointer;
 mod profile;
 mod projection;
 #[cfg(any(test, feature = "test-peer"))]
 mod simulation;
+#[cfg(any(test, feature = "test-peer"))]
+pub use simulation::{PointerEvent, PointerProbe};
 mod startup;
 mod sync;
 mod transfers;
@@ -31,6 +34,7 @@ use synra_store::SynraDb;
 
 pub use actions::PairingAction;
 pub use attachments::ApprovedFile;
+pub use pointer::PointerAction;
 pub use profile::Profile;
 use projection::Hub;
 pub use projection::{Snapshot, Subscription};
@@ -159,6 +163,7 @@ impl Running {
 
     fn stop(&self) {
         self.state.stop.cancel();
+        self.state.stop_pointer();
         self.state.events.stop();
         self.state.outgoing.close();
         self.commands.close();

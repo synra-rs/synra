@@ -2,9 +2,11 @@
 mod devices;
 mod live;
 mod session;
+pub mod surface;
 
 pub use devices::Catalog;
 pub use live::ApprovedFile;
+pub use live::PointerAction;
 #[cfg(any(test, feature = "test-peer"))]
 pub use live::fixture::{plugin_fixture, storage_fixture, view_fixture};
 pub use live::plugins::CapabilityKind;
@@ -17,9 +19,13 @@ pub use live::{
     Host, HostConfig, Network, PairingAction, PluginSyncPlan, Profile, SavedFile, Snapshot,
     Subscription, Transfer, TransferAction, TransferState,
 };
+#[cfg(any(test, feature = "test-peer"))]
+pub use live::{PointerEvent, PointerProbe};
 pub use session::{Activation, PublicationError, ReadTicket, ViewSession};
+pub use synra_core::input::{Phase as PointerPhase, Snapshot as PointerSession};
 pub use synra_core::pairing::Pending as Pairing;
 pub use synra_ipc::DeviceCard;
 pub use synra_plugin_ui::view;
 pub use synra_protocol::DeviceId;
 pub use synra_protocol::RequestId;
+pub use synra_protocol::ids::SessionId;

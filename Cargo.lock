@@ -6004,6 +6004,7 @@ dependencies = [
  "synra-capability",
  "synra-core",
  "synra-ipc",
+ "synra-platform",
  "synra-plugin-api",
  "synra-plugin-host",
  "synra-plugin-ui",

@@ -4,6 +4,7 @@ mod footer;
 mod home;
 mod pairing;
 mod plugins;
+mod pointer;
 mod transfer;
 
 use crate::{
@@ -139,6 +140,9 @@ impl Render for Workspace {
             .text_color(rgb(INK))
             .on_key_down(cx.listener(Self::key))
             .child(self.header(cx));
+        if let Some(banner) = self.pointer_banner(cx) {
+            root = root.child(banner);
+        }
         if self.page == Page::Home {
             root = root.child(self.home(cx));
         } else if self.page == Page::Plugins {

@@ -1,6 +1,7 @@
 //! Opt-in native renderer checks. Live tests own both temporary profiles.
 mod pairing;
 mod plugins;
+mod pointer;
 mod transfer;
 use crate::workspace::Workspace;
 use anyhow::{Result, ensure};
@@ -73,6 +74,7 @@ pub async fn run(
     };
     if let Some(dir) = fixture {
         let peer = pairing::run(handle, dir, cx, &draw, &key).await?;
+        pointer::run(handle, dir, &peer, cx, &draw, &key).await?;
         let result = plugins::run(handle, dir, &path, &peer, cx, draw, key).await;
         cx.background_executor()
             .spawn(async move { peer.shutdown(std::time::Duration::from_secs(3)) })

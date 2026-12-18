@@ -40,6 +40,7 @@ pub enum CapabilityKind {
     WatchDevices,
     Send,
     SendFile,
+    ControlPointer,
     ReadTransfer,
     Emit,
     Subscribe,
@@ -51,6 +52,9 @@ impl CapabilityKind {
     pub(super) fn for_name(name: &str) -> Self {
         match name {
             "file:transfer:send" => Self::SendFile,
+            "platform:control-pointer" if synra_platform::pointer::supported() => {
+                Self::ControlPointer
+            }
             "file:transfer:read" => Self::ReadTransfer,
             "storage:local:read" => Self::ReadLocal,
             "storage:local:write" => Self::WriteLocal,

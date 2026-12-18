@@ -99,6 +99,7 @@ pub(super) fn listen(state: &Arc<State>, mut incoming: Incoming) {
                         tracing::debug!("could not reply to plugin event");
                     }
                 }
+                IncomingRequest::Input => {}
                 IncomingRequest::Transfer(file) => handler.receive(*file, socket),
                 IncomingRequest::Pairing(PairingResult::Paired) => handler.report("已完成配对"),
                 IncomingRequest::Pairing(PairingResult::StoreFailed) => {

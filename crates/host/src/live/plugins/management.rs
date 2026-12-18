@@ -28,6 +28,7 @@ impl Manager {
             Revoke(key) => {
                 let (id, _, _) = self.current(key)?;
                 self.disable(&id, false)?;
+                state.stop_pointer_if(|request| request.plugin_id == id);
                 self.consent(state, &id, &[], false)
             }
             Enable(key) => {
@@ -44,7 +45,9 @@ impl Manager {
             }
             Disable(key) => {
                 let (id, _, _) = self.current(key)?;
-                self.disable(&id, true)
+                self.disable(&id, true)?;
+                state.stop_pointer_if(|request| request.plugin_id == id);
+                Ok(())
             }
             Remove(key) => {
                 let (id, _, enabled) = self.current(key)?;

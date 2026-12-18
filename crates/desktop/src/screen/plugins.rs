@@ -19,6 +19,7 @@ fn ability(cap: &synra_host::Capability) -> Div {
         LocalStorage => "读写此插件的本地数据",
         Devices => "查看未屏蔽的已配对设备",
         Send => "与指定范围内的已配对设备通讯",
+        ControlPointer => "接收远端指针操作，每次连接仍需你在本机同意",
         SendFile => "发送你为指定设备选择的文件，或取消本插件的发送",
         ReadTransfer => "读取本插件的发送进度和结果",
         Emit => "在本机发布此插件声明的事件",

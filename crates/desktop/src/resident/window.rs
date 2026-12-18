@@ -36,7 +36,10 @@ impl Desktop {
         }
         if self.entries.available() && native::hide(window).is_ok() {
             if let Some(Some(root)) = window.root::<Workspace>() {
-                root.update(cx, |view, cx| view.suspend_surface(cx));
+                root.update(cx, |view, cx| {
+                    view.stop_remote_pointer(cx);
+                    view.suspend_surface(cx);
+                });
             }
             return;
         }

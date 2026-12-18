@@ -1,5 +1,8 @@
 //! Only constructed for isolated loopback profiles in smoke and test builds.
 //! Recording never calls a native input API.
+mod pointer;
+pub use pointer::{PointerEvent, PointerProbe};
+
 use super::{Arc, AtomicBool, Host, Mutex, Ordering, State};
 use anyhow::{Context, Result};
 use synra_plugin_host::CallError;

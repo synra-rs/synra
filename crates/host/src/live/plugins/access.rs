@@ -38,6 +38,9 @@ impl State {
         {
             return true;
         }
+        if name == "platform:control-pointer" {
+            return self.pointer_receiver().is_some();
+        }
         super::CapabilityKind::for_name(name) != super::CapabilityKind::Unavailable
     }
 }
@@ -102,14 +105,14 @@ impl Host for NativeAccess {
     }
 
     fn platform_capabilities(&self) -> Vec<String> {
-        #[cfg(any(test, feature = "test-peer"))]
-        if self
-            .state()
-            .is_ok_and(|state| state.supports_plugin_capability("platform:simulate-keys"))
-        {
-            return vec!["platform:simulate-keys".into()];
-        }
-        Vec::new()
+        let Ok(state) = self.state() else {
+            return vec![];
+        };
+        ["platform:control-pointer", "platform:simulate-keys"]
+            .into_iter()
+            .filter(|name| state.supports_plugin_capability(name))
+            .map(str::to_owned)
+            .collect()
     }
 
     fn log(&self, id: &PluginId, level: &str, text: &str, _: Option<&str>) -> Reply<()> {

@@ -45,6 +45,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let key = &event.keystroke;
+        if key.key == "escape" && self.stop_remote_pointer(cx) {
+            self.focus_page(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         let devices = self.page == Page::Devices;
         if (devices && self.field.read(cx).composing())
             || self.plugins.editors.composing(window, cx)

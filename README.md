@@ -6,7 +6,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [Core 11616b6](https://github.com/synra-rs/synra-core/commit/11616b6f2622cccc88736c296ca6cf487c8a16a5) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到这一版。新模板使用 [SDK 075a3c4](https://github.com/synra-rs/synra-core/commit/075a3c4a33451b6ae39491726d2109d62fd9447f)，两版 WIT 相同。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core 78e297c](https://github.com/synra-rs/synra-core/commit/78e297c81d9d0cf17ed649c0ec23d37d20e35f7b) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到 11616b6，本次更新仅改变宿主监听入口。新模板使用 [SDK 075a3c4](https://github.com/synra-rs/synra-core/commit/075a3c4a33451b6ae39491726d2109d62fd9447f)，这些版本的 WIT 相同。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -158,11 +158,24 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 
 运行 `.\scripts\measure-plugin.ps1 -Samples 20` 测量 Release 宿主。每次启动独立测试进程，使用全新资料，依次记录审核到安装、授权到激活、停用后重新启用三段耗时。各段计到宿主发布对应状态，包含等待快照的时间，排除外部构建、设备配对和人工操作。输出 `target/plugin-*.csv`，含组件摘要与每次耗时，单位为毫秒。该测试使用无窗口宿主。
 
+## 原生触点和指针接收
+
+Windows 局域网模式支持接收远端指针请求。对端须已配对且未被屏蔽，本机同名插件须已获信任、启用并获授 `platform:control-pointer`。每次都要在宿主顶部点“核对请求”，核对设备、插件和风险提示后点“仅允许本次”。连接未加密，设备 ID 无法证明对方身份，仅限可信网络。可随时在窗口内按 Esc 或点“停止控制”。撤权、停用插件、解除配对或退出也会结束控制。
+
+Touchpad 的 Android 发送页面尚未接入。开发测试使用合成轨迹、真实 Wasm 组件和回环记录器，既不会读取真实手势，也不会移动系统指针。以下命令使用 [Touchpad 517bfe3](https://github.com/synra-rs/synra-plugin-touchpad/commit/517bfe3) 构建的组件。
+
+```powershell
+$env:SYNRA_TOUCHPAD_WASM = (Resolve-Path ../synra-plugin-touchpad/dist/plugin.wasm).Path
+cargo test --locked -p synra-host --lib -- surface:: live::tests::pointer:: --include-ignored --test-threads=1
+```
+
+`--smoke-pair` 还会在 GPUI 实窗验证拒绝、逐次确认、切页后按 Esc 停止。该模式只安装回环记录器。
+
 ## 实现边界
 
 | crate | 持有的职责 |
 | --- | --- |
-| `synra-host` | 管理资料和身份、发现、监听、配对、附件确认与存储、状态快照、取消与退出。管理插件安装、授权、Wasm 实例、动作和定向事件。校验和撤销视图会话。无窗口依赖 |
+| `synra-host` | 管理资料和身份、发现、监听、配对、附件确认与存储、状态快照、取消与退出。提供有界触点采样和指针接收授权。管理插件安装、授权、Wasm 实例、动作和定向事件。校验和撤销视图会话。无窗口依赖 |
 | `synra-plugin-ui::view`（Core） | 约束视图结构、文本和按钮事件，输出平台无关的只读快照 |
 | `synra-ui` | 统一主题、文本、按钮、状态标签、原生单行搜索框和插件输入框 |
 | `synra-desktop` | 窗口与 Windows 系统入口、键盘导航、首页、设备页与插件管理、可取消的后台读取、插件节点到自建组件的映射 |

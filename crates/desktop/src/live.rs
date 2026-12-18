@@ -13,6 +13,7 @@ pub(super) struct Live {
     pub snapshot: Option<Arc<Snapshot>>,
     pub starting: bool,
     pub confirm: Option<PairingAction>,
+    pub pointer_review: Option<synra_host::SessionId>,
     subscription: Option<Task<()>>,
     command: Option<Task<()>>,
 }
@@ -67,6 +68,12 @@ impl Workspace {
                             && new_prompt(this.live.snapshot.as_deref(), &snapshot)
                         {
                             controls.signals.prompt();
+                        }
+                        if !snapshot.pointer.as_ref().is_some_and(|p| {
+                            p.phase == synra_host::PointerPhase::Pending
+                                && Some(p.session) == this.live.pointer_review
+                        }) {
+                            this.live.pointer_review = None;
                         }
                         this.replace_devices(snapshot.devices.clone());
                         if let Some(page) = &this.plugins.surface
@@ -151,6 +158,14 @@ fn new_prompt(previous: Option<&Snapshot>, next: &Snapshot) -> bool {
         && previous
             .and_then(|s| s.pairing.as_ref())
             .is_none_or(|p| p.id() != ask.id)
+    {
+        return true;
+    }
+    if let Some(request) = &next.pointer
+        && request.phase == synra_host::PointerPhase::Pending
+        && previous
+            .and_then(|s| s.pointer.as_ref())
+            .is_none_or(|p| p.session != request.session)
     {
         return true;
     }
