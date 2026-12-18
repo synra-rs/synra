@@ -26,34 +26,46 @@ impl Workspace {
                 )));
         }
         if let Some(action) = self.plugins.confirm.as_ref() {
-            let message = match action {
-                Act::Remove(target) if target == &key => {
-                    Some(lang.text("将永久删除插件文件、授权和本地插件数据。宿主审计记录按保留期清理。", "Permanently removes this plugin, its permissions and its data. Host audit entries follow the retention setting."))
-                }
-                Act::Revoke(target) if target == &key => {
-                    Some(lang.text("将停止插件并撤销运行许可和已授予的能力。", "This stops the plugin and revokes all permissions, including permission to run."))
-                }
+            let prompt = match action {
+                Act::Remove(target) if target == &key => Some((
+                    lang.text(
+                        "将永久删除插件文件、授权和本地插件数据。宿主审计记录按保留期清理。",
+                        "Permanently removes this plugin, its permissions and its data. Host audit entries follow the retention setting.",
+                    ),
+                    lang.text("确认卸载", "Uninstall"),
+                )),
+                Act::Revoke(target) if target == &key => Some((
+                    lang.text(
+                        "将停止插件并撤销运行许可和已授予的能力。",
+                        "This stops the plugin and revokes all permissions, including permission to run.",
+                    ),
+                    lang.text("确认撤权", "Revoke"),
+                )),
+                Act::Reload(target) if target == &key => Some((
+                    lang.text(
+                        "将关闭此插件的窗口并重新校验已安装的版本。保留授权和本地数据，未保存的内容会丢失。",
+                        "This closes the plugin window and verifies the installed version again. Permissions and stored data stay intact. Unsaved changes will be lost.",
+                    ),
+                    lang.text("确认重载", "Reload"),
+                )),
                 Act::Publisher(request, signer, choice)
                     if self.live.snapshot.as_ref().is_some_and(|s| s.plugins.publisher_request == *request)
                        && card.signer.as_ref() == Some(signer) =>
                 {
-                    Some(publisher_message(lang, *choice))
+                    Some((
+                        publisher_message(lang, *choice),
+                        lang.text("确认变更", "Apply change"),
+                    ))
                 }
                 _ => None,
             };
-            if let Some(message) = message {
+            if let Some((message, label)) = prompt {
                 return column()
                     .gap(px(8.))
                     .child(ui.text(message).text_color(rgb(ui.warn)))
                     .child(actions.child(cancel(cx)).child(command(
                         "confirm-change",
-                        if matches!(action, Act::Remove(_)) {
-                            lang.text("确认卸载", "Uninstall")
-                        } else if matches!(action, Act::Publisher(..)) {
-                            lang.text("确认变更", "Apply change")
-                        } else {
-                            lang.text("确认撤权", "Revoke")
-                        },
+                        label,
                         ButtonStyle::Selected,
                         action.clone(),
                         cx,
@@ -77,9 +89,13 @@ impl Workspace {
                     "disable",
                     lang.text("停用", "Disable"),
                     ButtonStyle::Selected,
-                    Act::Disable(key),
+                    Act::Disable(key.clone()),
                     cx,
                 ))
+                .when(
+                    card.approved && !key_revoked && !self.live.recovery.plugins_paused(),
+                    |el| el.child(confirm(lang.text("重载", "Reload"), Act::Reload(key), cx)),
+                )
         } else if key_revoked || self.live.recovery.plugins_paused() {
             actions
                 .child(confirm(

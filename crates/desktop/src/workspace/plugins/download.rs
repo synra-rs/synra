@@ -31,7 +31,11 @@ impl Workspace {
             ticket: ticket.clone(),
         });
         self.plugin_job(
-            move |host| run(host, ticket).map_err(|_| anyhow::anyhow!(failure)),
+            move |host| {
+                run(host, ticket)
+                    .map(|()| None)
+                    .map_err(|_| anyhow::anyhow!(failure))
+            },
             cx,
         );
     }

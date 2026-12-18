@@ -60,6 +60,11 @@ impl Manager {
                 self.failures.remove(&id);
                 Ok(())
             }
+            Reload(key) => {
+                let (id, approved, enabled) = self.current(key)?;
+                ensure!(approved && enabled, "只能重载已授权并启用的插件");
+                self.reload(state, &id)
+            }
             Disable(key) => {
                 let (id, _, _) = self.current(key)?;
                 self.disable(&id, true)?;

@@ -72,14 +72,28 @@ impl Workspace {
         let previous = self.installed.index.position();
         self.installed.index.refresh(library);
         let current = self.installed.index.position();
-        if self.plugins.inspection.as_ref().is_some_and(|panel| {
-            library.review.is_some()
-                || self
-                    .installed
-                    .index
-                    .current(library)
-                    .is_none_or(|p| p.key != panel.key)
-        }) {
+        use synra_host::PluginAction::{Reload, Remove, Revoke};
+        let selected = self.installed.index.current(library);
+        let stale =
+            |key: &PluginKey| library.review.is_some() || selected.is_none_or(|p| p.key != *key);
+        if matches!(&self.plugins.confirm, Some(Reload(key) | Remove(key) | Revoke(key)) if stale(key))
+        {
+            self.plugins.confirm = None;
+        }
+        if self
+            .plugins
+            .draft
+            .as_ref()
+            .is_some_and(|(key, _)| stale(key))
+        {
+            self.plugins.draft = None;
+        }
+        if self
+            .plugins
+            .inspection
+            .as_ref()
+            .is_some_and(|panel| stale(&panel.key))
+        {
             self.plugins.inspection = None;
         }
         if current != previous {

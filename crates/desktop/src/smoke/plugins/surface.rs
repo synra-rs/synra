@@ -149,20 +149,63 @@ pub(super) async fn run(
             println!(
                 "OK: duplicate open reuses one native window, resume invalidates old controls"
             );
+            key(cx, "escape")?;
         } else {
             forget_target(view, peer.snapshot().local_id, cx).await?;
             check(cx, 0)?;
             draw(cx, "view-unpaired.png")?;
+            let before = current(cx)?.key;
+            manage(cx, PluginAction::Reload(before.clone()))?;
+            reloaded(main, cx, &before).await?;
+            println!("OK: reload retires a rendered window through its live subscription");
         }
-        key(cx, "escape")?;
         ensure!(guest(cx).is_err());
         ensure!(view.read_with(cx, |_, _| ()).is_err());
         draw(cx, "view-closed.png")?;
     }
     audit::check(view, cx, &draw, &click, &key).await?;
+    let before = current(cx)?.key;
+    click(cx, 5)?;
+    draw(cx, "reload-confirm.png")?;
+    key(cx, "enter")?;
+    ensure!(view.read_with(cx, |v, _| matches!(
+        &v.plugins.confirm,
+        Some(PluginAction::Reload(key)) if key == &before
+    ))?);
+    key(cx, "escape")?;
+    ensure!(view.read_with(cx, |v, _| v.plugins.confirm.is_none() && !v.plugins.busy())?);
+    ensure!(current(cx)?.key == before);
+    click(cx, 5)?;
+    click(cx, 2)?;
+    reloaded(view, cx, &before).await?;
+    draw(cx, "reloaded.png")?;
+    println!("OK: explicit reload, safe Enter, Escape cancellation and preserved pin");
     home::disable(view, cx, &draw, &click, &key).await?;
     println!("OK: real SDK guest, native controls, keyboard activation, close and reopen");
     Ok(())
+}
+
+async fn reloaded(
+    view: WindowHandle<Workspace>,
+    cx: &mut AsyncApp,
+    before: &synra_host::PluginKey,
+) -> Result<()> {
+    ready(view, cx, "reload", |lib| {
+        lib.find_by_id(before.id.as_str())
+            .is_some_and(|p| &p.key != before && p.active && p.approved && p.favorite)
+    })
+    .await?;
+    ensure!(view.read_with(cx, |v, _| v.plugins.notice.is_some())?);
+    // The main and plugin windows consume their subscriptions independently.
+    for _ in 0..100 {
+        if guest(cx).is_err() {
+            return Ok(());
+        }
+        cx.background_executor()
+            .timer(std::time::Duration::from_millis(10))
+            .await;
+    }
+    anyhow::bail!("stale guest window survived reload")
 }
 
 async fn forget_target(

@@ -28,7 +28,7 @@ pub(super) async fn check(
     click: &impl Fn(&mut AsyncApp, usize) -> Result<()>,
     key: &impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
-    click(cx, 6)?;
+    click(cx, 7)?;
     loaded(view, cx).await?;
     draw(cx, "plugin-activity.png")?;
     let more = view.read_with(cx, |v, _| {

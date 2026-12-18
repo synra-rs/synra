@@ -95,6 +95,7 @@ fn recovery_preserves_consent_and_requires_restart_to_run_guests() -> Result<()>
     let paused = card(&safe, |_| true);
     assert_eq!(running.key, paused.key);
     assert!(paused.enabled && paused.approved && !paused.active && paused.failure.is_none());
+    assert!(safe.manage_plugin(Reload(paused.key)).is_err());
     assert!(safe.manage_plugin(Review(package.clone())).is_err());
     assert!(safe.snapshot().plugins.review.is_none());
     assert_eq!(owner.acknowledge_exit()?, Recovery::ResumeOnRestart);

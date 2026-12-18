@@ -98,7 +98,7 @@ pub(super) async fn launch(
     .await?;
     ensure!(view.read_with(cx, |v, _| v.home_model.favorite_count() == 0)?);
     key(cx, "ctrl-3")?;
-    click(cx, 5)?;
+    click(cx, 6)?;
     ready(view, cx, "pin enabled guest", |lib| {
         lib.installed.iter().any(|p| p.favorite && p.active)
     })

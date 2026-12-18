@@ -73,6 +73,8 @@ pub enum PluginAction {
     Consent(PluginKey, Vec<String>),
     Revoke(PluginKey),
     Enable(PluginKey),
+    /// Replace the enabled instance from its current installation and consent.
+    Reload(PluginKey),
     Disable(PluginKey),
     Remove(PluginKey),
     Favorite(PluginKey, bool),

@@ -141,7 +141,12 @@ impl Workspace {
             self.plugins.show_installed();
             self.installed.reveal(review.id.to_string(), cx);
         }
-        self.plugin_job(move |host| host.manage_plugin(action), cx);
+        let success = matches!(action, PluginAction::Reload(_)).then(|| {
+            crate::language::language(cx)
+                .text("插件已重载", "Plugin reloaded")
+                .to_owned()
+        });
+        self.plugin_job(move |host| host.manage_plugin(action).map(|()| success), cx);
     }
 
     pub(crate) fn review_update(
@@ -178,7 +183,7 @@ impl Workspace {
 
     fn plugin_job(
         &mut self,
-        run: impl FnOnce(&synra_host::Host) -> anyhow::Result<()> + Send + 'static,
+        run: impl FnOnce(&synra_host::Host) -> anyhow::Result<Option<String>> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
         let Source::Live(_, slot) = &self.source else {
@@ -211,7 +216,10 @@ impl Workspace {
                             .into(),
                     );
                 } else {
-                    this.plugins.error = result.err().map(|e| format!("{e:#}"));
+                    match result {
+                        Ok(notice) => this.plugins.notice = notice,
+                        Err(error) => this.plugins.error = Some(format!("{error:#}")),
+                    }
                 }
                 cx.notify();
             });

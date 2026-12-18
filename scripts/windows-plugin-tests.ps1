@@ -30,6 +30,9 @@ try {
         'changes_during_a_read_collapse_to_one_followup_and_close_wins'
         'closing_fifty_windows_preserves_an_independent_guest_and_releases_every_lease'
         'reinstalling_the_same_package_isolates_old_reads_clicks_and_close_notifications'
+        'reloading_replaces_only_the_selected_session_and_rejects_old_actions'
+        'reload_closes_the_old_window_and_expires_a_pending_decision'
+        'failed_reload_stops_the_old_guest_until_a_verified_retry'
     )) {
         if (!($output -match "::${case} \.\.\. ok$")) {
             throw "Missing successful test: $case"

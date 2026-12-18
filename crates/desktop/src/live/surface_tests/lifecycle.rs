@@ -4,7 +4,7 @@ use gpui::{AnyWindowHandle, WindowHandle};
 
 type Handle = WindowHandle<Workspace>;
 
-fn open(session: &Session, key: &PluginKey, cx: &mut TestAppContext) -> Handle {
+fn mount(session: &Session, key: &PluginKey, cx: &mut TestAppContext) -> Handle {
     let host = session.slot.get().unwrap();
     let source = session
         .window
@@ -12,7 +12,11 @@ fn open(session: &Session, key: &PluginKey, cx: &mut TestAppContext) -> Handle {
         .unwrap();
     let ticket = cx.update(|app| Reservation::acquire(host.snapshot().epoch, key, app).unwrap());
     let page = futures_lite::future::block_on(host.open_plugin_page(key.clone())).unwrap();
-    let window = cx.add_window(|w, cx| Workspace::new_guest(source, ticket, page, w, cx));
+    cx.add_window(|w, cx| Workspace::new_guest(source, ticket, page, w, cx))
+}
+
+fn open(session: &Session, key: &PluginKey, cx: &mut TestAppContext) -> Handle {
+    let window = mount(session, key, cx);
     draw(window, cx);
     assert!(
         window
@@ -27,6 +31,60 @@ fn draw(window: Handle, cx: &mut TestAppContext) {
         .update(cx, |_, w, cx| w.draw(cx).clear(cx))
         .unwrap();
     cx.run_until_parked();
+}
+
+#[gpui::test]
+#[ignore = "requires the SDK component from scripts/roundtrip.ps1 -GuestOnly"]
+fn reload_closes_the_old_window_and_expires_a_pending_decision(cx: &mut TestAppContext) {
+    let session = Session::open(cx, Page::Plugins);
+    let wasm = PathBuf::from(std::env::var_os("SYNRA_ROUNDTRIP_WASM").expect("fixture path"));
+    let package = synra_host::view_fixture(session.temp.path(), &wasm, "@acme/roundtrip").unwrap();
+    let key = install(&session, package, cx);
+    let host = session.slot.get().unwrap();
+    let baseline = host.active_snapshot_subscriptions();
+    cx.update(crate::guest::track_closures);
+    // Queue the host's change before the first poll. The deterministic GPUI
+    // scheduler must never receive a wake from an external Wasm worker.
+    let old = mount(&session, &key, cx);
+    let stale = old
+        .read_with(cx, |v, _| {
+            v.guest_binding().unwrap().2.activation(4).unwrap()
+        })
+        .unwrap();
+    session
+        .window
+        .update(cx, |v, _, _| {
+            v.plugins.confirm = Some(PluginAction::Reload(key.clone()));
+        })
+        .unwrap();
+
+    // A second management request wins while the main window is reviewing.
+    host.manage_plugin(PluginAction::Reload(key.clone()))
+        .unwrap();
+    let fresh = poll(|| {
+        let snapshot = host.snapshot();
+        let card = snapshot.plugins.find_by_id(key.id.as_str())?;
+        (card.active && card.key != key).then(|| card.key.clone())
+    });
+    session
+        .window
+        .update(cx, |v, _, cx| {
+            v.apply_snapshot(host.snapshot(), cx);
+            assert!(v.plugins.confirm.is_none());
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert!(old.read_with(cx, |_, _| ()).is_err());
+    assert_eq!(host.active_snapshot_subscriptions(), baseline);
+    let next = open(&session, &fresh, cx);
+    next.update(cx, |v, w, cx| {
+        assert!(!v.guest_binding().unwrap().2.accepts(&stale));
+        v.close_guest(w, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert_eq!(host.active_snapshot_subscriptions(), baseline);
+    session.close(cx);
 }
 
 #[gpui::test]

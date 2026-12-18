@@ -101,6 +101,29 @@ impl Manager {
             .map_err(anyhow::Error::msg)
     }
 
+    pub(super) fn reload(&mut self, state: &Arc<State>, id: &PluginId) -> Result<()> {
+        {
+            // Exclude remote dispatch across the revision change. A failed
+            // write leaves the old session intact. Once committed, never call
+            // the old guest again, even if the current bytes fail validation.
+            let runtime = self.runtime.clone();
+            let mut set = runtime.as_ref().map(|shared| shared.lock());
+            ensure!(
+                self.db.invalidate_plugin_authority(id.as_str())?,
+                "插件已卸载"
+            );
+            self.invalidate_page(id);
+            if let Some(set) = set.as_mut() {
+                set.unload(id);
+            }
+        }
+        state.stop_pointer_if(|request| request.plugin_id == *id);
+        self.failures.remove(id);
+        self.activate(state, id).inspect_err(|error| {
+            self.failures.insert(id.clone(), error.to_string());
+        })
+    }
+
     pub(super) fn retire(&mut self, id: &PluginId, graceful: bool) {
         self.invalidate_page(id);
         if let Some(shared) = &self.runtime {

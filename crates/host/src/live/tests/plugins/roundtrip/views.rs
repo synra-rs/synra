@@ -141,6 +141,75 @@ fn reinstalling_the_same_package_isolates_old_reads_clicks_and_close_notificatio
 
 #[test]
 #[ignore = "requires scripts/roundtrip.ps1"]
+fn reloading_replaces_only_the_selected_session_and_rejects_old_actions() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "reload"))?;
+    let first = install(&host, &prepare(dir.path())?)?;
+    assert!(host.manage_plugin(Reload(first.key.clone())).is_err());
+    let approved = approve(&host, first, "none")?;
+    assert!(host.manage_plugin(Reload(approved.key.clone())).is_err());
+    host.manage_plugin(Enable(approved.key))?;
+    let active = card(&host, |p| p.active);
+    host.manage_plugin(Favorite(active.key.clone(), true))?;
+    let mut old = block_on(host.open_plugin_page(active.key.clone()))?;
+    let stale = old.session().unwrap().activation(4).unwrap();
+    let pending = old.refresh()?;
+
+    let other_dir = tempfile::tempdir_in(dir.path())?;
+    let other = install(&host, &prepare_as(other_dir.path(), "@acme/independent")?)?;
+    let other = run(&host, other, "none")?;
+    let mut independent = block_on(host.open_plugin_page(other.key))?;
+    let click = independent.session().unwrap().activation(4).unwrap();
+
+    host.manage_plugin(Reload(active.key.clone()))?;
+    let next = card(&host, |p| p.key.id == active.key.id && p.key != active.key);
+    assert!(next.enabled && next.active && next.approved && next.favorite);
+    assert_eq!(active.version, next.version);
+    assert!(next.capabilities.iter().all(|c| c.granted));
+    assert!(old.session().is_none());
+    assert!(old.apply(block_on(pending)).is_err());
+    assert!(host.manage_plugin(Reload(active.key.clone())).is_err());
+    assert!(
+        host.invoke_plugin(active.key, "targets", json!({}))
+            .is_err()
+    );
+    let mut fresh = block_on(host.open_plugin_page(next.key))?;
+    assert!(fresh.activate(&stale).is_err());
+    check(&fresh, 0);
+    let result = block_on(independent.activate(&click)?);
+    independent.apply(result)?;
+    check(&independent, 1);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires scripts/roundtrip.ps1"]
+fn failed_reload_stops_the_old_guest_until_a_verified_retry() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "reload-integrity"))?;
+    let active = run(&host, install(&host, &prepare(dir.path())?)?, "none")?;
+    let page = block_on(host.open_plugin_page(active.key.clone()))?;
+    let path = active.directory.join("plugin.wasm");
+    let original = fs::read(&path)?;
+    fs::write(&path, "tampered")?;
+    let error = host.manage_plugin(Reload(active.key.clone())).unwrap_err();
+    assert!(error.to_string().contains("digest"));
+    let failed = card(&host, |p| p.failure.is_some());
+    assert!(failed.enabled && failed.approved && !failed.active);
+    assert_ne!(failed.key, active.key);
+    assert!(page.session().is_none());
+    assert!(block_on(host.open_plugin_page(failed.key.clone())).is_err());
+    fs::write(path, original)?;
+    host.manage_plugin(Reload(failed.key.clone()))?;
+    let restored = card(&host, |p| p.active && p.key != active.key);
+    assert_ne!(restored.key, failed.key);
+    assert!(restored.failure.is_none());
+    check(&block_on(host.open_plugin_page(restored.key))?, 0);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires scripts/roundtrip.ps1"]
 fn an_undeclared_local_binding_refuses_the_first_frame_and_releases_the_guest() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let host = Host::start(profile(&dir, "bindings"))?;
