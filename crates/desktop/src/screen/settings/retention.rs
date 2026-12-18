@@ -107,6 +107,6 @@ impl Workspace {
                 "Save audit retention before leaving?",
             )));
         }
-        card.child(self.profile_controls(can_save, cx))
+        card.child(self.draft_controls(can_save, cx))
     }
 }

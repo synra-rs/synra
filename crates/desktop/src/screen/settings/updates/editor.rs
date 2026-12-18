@@ -41,50 +41,6 @@ impl Workspace {
                 ui.text(lang.text("离开前保存来源吗？", "Save your sources before leaving?")),
             );
         }
-        body.child(
-            row()
-                .gap(px(10.))
-                .when(leaving, |r| {
-                    r.child(
-                        ui.button(
-                            "stay-sources",
-                            lang.text("继续编辑", "Keep editing"),
-                            ButtonStyle::Quiet,
-                        )
-                        .on_click(cx.listener(|this, _, w, cx| this.continue_edit(w, cx))),
-                    )
-                })
-                .child(div().flex_1())
-                .child(
-                    ui.button(
-                        "cancel-sources",
-                        if leaving {
-                            lang.text("放弃并离开", "Discard and leave")
-                        } else {
-                            lang.text("取消", "Cancel")
-                        },
-                        ButtonStyle::Quiet,
-                    )
-                    .on_click(cx.listener(|this, _, w, cx| this.discard_sources(w, cx))),
-                )
-                .child(
-                    ui.button(
-                        "save-sources",
-                        if leaving {
-                            lang.text("保存并离开", "Save and leave")
-                        } else {
-                            lang.text("保存", "Save")
-                        },
-                        if save {
-                            ButtonStyle::Primary
-                        } else {
-                            ButtonStyle::Disabled
-                        },
-                    )
-                    .when(save, |b| {
-                        b.on_click(cx.listener(|this, _, w, cx| this.save_sources(w, cx)))
-                    }),
-                ),
-        )
+        body.child(self.draft_controls(save, cx))
     }
 }

@@ -127,7 +127,11 @@ impl Workspace {
             "enter" if searching && !event.is_held => self.search_plugins(false, window, cx),
             #[cfg(windows)]
             "escape" if self.settings.system => self.show_system(false, window, cx),
-            "escape" if self.settings.updates.is_some() => self.back_from_updates(window, cx),
+            "escape" if self.settings.editor.is_some() || self.settings.updates.is_some() => {
+                if !event.is_held {
+                    self.back_from_edit(window, cx);
+                }
+            }
             "escape" if self.settings.publishers.is_some() => self.back_from_publishers(window, cx),
             "escape" if self.settings.diagnostics.is_some() => self.close_diagnostics(window, cx),
             "f" if self.settings.diagnostics.is_some() && key.modifiers.secondary(cx) => {
@@ -181,11 +185,7 @@ impl Workspace {
             "3" if key.modifiers.secondary(cx) => self.navigate(Page::Plugins, window, cx),
             "4" if key.modifiers.secondary(cx) => self.navigate(Page::Settings, window, cx),
             "s" if self.page == Page::Settings && key.modifiers.secondary(cx) => {
-                if self.settings.updates.is_some() {
-                    self.save_sources(window, cx)
-                } else {
-                    self.save_profile(window, cx)
-                }
+                self.save_draft(window, cx);
             }
             "home" | "end" | "pageup" | "pagedown"
                 if devices

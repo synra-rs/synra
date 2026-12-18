@@ -1,4 +1,5 @@
 //! Profile details and edits for the running host only.
+mod draft;
 mod language;
 mod name;
 mod publishers;

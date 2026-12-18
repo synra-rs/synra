@@ -41,22 +41,6 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn back_from_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.settings.destination.is_some() && self.settings.saving.is_none() {
-            self.continue_edit(window, cx);
-        } else if self
-            .settings
-            .updates
-            .as_ref()
-            .is_some_and(|u| u.from_discovery)
-        {
-            self.navigate(Page::Plugins, window, cx);
-        } else if self.leave_settings(crate::model::search::Target::Page(Page::Settings), cx) {
-            self.focus_page(window, cx);
-            cx.notify();
-        }
-    }
-
     pub(crate) fn edit_sources(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(updates) = &mut self.settings.updates else {
             return;

@@ -81,60 +81,10 @@ impl Workspace {
             card = card.child(ui.status(message.clone(), Tone::Warning));
         }
         if leaving {
-            card = card.child(ui.text(lang.text(
-                "名称尚未保存，离开设置前要保存吗？",
-                "Save the new name before leaving settings?",
-            )));
+            card = card.child(
+                ui.text(lang.text("离开前保存设备名称？", "Save the new name before leaving?")),
+            );
         }
-        card.child(self.profile_controls(can_save, cx))
-    }
-
-    pub(super) fn profile_controls(&self, can_save: bool, cx: &mut Context<Self>) -> Div {
-        let lang = crate::language::language(cx);
-        let ui = current(cx);
-        let leaving = self.settings.destination.is_some();
-        let save = ui
-            .button(
-                "save-name",
-                if leaving {
-                    lang.text("保存并离开", "Save and leave")
-                } else {
-                    lang.text("保存", "Save")
-                },
-                if can_save {
-                    ButtonStyle::Primary
-                } else {
-                    ButtonStyle::Disabled
-                },
-            )
-            .when(can_save, |button| {
-                button.on_click(cx.listener(|this, _, w, cx| this.save_profile(w, cx)))
-            });
-        row()
-            .gap(px(10.))
-            .when(leaving, |row| {
-                row.child(
-                    ui.button(
-                        "stay-settings",
-                        lang.text("继续编辑", "Keep editing"),
-                        ButtonStyle::Quiet,
-                    )
-                    .on_click(cx.listener(|this, _, w, cx| this.continue_edit(w, cx))),
-                )
-            })
-            .child(div().flex_1())
-            .child(
-                ui.button(
-                    "discard-name",
-                    if leaving {
-                        lang.text("放弃并离开", "Discard and leave")
-                    } else {
-                        lang.text("取消", "Cancel")
-                    },
-                    ButtonStyle::Quiet,
-                )
-                .on_click(cx.listener(|this, _, w, cx| this.discard_setting(w, cx))),
-            )
-            .child(save)
+        card.child(self.draft_controls(can_save, cx))
     }
 }

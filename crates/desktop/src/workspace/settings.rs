@@ -120,8 +120,44 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn leave_settings(&mut self, target: Target, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn save_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.source_edit().is_some() {
+            self.save_sources(window, cx);
+        } else {
+            self.save_profile(window, cx);
+        }
+    }
+
+    pub(crate) fn discard_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.source_edit().is_some() {
+            self.discard_sources(window, cx);
+        } else {
+            self.discard_setting(window, cx);
+        }
+    }
+
+    pub(crate) fn back_from_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings.saving.is_some() {
+            return;
+        }
+        if self.settings.destination.is_some() {
+            self.continue_edit(window, cx);
+        } else if self
+            .settings
+            .updates
+            .as_ref()
+            .is_some_and(|u| u.from_discovery)
+        {
+            self.navigate(Page::Plugins, window, cx);
+        } else if self.leave_settings(Target::Page(Page::Settings), cx) {
+            self.focus_page(window, cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn leave_settings(&mut self, target: Target, cx: &mut Context<Self>) -> bool {
+        // A second shortcut must not silently replace a pending destination.
+        if self.settings.saving.is_some() || self.settings.destination.is_some() {
             return false;
         }
         if self.settings.editor.as_ref().is_some_and(|e| e.dirty(cx))

@@ -102,7 +102,8 @@ impl Workspace {
             return;
         };
         let label = kind.label(crate::language::language(cx));
-        let field = cx.new(|cx| TextField::edit(label, kind.limit(), &baseline, cx));
+        let field =
+            cx.new(|cx| TextField::edit(label, kind.limit(), &baseline, cx).preserve_on_escape());
         let observation = cx.observe(&field, |_, _, cx| cx.notify());
         field.focus_handle(cx).focus(window, cx);
         self.settings.editor = Some(ProfileEditor {
