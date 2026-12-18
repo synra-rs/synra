@@ -3,6 +3,7 @@
 mod dispatch;
 mod import;
 mod policy;
+mod timing;
 
 use super::{Command, PluginKey, PluginPage, Signal};
 use crate::{
@@ -46,6 +47,7 @@ pub(super) struct Control {
     binding: OnceLock<Binding>,
     session: OnceLock<SessionId>,
     capture: OnceLock<Stop>,
+    timing: OnceLock<timing::Timing>,
     stopped: AtomicBool,
 }
 
@@ -73,12 +75,16 @@ impl Control {
 
     fn send(&self, body: &Value) -> Result<Value> {
         ensure!(self.current(), "触摸区域已关闭");
+        let measurement = self.timing.get().map(|t| (t, t.request(body)));
         let raw = self
             .controller
             .request(&self.key.id, &body.to_string())
             .map_err(anyhow::Error::msg)?;
         let reply: Value = serde_json::from_str(&raw)?;
         ensure!(self.current(), "触摸区域已关闭");
+        if let Some((timing, start)) = measurement {
+            timing.reply(start, &reply);
+        }
         Ok(reply)
     }
 }

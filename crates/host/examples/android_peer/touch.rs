@@ -1,15 +1,35 @@
 //! Explicit opt-in for a disposable Touchpad receiver with no OS input.
 use anyhow::{Context, Result, ensure};
-use std::sync::mpsc::Receiver;
+#[path = "touch/assertions.rs"]
+mod assertions;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+    mpsc::Receiver,
+};
+use std::time::Duration;
+use synra_host::PointerPhase;
 use synra_host::{Host, PluginAction, PointerAction, PointerEvent};
 
 const ID: &str = "@synra-plugin/touchpad";
 
-pub(super) fn handle(
-    host: &Host,
-    commands: &[&str],
-    events: &Receiver<PointerEvent>,
-) -> Result<()> {
+pub(super) struct Recorder {
+    delay: Arc<AtomicU64>,
+    events: Receiver<PointerEvent>,
+}
+
+impl Recorder {
+    pub(super) fn new(host: &Host) -> Result<Self> {
+        let delay = Arc::new(AtomicU64::new(0));
+        let value = delay.clone();
+        let events = host.record_pointer_with_delay(move || {
+            Duration::from_millis(value.load(Ordering::Relaxed))
+        })?;
+        Ok(Self { delay, events })
+    }
+}
+
+pub(super) fn handle(host: &Host, commands: &[&str], recorder: &Recorder) -> Result<()> {
     let snapshot = host.snapshot();
     let key = || {
         snapshot
@@ -20,7 +40,32 @@ pub(super) fn handle(
             .map(|p| p.key.clone())
             .context("Touchpad is not installed")
     };
+    let events = &recorder.events;
     match commands {
+        ["delay", ms] => {
+            let ms = ms.parse::<u64>()?;
+            ensure!(ms <= 100, "delay must be 0..100 ms");
+            recorder.delay.store(ms, Ordering::Relaxed);
+            println!("Next recording will wait {ms} ms per command");
+        }
+        [
+            "check",
+            trace @ ("multi" | "clicks" | "third" | "palm" | "motion"),
+        ] => {
+            ensure!(
+                snapshot
+                    .pointer
+                    .as_ref()
+                    .is_some_and(|p| p.phase == PointerPhase::Ended),
+                "wait for release"
+            );
+            let log: Vec<_> = events.try_iter().collect();
+            assertions::check(trace, &log)?;
+            println!(
+                "verified {trace} with {} commands and one release",
+                log.len() - 2
+            );
+        }
         ["install", token] => {
             let review = snapshot
                 .plugins
@@ -60,7 +105,7 @@ pub(super) fn handle(
             }
         }
         _ => anyhow::bail!(
-            "touch [install ID | grant | enable | revoke | allow ID | deny ID | stop ID]"
+            "touch [delay MS | check TRACE | install ID | grant | enable | revoke | allow ID | deny ID | stop ID]"
         ),
     }
     Ok(())

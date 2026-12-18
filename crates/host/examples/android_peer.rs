@@ -178,7 +178,7 @@ fn main() -> Result<()> {
         display_name: Some("Synra Lab".into()),
     })?);
     host.record_simulated_keys()?;
-    let events = touchpad.then(|| host.record_pointer()).transpose()?;
+    let events = touchpad.then(|| touch::Recorder::new(&host)).transpose()?;
     let weak = Arc::downgrade(&host);
     let probe = std::thread::spawn(move || {
         while let Some(host) = weak.upgrade() {

@@ -118,3 +118,32 @@ cargo run --locked -p synra-host --features test-peer --example android_peer -- 
 3. 手机端导入下载目录中的同一个包。只选 `device:list`、`device:input`、`device:send:*`，允许运行并启用。打开插件，选择 Synra Lab 并请求控制。此时示例中的 `touch` 不应出现新会话。核对宿主确认页的完整设备 ID 与示例的 `host` 相同，再在手机上发起控制。
 4. 用 `touch` 查看待处理会话及手机 ID。用 `touch deny 会话ID` 拒绝，确认没有 `Created`。重新请求，用 `touch allow 新会话ID` 同意。`touch` 会打印并取走记录。先测试轻点和滑动，再轻点后立即按住并拖动。看到 `LeftDown` 后切到手机桌面，检查 `Released` 与 `Ended`，恢复应用不应自动连接。
 5. 新会话分别验证手机停止、`touch stop 会话ID` 和 `touch revoke`。每次都重新核对会话 ID。结束时输入 `quit`，等转发脚本退出，移除本次的 adb forward 并核对 reverse 已清理。
+
+## Android 多指和回执测量
+
+需要 API 33 以上的临时 `SynraP5`。按上文用 `android-release-smoke.ps1` 安装一次性签名的优化版，另安装同次构建的调试 APK 和仪器测试 APK 提供测试运行器。只启动优化版应用。示例和配对步骤同上一节。测量前在应用仓库运行下列命令。
+
+```powershell
+$serial = 'emulator-5582'
+adb -s $serial shell setprop log.tag.SynraTouch DEBUG
+```
+
+每项测试都在手机重新请求控制，核对完整设备 ID，示例执行 `touch allow 会话ID`。在另一个终端运行下列命令，把 `$peer` 设置为示例输出的完整 `host` 值。测试期间保持优化版控制页面在前台。
+
+```powershell
+.\scripts\android-touch.ps1 -Serial $serial -Peer $peer -Trace multi
+```
+
+测试完成后在示例输入 `touch check multi`。它消费本次记录并检查顺序，允许后到检查前不要执行会取走记录的裸 `touch`。每次只测一项，切换时将两条命令中的 `multi` 换成同一个名称。
+
+| 名称 | 预期 |
+| --- | --- |
+| `multi` | 双指轻点、滚动、单击后按住拖拽，系统取消后释放一次 |
+| `third` | 第三指进入，后续清理前已结束，零条指针命令 |
+| `palm` | 第二指以取消标志抬起，第一指抬起前已结束，零条指针命令 |
+| `clicks` | 24 次独立轻点对应 24 个左击和 24 次确认 |
+| `motion` | 约两秒内注入 120 个移动事件，水平往返两次，无点击 |
+
+慢回执对照在批准前执行 `touch delay 40`，记录器每条命令增加 40 ms 等待。下一次正常测试前执行 `touch delay 0`。该延迟不改变生产端。记录器最多缓冲 256 条事件，测试间必须取走记录。
+
+`SynraTouch` 默认关闭。测量结束后执行 `adb -s $serial shell setprop log.tag.SynraTouch INFO`。计时只记录本次控制的汇总，最多覆盖前 1024 个交给插件的样本。`anchorMs` 是对时调用耗时，`bracketMaxUs` 是取回回执时最长的宿主调用区间。`ackUs` 取合并范围最新的样本，`oldestAckUs` 取最早生成命令的样本。`dispatchUs` 覆盖采样后到宿主取出批次，`guestCallUs` 覆盖整批插件调用，`frameUs` 覆盖采样到请求入网。报告不含触点、命令参数、设备标识和令牌。

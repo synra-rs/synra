@@ -1,5 +1,7 @@
 package com.synra.app
 
+import android.os.SystemClock
+import android.util.Log
 import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
@@ -50,6 +52,14 @@ internal fun GestureArea(request: TouchOffer, finished: () -> Unit) {
             try {
                 if (!window.hasWindowFocus()) return@LaunchedEffect
                 val link = withContext(Dispatchers.IO) { request.connect().also { owned = it } }
+                if (Log.isLoggable("SynraTouch", Log.DEBUG)) {
+                    withContext(Dispatchers.IO) {
+                        val start = SystemClock.uptimeMillis()
+                        if (link.beginTiming(start.toULong() * 1000uL)) {
+                            Log.d("SynraTouch", "anchorMs=" + (SystemClock.uptimeMillis() - start))
+                        }
+                    }
+                }
                 connection = link
                 while (window.hasWindowFocus()) {
                     when (withContext(Dispatchers.IO) { link.renew() }) {
@@ -68,7 +78,11 @@ internal fun GestureArea(request: TouchOffer, finished: () -> Unit) {
             } finally {
                 connection = null
                 owned?.stop()
-                owned?.close()
+                owned?.let { link ->
+                    withContext(NonCancellable + Dispatchers.Default) {
+                        link.use { it.timingReport()?.let { report -> Log.d("SynraTouch", report) } }
+                    }
+                }
                 finished()
             }
         }
@@ -90,6 +104,7 @@ internal fun GestureArea(request: TouchOffer, finished: () -> Unit) {
         val link = connection
         if (active && link != null) {
             Text(name, maxLines = 1)
+            Text(target, style = MaterialTheme.typography.labelSmall)
             Surface(Modifier.fillMaxWidth().weight(1f), shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                 AndroidView(

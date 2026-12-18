@@ -4,6 +4,7 @@ use super::{Host, State};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::sync::{Arc, Weak, mpsc};
+use std::time::Duration;
 use synra_core::{
     PeerLink, dial_peer,
     input::{Controller, Policy},
@@ -20,16 +21,22 @@ pub enum PointerEvent {
     Released,
 }
 
-struct Recording(mpsc::SyncSender<PointerEvent>);
+struct Recording {
+    events: mpsc::SyncSender<PointerEvent>,
+    delay: Duration,
+}
 
 impl Pointer for Recording {
     fn apply(&mut self, command: Command) -> Result<(), String> {
-        self.0
+        if !self.delay.is_zero() {
+            std::thread::sleep(self.delay);
+        }
+        self.events
             .try_send(PointerEvent::Applied(command))
             .map_err(|e| e.to_string())
     }
     fn release(&mut self) -> Result<(), String> {
-        self.0
+        self.events
             .try_send(PointerEvent::Released)
             .map_err(|e| e.to_string())
     }
@@ -108,11 +115,22 @@ impl Drop for PointerProbe {
 
 impl Host {
     pub fn record_pointer(&self) -> Result<mpsc::Receiver<PointerEvent>> {
+        self.record_pointer_with_delay(|| Duration::ZERO)
+    }
+
+    /// Sample a test delay once per approved connection, never on a real pointer.
+    pub fn record_pointer_with_delay(
+        &self,
+        latency: impl Fn() -> Duration + Send + Sync + 'static,
+    ) -> Result<mpsc::Receiver<PointerEvent>> {
         let (tx, rx) = mpsc::sync_channel(256);
         self.loopback_state()?.register_pointer(Arc::new(move || {
             tx.try_send(PointerEvent::Created)
                 .map_err(|e| e.to_string())?;
-            Ok(Box::new(Recording(tx.clone())))
+            Ok(Box::new(Recording {
+                events: tx.clone(),
+                delay: latency().min(Duration::from_millis(100)),
+            }))
         }))?;
         Ok(rx)
     }

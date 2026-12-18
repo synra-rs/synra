@@ -19,6 +19,7 @@ pub(crate) struct Delivery {
 impl Delivery {
     pub(in crate::live::plugins) fn run(self, manager: &Manager) {
         let c = &self.control;
+        let start = c.timing.get().map(|t| (t, t.now()));
         let result = import::sample(c, || {
             manager.call_guest(&c.key.id, &Work::Gestures(self.batch), || c.current())
         })
@@ -26,6 +27,9 @@ impl Delivery {
             CallOutcome::HoldUntil(deadline) if c.current() => Ok(deadline),
             _ => anyhow::bail!("手势处理失败"),
         });
+        if let Some((timing, start)) = start {
+            timing.guest(start);
+        }
         if result.is_err() || self.reply.is_closed() {
             c.stop();
         }
@@ -104,6 +108,9 @@ impl GesturePad {
         let batch = batch
             .into_guest(c.view, c.generation, binding.node)
             .map_err(|_| anyhow::anyhow!("无效触摸数据"))?;
+        if let Some(timing) = c.timing.get() {
+            timing.received(batch.samples());
+        }
         let last = batch.samples().last().context("缺少触摸数据")?.id;
         let (reply, wait) = async_channel::bounded(1);
         self.commands

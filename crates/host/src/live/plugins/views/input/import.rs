@@ -89,6 +89,7 @@ impl Press {
             binding: OnceLock::new(),
             session: OnceLock::new(),
             capture: OnceLock::new(),
+            timing: OnceLock::new(),
             stopped: AtomicBool::new(false),
         }));
         drop(slot);

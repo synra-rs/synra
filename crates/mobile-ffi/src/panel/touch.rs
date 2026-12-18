@@ -86,6 +86,14 @@ impl TouchConnection {
         Ok(Arc::new(TouchPad { pad }))
     }
 
+    pub fn begin_timing(&self, platform_us: u64) -> bool {
+        self.link.begin_timing(platform_us)
+    }
+
+    pub fn timing_report(&self) -> Option<String> {
+        self.link.timing_report()
+    }
+
     pub fn stop(&self) {
         self.link.stop();
     }

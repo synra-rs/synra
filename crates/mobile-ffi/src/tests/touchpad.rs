@@ -71,11 +71,17 @@ fn current_panel_allows_one_capture_and_hide_interrupts_the_reader() {
     b.host.pointer(PointerAction::Accept(session)).unwrap();
     wait_for(|| link.renew() == TouchPhase::Active);
     assert_eq!(events.recv_timeout(LIMIT).unwrap(), PointerEvent::Created);
+    assert!(link.timing_report().is_none());
+    let start = Instant::now();
+    let now = || start.elapsed().as_micros() as u64;
+    assert!(link.begin_timing(now()));
+    assert!(!link.begin_timing(now()));
     let pad = link.capture(bounds()).unwrap();
     assert!(link.capture(bounds()).is_err());
-    pad.input(0, bounds(), TouchChange::Down { id: 7 }, point(), None)
+    pad.input(now(), bounds(), TouchChange::Down { id: 7 }, point(), None)
         .unwrap();
-    pad.input(10_000, bounds(), TouchChange::Up { id: 7 }, point(), None)
+    std::thread::sleep(Duration::from_millis(10));
+    pad.input(now(), bounds(), TouchChange::Up { id: 7 }, point(), None)
         .unwrap();
     assert_eq!(block_on(pad.dispatch()).unwrap(), None);
     assert!(matches!(
@@ -83,6 +89,10 @@ fn current_panel_allows_one_capture_and_hide_interrupts_the_reader() {
         Ok(PointerEvent::Applied(_))
     ));
 
+    wait_for(|| {
+        assert_eq!(link.renew(), TouchPhase::Active);
+        link.timing_report().unwrap().contains("\"acks\":1")
+    });
     block_on(smol::future::race(
         async {
             let read = async {
@@ -103,6 +113,12 @@ fn current_panel_allows_one_capture_and_hide_interrupts_the_reader() {
     assert_eq!(events.recv_timeout(LIMIT).unwrap(), PointerEvent::Released);
     assert!(pad.tick(40_000).is_err());
     link.stop();
+    let report = link.timing_report().unwrap();
+    assert!(report.contains("\"frames\":1"));
+    assert!(report.contains("\"samples\":3"));
+    assert!(report.contains("\"unmatched\":0"));
+    assert!(report.contains("\"unackedFrames\":0"));
+    assert!(!report.contains(&offer.target()));
     panel.dismiss();
     a.shutdown().unwrap();
     b.shutdown().unwrap();
