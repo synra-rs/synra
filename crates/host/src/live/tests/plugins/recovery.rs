@@ -1,6 +1,34 @@
 use super::*;
 use crate::diagnostics::Event;
 
+#[test]
+fn restarting_after_the_first_rename_recovers_the_authorized_version() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let config = profile(&dir, "interrupted-upgrade");
+    let host = Host::start(config.clone())?;
+    let package = plugin_fixture(dir.path(), ID, "1.0.0", &[])?;
+    let fresh = install(&host, &package)?;
+    host.manage_plugin(Consent(fresh.key, vec![]))?;
+    host.manage_plugin(Enable(card(&host, |p| p.approved).key))?;
+    let original = card(&host, |p| p.active);
+    host.shutdown(LIMIT)?;
+
+    let installed = config.directory.join("plugins/acme+note");
+    let backup = config
+        .directory
+        .join(".install-staging/previous-@acme_note");
+    fs::rename(&installed, &backup)?;
+    let restarted = Host::start(config)?;
+    let restored = card(&restarted, |p| p.active);
+    assert!(restored.approved && restored.failure.is_none());
+    assert_eq!(restored.key, original.key);
+    assert_eq!(restored.version, "1.0.0");
+    assert!(installed.join("manifest.json").is_file());
+    assert!(!backup.exists());
+    restarted.shutdown(LIMIT)?;
+    Ok(())
+}
+
 fn interrupt(config: &HostConfig) -> Result<()> {
     for _ in 0..synra_observe::crash::SAFE_MODE_THRESHOLD {
         let mut owner = Profile::claim(config.clone())?.unwrap();

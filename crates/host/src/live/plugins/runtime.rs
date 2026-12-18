@@ -47,6 +47,12 @@ impl Manager {
             pending: None,
             failures: Default::default(),
         };
+        // Repair the filesystem before any guest loads. This does not change
+        // trust, enablement or the safe-mode decision for this boot.
+        match synra_core::install::recover_replacements(&manager.db, &manager.root) {
+            Ok(issues) => manager.failures.extend(issues),
+            Err(_) => state.journal.record(super::super::Event::PluginFailed),
+        }
         if state.plugins_paused {
             return Ok(manager);
         }
@@ -55,6 +61,9 @@ impl Manager {
                 break;
             }
             let id = PluginId::try_from(row.plugin_id)?;
+            if manager.failures.contains_key(&id) {
+                continue;
+            }
             if let Err(error) = manager.activate(state, &id) {
                 manager.failures.insert(id, error.to_string());
             }
