@@ -74,7 +74,7 @@ private suspend fun MobileHost.reviewDocument(resolver: ContentResolver, uri: Ur
     require(uri.scheme == ContentResolver.SCHEME_CONTENT)
     val token = beginPackage()
     try {
-        checkNotNull(resolver.openInputStream(uri)).use { readPackage(token, it) }
+        readProvider({ signal -> resolver.openDocument(uri, signal) }) { readPackage(token, it) }
         currentCoroutineContext().ensureActive()
         checking()
         currentCoroutineContext().ensureActive()
@@ -86,15 +86,4 @@ private suspend fun MobileHost.reviewDocument(resolver: ContentResolver, uri: Ur
 
 internal suspend fun MobileHost.readPackage(token: String, source: InputStream) {
     source.forEachChunk { appendPackage(token, it) }
-}
-
-internal suspend inline fun InputStream.forEachChunk(write: (ByteArray) -> Unit) {
-    val buffer = ByteArray(64 * 1024)
-    while (true) {
-        currentCoroutineContext().ensureActive()
-        val size = read(buffer)
-        if (size < 0) return
-        check(size > 0)
-        write(if (size == buffer.size) buffer else buffer.copyOf(size))
-    }
 }

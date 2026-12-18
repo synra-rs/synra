@@ -18,18 +18,23 @@ internal suspend fun Panel.readSelection(
     require(uri.scheme == ContentResolver.SCHEME_CONTENT)
     val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
     var declared: Long? = null
-    val label = resolver.query(uri, columns, null, null, null)?.use { cursor ->
-        check(cursor.moveToFirst())
-        val size = cursor.getColumnIndex(OpenableColumns.SIZE)
-        if (size >= 0 && !cursor.isNull(size)) {
-            declared = cursor.getLong(size).takeIf { it >= 0 }
-            require((declared ?: 0) <= picker.limit.toLong())
-        }
-        cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
-    }
-    require(!label.isNullOrBlank() && label.toByteArray().size <= 180)
+    var label: String? = null
     var bytes = 0L
-    checkNotNull(resolver.openInputStream(uri)).use { input ->
+    readProvider({ signal ->
+        label = resolver.query(uri, columns, null, null, null, signal)?.use { cursor ->
+            check(cursor.moveToFirst())
+            val size = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (size >= 0 && !cursor.isNull(size)) {
+                declared = cursor.getLong(size).takeIf { it >= 0 }
+                require((declared ?: 0) <= picker.limit.toLong())
+            }
+            cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+        }
+        val name = label
+        require(!name.isNullOrBlank() && name.toByteArray().size <= 180)
+        signal.throwIfCanceled()
+        resolver.openDocument(uri, signal)
+    }) { input ->
         input.forEachChunk { chunk ->
             appendFile(picker.token, chunk)
             bytes += chunk.size
@@ -37,5 +42,5 @@ internal suspend fun Panel.readSelection(
     }
     currentCoroutineContext().ensureActive()
     check(declared == null || bytes == declared)
-    return finishFile(picker.token, label)
+    return finishFile(picker.token, checkNotNull(label))
 }
