@@ -26,12 +26,35 @@ fn activate(main: Main, tabs: usize, cx: &mut AsyncApp) -> Result<()> {
     key(main, "enter", cx)
 }
 
+async fn toggle_alerts(main: Main, enabled: bool, cx: &mut AsyncApp) -> Result<()> {
+    // Back, sign-in toggle, refresh, Windows settings, receipt alerts.
+    activate(main, 5, cx)?;
+    until(cx, "receipt alert setting", |cx| {
+        main.read_with(cx, |v, _| {
+            !v.system.receipts.saving()
+                && !v.system.receipts.save_failed
+                && v.live.snapshot.as_ref().unwrap().notify_on_receive() == enabled
+        })
+    })
+    .await
+}
+
+pub(super) async fn enable_alerts(main: Main, cx: &mut AsyncApp) -> Result<()> {
+    key(main, "ctrl-4", cx)?;
+    activate(main, 1, cx)?;
+    status(main, Status::Absent, cx).await?;
+    toggle_alerts(main, true, cx).await?;
+    language::capture(main, "system-alerts.png", cx)?;
+    key(main, "escape", cx)
+}
+
 pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     activate(main, 1, cx)?;
     status(main, Status::Absent, cx).await?;
     activate(main, 2, cx)?;
     status(main, Status::Registered, cx).await?;
     language::capture(main, "system-en.png", cx)?;
+    toggle_alerts(main, false, cx).await?;
     key(main, "escape", cx)?;
     ensure!(!main.read_with(cx, |v, _| v.settings.system)?);
     activate(main, 1, cx)?;

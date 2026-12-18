@@ -22,6 +22,7 @@ pub struct Snapshot {
     /// A recent endpoint is a dial hint, not proof of a connection or trust.
     pub nearby: Arc<HashSet<DeviceId>>,
     pub transfers: Arc<[Transfer]>,
+    pub(super) alerts: super::transfers::Alerts,
     pub plugins: Arc<super::plugins::PluginLibrary>,
     pub pairing: Option<Pairing>,
     pub pointer: Option<crate::PointerSession>,
@@ -64,6 +65,7 @@ impl Snapshot {
                 host.pairing(),
             )
         };
+        let (transfers, alerts) = state.transfers.view();
         Ok(Self {
             epoch,
             revision,
@@ -76,7 +78,8 @@ impl Snapshot {
                 .count(),
             devices: devices.into(),
             nearby: Arc::new(nearby),
-            transfers: state.transfers.snapshot(),
+            transfers,
+            alerts,
             plugins: state.library.lock().clone(),
             pairing: desk.pending(),
             pointer: state.pointer_snapshot(),
@@ -155,12 +158,13 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
         let revision = previous.revision + 1;
         if !state.devices_dirty.swap(false, Ordering::AcqRel) {
             // Progress never requires a full SQLite query or device-list rebuild.
-            let transfers = state.transfers.snapshot();
+            let (transfers, alerts) = state.transfers.view();
             let pointer = state.pointer_snapshot();
             hub.lock().publish(Snapshot {
                 pointer,
                 revision,
                 transfers,
+                alerts,
                 plugins: state.library.lock().clone(),
                 ..(*previous).clone()
             });
@@ -176,17 +180,21 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
         if failed {
             state.journal.record(Event::DeviceRead);
         }
-        let next = read.unwrap_or_else(|_| Snapshot {
-            revision,
-            devices: Arc::default(),
-            paired_count: 0,
-            nearby: Arc::default(),
-            transfers: state.transfers.snapshot(),
-            plugins: state.library.lock().clone(),
-            pairing: None,
-            pointer: state.pointer_snapshot(),
-            notice: Some(Event::DeviceRead),
-            ..(*previous).clone()
+        let next = read.unwrap_or_else(|_| {
+            let (transfers, alerts) = state.transfers.view();
+            Snapshot {
+                revision,
+                devices: Arc::default(),
+                paired_count: 0,
+                nearby: Arc::default(),
+                transfers,
+                alerts,
+                plugins: state.library.lock().clone(),
+                pairing: None,
+                pointer: state.pointer_snapshot(),
+                notice: Some(Event::DeviceRead),
+                ..(*previous).clone()
+            }
         });
         hub.lock().publish(next);
         if changed && let Err(error) = state.events.notify_devices_changed(previous.local_id) {

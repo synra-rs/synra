@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use parking_lot::{Condvar, Mutex};
 use synra_core::supervisor::Cancellation;
 
-use super::{DeviceId, RequestId, Transfer, TransferAction, TransferState};
+use super::{Alerts, DeviceId, RequestId, Transfer, TransferAction, TransferState};
 use anyhow::{Result, ensure};
 use std::{sync::Arc, time::Instant};
 
@@ -16,8 +16,8 @@ struct Entry {
     socket: Cancellation,
 }
 
-#[derive(Default)]
 struct Ledger {
+    alerts: Alerts,
     active: Vec<Entry>,
     recent: VecDeque<Transfer>,
 }
@@ -29,9 +29,13 @@ pub(crate) struct Desk {
 }
 
 impl Desk {
-    pub(in crate::live) fn new(dirty: async_channel::Sender<()>) -> Self {
+    pub(in crate::live) fn new(dirty: async_channel::Sender<()>, alerts: Alerts) -> Self {
         Self {
-            ledger: Mutex::default(),
+            ledger: Mutex::new(Ledger {
+                alerts,
+                active: Vec::new(),
+                recent: VecDeque::new(),
+            }),
             changed: Condvar::new(),
             dirty,
         }
@@ -42,14 +46,24 @@ impl Desk {
     }
 
     pub(in crate::live) fn snapshot(&self) -> Arc<[Transfer]> {
+        self.view().0
+    }
+
+    pub(super) fn set_alerts(&self, enabled: bool) {
+        self.ledger.lock().alerts.set(enabled);
+        self.notify();
+    }
+
+    pub(in crate::live) fn view(&self) -> (Arc<[Transfer]>, Alerts) {
         let ledger = self.ledger.lock();
-        ledger
+        let rows = ledger
             .active
             .iter()
             .map(|e| &e.row)
             .chain(ledger.recent.iter())
             .cloned()
-            .collect()
+            .collect();
+        (rows, ledger.alerts)
     }
 
     pub(super) fn peer(&self, id: RequestId) -> Option<DeviceId> {
@@ -189,6 +203,7 @@ impl Desk {
             _ => Failed,
         };
         let status = row.status;
+        ledger.alerts.finished(&row);
         ledger.recent.push_front(row);
         ledger.recent.truncate(RECENT);
         drop(ledger);

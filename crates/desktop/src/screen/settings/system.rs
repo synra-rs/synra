@@ -1,3 +1,4 @@
+mod receipts;
 use super::*;
 use crate::resident::login::{Action, Status};
 use synra_host::Language;
@@ -25,10 +26,7 @@ impl Workspace {
         let heading = row()
             .gap(px(12.))
             .child(title(ui, lang.text("系统入口", "Windows integration")))
-            .child(ui.status(
-                lang.text("当前 Windows 用户", "Current Windows user"),
-                Tone::Accent,
-            ))
+            .child(ui.status(lang.text("当前用户", "Current user"), Tone::Accent))
             .child(div().flex_1())
             .child(
                 ui.button(
@@ -102,6 +100,8 @@ impl Workspace {
             .child(heading)
             .child(rule(ui))
             .child(self.login_controls(lang, cx))
+            .child(rule(ui))
+            .child(self.receipt_controls(lang, controls.tray, cx))
             .child(rule(ui))
             .child(tray)
             .child(rule(ui))

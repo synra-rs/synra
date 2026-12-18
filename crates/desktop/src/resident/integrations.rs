@@ -21,6 +21,7 @@ use super::Signals;
 use callbacks::{Callbacks, Routes};
 
 pub struct Integrations {
+    pub(super) tray_id: uuid::Uuid,
     callbacks: Arc<Callbacks>,
     language: Cell<Language>,
     tray: RefCell<Option<TrayIcon>>,
@@ -28,10 +29,11 @@ pub struct Integrations {
 }
 
 impl Integrations {
-    pub fn new(signals: Signals, language: Language) -> Self {
+    pub fn new(tray_id: uuid::Uuid, signals: Signals, language: Language) -> Self {
         let key = shortcut();
         let callbacks = Callbacks::new(signals, key);
         let entries = Self {
+            tray_id,
             callbacks,
             language: Cell::new(language),
             tray: RefCell::default(),
@@ -62,6 +64,7 @@ impl Integrations {
         self.clear();
         let (menu, show, quit) = make_menu(self.language.get())?;
         let builder = TrayIconBuilder::new()
+            .with_guid(self.tray_id.as_u128())
             .with_icon(icon()?)
             .with_tooltip("Synra")
             .with_menu_on_left_click(false)
@@ -74,7 +77,7 @@ impl Integrations {
         let tray = builder.build()?;
         // The backend may succeed without Explorer and wait for TaskbarCreated.
         // Confirm the shell actually knows us before enabling close-to-tray.
-        verify(&tray)?;
+        verify(&tray, self.tray_id)?;
         *self.tray.borrow_mut() = Some(tray);
         self.callbacks.bind(Some(routes));
         Ok(())
@@ -102,7 +105,7 @@ impl Integrations {
         self.tray
             .borrow()
             .as_ref()
-            .is_some_and(|tray| verify(tray).is_ok())
+            .is_some_and(|tray| verify(tray, self.tray_id).is_ok())
     }
 
     pub fn clear(&self) {
@@ -121,9 +124,9 @@ fn make_menu(
     Ok((menu, show.id().clone(), quit.id().clone()))
 }
 
-fn verify(tray: &TrayIcon) -> Result<()> {
+fn verify(tray: &TrayIcon, id: uuid::Uuid) -> Result<()> {
     if tray.rect().is_none() {
-        tray.set_tooltip(Some("Synra"))?;
+        super::receipts::probe(id)?;
     }
     Ok(())
 }

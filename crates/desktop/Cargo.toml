@@ -21,10 +21,11 @@ synra-ui.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
+uuid = { version = "1", features = ["v5"] }
 global-hotkey = "0.8"
 raw-window-handle = "0.6"
 tray-icon = { version = "0.25", default-features = false }
-winsafe = { version = "0.0.29", features = ["user", "advapi"] }
+winsafe = { version = "0.0.29", features = ["user", "advapi", "shell"] }
 interprocess = "2.4.5"
 widestring = "1"
 serde = { version = "1", features = ["derive"] }

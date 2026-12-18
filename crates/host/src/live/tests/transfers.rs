@@ -7,6 +7,8 @@ use synra_store::sqlite::now_ms;
 use super::*;
 use crate::{RequestId, Transfer, TransferAction as Act, TransferState::*};
 
+mod alerts;
+
 fn pending(host: &Host) -> Transfer {
     wait(host, |s| {
         s.transfers.iter().any(|row| row.status == Pending)
@@ -68,13 +70,14 @@ fn approval_is_single_use_and_only_verified_bytes_survive() -> Result<()> {
     let peer = b.snapshot().local_id;
     thread::scope(|scope| -> Result<()> {
         let send = scope.spawn(|| a.send_loopback_fixture(peer, &file));
+        let baseline = b.snapshot();
         let first = pending(&b);
         assert_eq!(&*first.file_name, "资料.txt");
         assert_eq!(first.total, data.len() as u64);
         assert!(!inbox.exists());
         b.transfer(Act::Decline(first.id))?;
         assert!(send.join().unwrap().is_err());
-        until(&b, first.id, Declined);
+        assert!(!until(&b, first.id, Declined).has_new_receipt_since(&baseline));
         let send = scope.spawn(|| a.send_loopback_fixture(peer, &file));
         let next = pending(&b);
         assert_ne!(first.id, next.id);
@@ -86,6 +89,8 @@ fn approval_is_single_use_and_only_verified_bytes_survive() -> Result<()> {
         assert!(b.transfer(Act::Accept(next.id)).is_err());
         send.join().unwrap()?;
         let done = until(&b, next.id, Received);
+        assert!(done.has_new_receipt_since(&before));
+        assert!(!done.has_new_receipt_since(&done));
         assert!(Arc::ptr_eq(&before.devices, &done.devices));
         assert_eq!(done.transfers[0].received, next.total);
         assert_eq!(files(&inbox), vec![data]);
@@ -124,6 +129,7 @@ fn same_name_never_overwrites_and_restart_only_resets_the_history() -> Result<()
 fn corrupted_block_is_rejected_without_confirming_or_retaining_the_file() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (a, b) = hosts(&dir)?;
+    let before = b.snapshot();
     let file = dir.path().join("report.txt");
     fs::write(&file, b"original")?;
     let mut link = a.fixture_link(b.snapshot().local_id)?;
@@ -147,6 +153,7 @@ fn corrupted_block_is_rejected_without_confirming_or_retaining_the_file() -> Res
         Some(synra_core::Message::Abort)
     );
     let failed = until(&b, task.id, Failed);
+    assert!(!failed.has_new_receipt_since(&before));
     assert!(failed.transfers[0].saved_path.is_none());
     assert!(files(&dir.path().join("receiver/inbox")).is_empty());
     Ok(())

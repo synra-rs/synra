@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result, ensure};
 use parking_lot::Mutex;
-use synra_store::{SynraDb, sqlite::now_ms};
+use synra_store::{ConfigRow, sqlite::now_ms};
 
 use super::{Event, Host, Language, Locale, StartupPreferences, locale};
 
@@ -52,8 +52,7 @@ pub(super) struct Appearance {
 }
 
 impl Appearance {
-    pub(super) fn load(db: &SynraDb, startup: StartupPreferences) -> Result<Self> {
-        let rows = db.config()?;
+    pub(super) fn load(rows: &[ConfigRow], startup: StartupPreferences) -> Self {
         let stored = |key: &str| {
             rows.iter()
                 .find(|row| row.key == key)
@@ -67,12 +66,12 @@ impl Appearance {
             .locale
             .or_else(|| Locale::parse(&stored(locale::KEY)?))
             .unwrap_or_default();
-        Ok(Self {
+        Self {
             mode: Mutex::new(mode),
             startup,
             locale: Mutex::new(locale),
             system_dark: AtomicBool::new(startup.system_dark),
-        })
+        }
     }
 
     pub(super) fn language(&self) -> Language {

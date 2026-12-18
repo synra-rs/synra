@@ -4,6 +4,7 @@ mod instance;
 mod integrations;
 pub(crate) mod login;
 mod native;
+pub(crate) mod receipts;
 mod signals;
 mod window;
 
@@ -49,6 +50,7 @@ impl Resident {
         #[cfg(feature = "smoke")]
         let conflict = checks::exit::prepare()?;
         let entries = Integrations::new(
+            self.instance.tray_id,
             self.signals.clone(),
             cx.update(|cx| crate::language::language(cx)),
         );

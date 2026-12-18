@@ -1,6 +1,8 @@
 mod appearance;
 mod navigation;
 mod plugins;
+#[cfg(windows)]
+mod receipts;
 mod settings;
 #[cfg(windows)]
 mod system;

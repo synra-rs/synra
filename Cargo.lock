@@ -6024,6 +6024,7 @@ dependencies = [
  "sys-locale",
  "tempfile",
  "tray-icon",
+ "uuid",
  "widestring",
  "winreg",
  "winsafe",

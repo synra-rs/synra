@@ -29,7 +29,9 @@ impl Host {
         let db_path = directory.join(DB_FILE_NAME);
         let mut db = SynraDb::open(&db_path)?;
         db.migrate()?;
-        let appearance = Arc::new(Appearance::load(&db, startup)?);
+        let rows = db.config()?;
+        let appearance = Arc::new(Appearance::load(&rows, startup));
+        let alerts = transfers::Alerts::load(&rows);
         let os = std::env::consts::OS;
         let first_start = db.identity()?.is_none();
         let mut identity = Identity::load(&db, os, now_ms())?;
@@ -99,7 +101,7 @@ impl Host {
             discovery: Arc::new(Mutex::new(discovery)),
             deadline: Arc::new(AtomicI64::new(0)),
             stop,
-            transfers: transfers::Desk::new(dirty.clone()),
+            transfers: transfers::Desk::new(dirty.clone(), alerts),
             library: Mutex::default(),
             devices_dirty,
             dirty,

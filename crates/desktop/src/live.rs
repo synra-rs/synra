@@ -76,6 +76,8 @@ impl Workspace {
                             }
                         }
                         #[cfg(windows)]
+                        this.follow_receipts(&snapshot, cx);
+                        #[cfg(windows)]
                         if let Some(controls) = &this.controls
                             && new_prompt(this.live.snapshot.as_deref(), &snapshot)
                         {
