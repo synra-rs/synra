@@ -86,6 +86,10 @@ try {
         cargo test --locked -p synra-desktop --features smoke -- live::surface_tests::shortcut_review --ignored --test-threads=1
         Assert-PluginStep 'GPUI shortcut consent'
     }
+    if (!$HostOnly -and $Name -eq 'starter') {
+        cargo test --locked -p synra-mobile --lib tests::starter:: -- --ignored --test-threads=1
+        Assert-PluginStep 'Starter mobile attachment delivery'
+    }
     if (!$HostOnly -and $IsWindows -and $Name -eq 'starter') {
         cargo test --locked -p synra-desktop --features smoke -- live::surface_tests::approval:: --ignored --test-threads=1
         Assert-PluginStep 'GPUI action consent'

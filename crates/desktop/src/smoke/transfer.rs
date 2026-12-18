@@ -80,6 +80,22 @@ pub(super) async fn run(
     })?;
     ensure!(std::fs::read(path.unwrap())? == data.as_bytes());
     draw(cx, "received.png")?;
+    super::activate(view, cx, &key, 1)?;
+    until(view, cx, "browse saved attachments", |v| {
+        v.live.inbox.as_ref().is_some_and(|i| !i.busy())
+    })
+    .await?;
+    ensure!(
+        view.read_with(cx, |v, _| v.live.inbox.as_ref().is_some_and(|i| {
+            i.files
+                .iter()
+                .any(|f| f.name.as_ref() == "项目笔记.txt" && f.size == data.len() as u64)
+        }))?,
+        "saved attachment missing"
+    );
+    draw(cx, "inbox.png")?;
+    key(cx, "escape")?;
+    ensure!(view.read_with(cx, |v, _| v.live.inbox.is_none() && v.page == Page::Home)?);
     println!(
         "OK: home navigation, keyboard refusal, explicit approval, verified attachment and history"
     );

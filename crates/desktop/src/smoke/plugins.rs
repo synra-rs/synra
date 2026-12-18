@@ -83,7 +83,16 @@ pub(super) async fn run(
                     .is_some_and(|s| s.plugins.review.is_none())
         })?;
         if !installed {
-            return super::activate(view, cx, &key, steps);
+            // Home plugin actions follow the inbox shortcut, except when a
+            // live transfer replaces it with the pending decision controls.
+            let inbox = view.read_with(cx, |v, _| {
+                v.page == Page::Home
+                    && v.live
+                        .snapshot
+                        .as_ref()
+                        .is_some_and(|s| s.transfers.iter().all(|task| !task.status.active()))
+            })?;
+            return super::activate(view, cx, &key, steps + usize::from(inbox));
         }
         view.update(cx, |v, w, cx| v.focus_page(w, cx))?;
         for _ in 0..12 {

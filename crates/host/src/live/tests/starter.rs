@@ -10,6 +10,7 @@ use smol::block_on;
 
 mod applications;
 mod approval;
+mod files;
 mod selection;
 mod timeout;
 

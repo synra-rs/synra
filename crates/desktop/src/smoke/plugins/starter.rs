@@ -20,6 +20,12 @@ pub(super) async fn run(
     let view = prepare_guest(cx).await?;
     draw(cx, "starter-computers.png")?;
     click(cx, 3)?;
+    ready(view, cx, "Starter file recipients", |_| true).await?;
+    ensure!(view.read_with(cx, |v, _| has_text(v, 100, "Pocket"))?);
+    draw(cx, "starter-files.png")?;
+    click(cx, 3)?;
+    ready(view, cx, "Starter file back", |_| true).await?;
+    click(cx, 4)?;
     ready(view, cx, "Starter selection", |_| true).await?;
     ensure!(
         view.read_with(cx, |v, _| has_text(v, 20, "Pocket"))?,
@@ -48,7 +54,7 @@ pub(super) async fn run(
         && !has_text(v, 20, "Pocket")
         && v.plugins.editors.get(26).is_none())?);
     external::remove_peer(view, peer, cx).await?;
-    click(cx, 3)?;
+    click(cx, 4)?;
     ready(view, cx, "Starter reselect", |_| true).await?;
     click(cx, 4)?;
     until(view, cx, "Starter awaiting absent guest", |v| {
