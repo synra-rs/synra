@@ -34,8 +34,8 @@ pub(super) fn capture(main: Main, name: &str, cx: &mut AsyncApp) -> Result<()> {
 pub(super) async fn keyboard(main: Main, cx: &mut AsyncApp) -> Result<()> {
     applied(main, Locale::System, cx).await?;
     main.update(cx, |v, w, cx| v.focus_page(w, cx))?;
-    // Walk past Windows integration, then the theme and language choices.
-    for _ in 0..7 {
+    // Walk past Windows integration and publisher keys, then the theme and language choices.
+    for _ in 0..8 {
         key(main, "tab", cx)?;
     }
     key(main, "enter", cx)?;
@@ -51,6 +51,7 @@ pub(super) async fn keyboard(main: Main, cx: &mut AsyncApp) -> Result<()> {
     .await?;
     capture(main, "settings-en.png", cx)?;
     super::system::exercise(main, cx).await?;
+    super::publishers::exercise(main, cx).await?;
     main.update(cx, |v, w, cx| v.open_diagnostics(w, cx))?;
     capture(main, "diagnostics-en.png", cx)?;
     main.update(cx, |_, w, _| w.resize(original))?;
@@ -58,7 +59,10 @@ pub(super) async fn keyboard(main: Main, cx: &mut AsyncApp) -> Result<()> {
     main.update(cx, |v, _, cx| {
         v.choose_locale(Locale::Fixed(Language::Chinese), cx)
     })?;
-    applied(main, Locale::Fixed(Language::Chinese), cx).await
+    applied(main, Locale::Fixed(Language::Chinese), cx).await?;
+    settings::activate(main, 2, cx)?;
+    capture(main, "publishers-zh.png", cx)?;
+    key(main, "escape", cx)
 }
 
 pub(super) async fn draft(main: Main, cx: &mut AsyncApp) -> Result<()> {

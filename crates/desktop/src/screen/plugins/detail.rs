@@ -163,9 +163,7 @@ impl Workspace {
                 card.signer.as_ref().map(|key| key.fingerprint.as_str()),
             ))
             .when_some(card.signer.as_ref(), |el, signer| {
-                el.when(!self.live.recovery.plugins_paused(), |el| {
-                    el.child(self.signer_controls(card, signer, cx))
-                })
+                el.child(self.signer_controls(signer, cx))
             })
             .when_some(card.source.as_ref(), |el, source| {
                 el.child(path(

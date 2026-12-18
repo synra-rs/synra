@@ -70,3 +70,35 @@ fn recovery_preserves_consent_and_requires_restart_to_run_guests() -> Result<()>
     owner.finish_desktop()?;
     Ok(())
 }
+
+#[test]
+fn publisher_keys_are_visible_but_read_only_during_safe_mode() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let config = profile(&dir, "safe-keys");
+    let host = Host::start(config.clone())?;
+    let package = crate::signed_fixture(dir.path(), ID, &[], false)?;
+    let signer = install(&host, &package)?.signer.unwrap();
+    host.shutdown(LIMIT)?;
+    interrupt(&config)?;
+    let mut owner = Profile::claim(config)?.unwrap();
+    assert_eq!(owner.begin_desktop(), Recovery::SafeMode);
+    let safe = owner.start()?;
+    let snapshot = wait(&safe, |s| s.plugins.ready);
+    assert_eq!(&snapshot.plugins.publishers[0], &signer);
+    assert!(
+        safe.manage_plugin(Publisher(
+            snapshot.plugins.publisher_request,
+            signer,
+            crate::KeyDecision::Trusted
+        ))
+        .is_err()
+    );
+    let after = wait(&safe, |s| s.plugins.revision > snapshot.plugins.revision);
+    assert_eq!(
+        after.plugins.publishers[0].decision,
+        crate::KeyDecision::Seen
+    );
+    safe.shutdown(LIMIT)?;
+    owner.finish_desktop()?;
+    Ok(())
+}

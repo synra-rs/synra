@@ -3,6 +3,7 @@ pub(super) mod exit;
 mod incoming;
 mod language;
 mod packages;
+mod publishers;
 mod recovery;
 mod settings;
 mod system;

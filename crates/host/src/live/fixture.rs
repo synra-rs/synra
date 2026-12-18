@@ -1,4 +1,7 @@
 //! Drive the real transfer protocol from a test peer, with no production file picker.
+mod signed;
+pub use signed::signed_fixture;
+
 use std::{
     path::Path,
     time::{Duration, Instant},

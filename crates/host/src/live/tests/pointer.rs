@@ -150,3 +150,37 @@ fn cancelling_capture_releases_a_real_guest_drag_without_a_guest_up() -> Result<
     assert!(events.try_recv().is_err());
     Ok(())
 }
+
+#[test]
+fn revoking_the_signing_key_stops_an_active_drag_and_releases_input() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (a, b) = hosts(&dir)?;
+    let events = b.record_pointer()?;
+    let package = crate::signed_fixture(dir.path(), ID, &[CAP], false)?;
+    let installed = plugins::install(&b, &package)?;
+    b.manage_plugin(PluginAction::Consent(installed.key, vec![CAP.into()]))?;
+    let approved = plugins::card(&b, |p| p.approved);
+    b.manage_plugin(PluginAction::Enable(approved.key))?;
+    let active = plugins::card(&b, |p| p.active);
+    discover(&a, &b)?;
+    let probe = a.probe_pointer(&b, ID)?;
+    let id = session(&b, PointerPhase::Pending);
+    b.pointer(PointerAction::Accept(id))?;
+    until_status(&probe, "active")?;
+    assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Created);
+    probe.frame(&[Command::LeftDown])?;
+    assert_eq!(
+        events.recv_timeout(LIMIT)?,
+        PointerEvent::Applied(Command::LeftDown)
+    );
+    b.manage_plugin(PluginAction::Publisher(
+        b.snapshot().plugins.publisher_request,
+        active.signer.unwrap(),
+        crate::KeyDecision::Revoked,
+    ))?;
+    assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Released);
+    assert_eq!(session(&b, PointerPhase::Ended), id);
+    until_status(&probe, "ended")?;
+    assert!(probe.frame(&[Command::LeftClick]).is_err());
+    Ok(())
+}

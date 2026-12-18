@@ -1,11 +1,11 @@
 //! Publisher identity is independent from permission to run any plugin.
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use synra_protocol::PluginId;
 use synra_store::{
     ActiveVersion, PublisherRow, TRUST_REVOKED, TRUST_SEEN, TRUST_TRUSTED, sqlite::now_ms,
 };
 
-use super::Manager;
+use super::{Manager, State};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SigningKey {
@@ -21,22 +21,34 @@ pub enum KeyDecision {
     Revoked,
 }
 
+impl From<&PublisherRow> for SigningKey {
+    fn from(row: &PublisherRow) -> Self {
+        Self {
+            publisher: row.publisher_id.clone(),
+            fingerprint: row.fingerprint.clone(),
+            decision: match row.trust.as_str() {
+                TRUST_TRUSTED => KeyDecision::Trusted,
+                TRUST_REVOKED => KeyDecision::Revoked,
+                _ => KeyDecision::Seen,
+            },
+        }
+    }
+}
+
 impl SigningKey {
-    pub(super) fn read(publishers: &[PublisherRow], version: &ActiveVersion) -> Option<Self> {
-        let fingerprint = version.fingerprint.clone()?;
-        let publisher = version.publisher_id.clone()?;
-        let row = publishers
-            .iter()
-            .find(|p| p.publisher_id == publisher && p.fingerprint == fingerprint);
-        let decision = match row.map(|p| p.trust.as_str()) {
-            Some(TRUST_TRUSTED) => KeyDecision::Trusted,
-            Some(TRUST_REVOKED) => KeyDecision::Revoked,
-            _ => KeyDecision::Seen,
-        };
+    pub(super) fn read(publishers: &[Self], version: &ActiveVersion) -> Option<Self> {
+        let publisher = version.publisher_id.as_ref()?;
+        let fingerprint = version.fingerprint.as_ref()?;
+        // SynraDb::publishers orders records by publisher ID.
+        if let Ok(index) = publishers.binary_search_by(|key| key.publisher.cmp(publisher))
+            && &publishers[index].fingerprint == fingerprint
+        {
+            return Some(publishers[index].clone());
+        }
         Some(Self {
-            publisher,
-            fingerprint,
-            decision,
+            publisher: publisher.clone(),
+            fingerprint: fingerprint.clone(),
+            decision: KeyDecision::Seen,
         })
     }
 }
@@ -44,18 +56,22 @@ impl SigningKey {
 impl Manager {
     pub(super) fn publisher(
         &mut self,
-        id: &PluginId,
+        state: &State,
         expected: &SigningKey,
         decision: KeyDecision,
     ) -> Result<()> {
-        let version = self
-            .db
-            .active_plugin(id.as_str())?
-            .context("没有可用的安装版本")?;
         let publishers = self.db.publishers()?;
         ensure!(
-            SigningKey::read(&publishers, &version).as_ref() == Some(expected),
+            publishers
+                .iter()
+                .any(|row| row.publisher_id == expected.publisher
+                    && SigningKey::from(row) == *expected),
             "签名信息已变化，请重新核对指纹"
+        );
+        ensure!(
+            decision != expected.decision
+                && (decision != KeyDecision::Trusted || expected.decision == KeyDecision::Seen),
+            "请先核对并重置原有决定"
         );
         let trust = match decision {
             KeyDecision::Seen => TRUST_SEEN,
@@ -67,6 +83,12 @@ impl Manager {
                             && row.fingerprint != expected.fingerprint
                             && row.trust == TRUST_TRUSTED),
                     "该发布者已有其他受信任密钥，请先取消原密钥的信任"
+                );
+                ensure!(
+                    !publishers
+                        .iter()
+                        .any(|p| p.fingerprint == expected.fingerprint && p.trust == TRUST_REVOKED),
+                    "该密钥已被吊销"
                 );
                 TRUST_TRUSTED
             }
@@ -94,6 +116,9 @@ impl Manager {
             "找不到对应的签名密钥"
         );
         // Retire every live instance before doing any further fallible I/O.
+        if !affected.is_empty() {
+            state.stop_pointer_if(|request| affected.contains(&request.plugin_id));
+        }
         for id in &affected {
             self.retire(id, false);
         }

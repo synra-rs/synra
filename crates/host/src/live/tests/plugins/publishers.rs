@@ -1,44 +1,8 @@
-use std::path::PathBuf;
-
-use base64::{Engine, engine::general_purpose::STANDARD};
-use ed25519_dalek::{Signer, SigningKey};
-use synra_core::{install::package_directory, transfer::ObjectDigest};
-use synra_plugin_api::publisher::{ALGORITHM, Digests, SIGNATURE_VERSION, SigningSubject};
-
 use super::*;
 use crate::KeyDecision;
 
-fn signed(root: &Path, id: &str, corrupt: bool) -> Result<PathBuf> {
-    let source = tempfile::tempdir_in(root)?;
-    let manifest = serde_json::json!({
-        "id":id,"version":"1.0.0","title":"Notes","publisher":{"id":"@acme"},
-        "sdk":{"min":"0.1.0"},"wit":synra_plugin_host::host_world(),"capabilities":[],
-        "runtime":{"headless":{"artifact":"plugin.wasm","stateful":false}}
-    })
-    .to_string();
-    let wasm = synra_testkit::component::inert_component().map_err(anyhow::Error::msg)?;
-    let mut artifacts = Digests::new();
-    artifacts.insert("plugin.wasm", ObjectDigest::of(&wasm).as_sri().to_string());
-    let subject = SigningSubject {
-        manifest: synra_plugin_api::manifest_digest(&manifest),
-        artifacts,
-    };
-    let test_key = SigningKey::from_bytes(&[9; 32]);
-    let mut signature = test_key.sign(&subject.canonical_bytes()).to_bytes();
-    if corrupt {
-        signature[0] ^= 1;
-    }
-    let document = serde_json::json!({
-        "version":SIGNATURE_VERSION,"publisher":{"id":"@acme"},"algorithm":ALGORITHM,
-        "signedAt":"2026-12-17T09:00:00Z","pubkey":STANDARD.encode(test_key.verifying_key().as_bytes()),
-        "subject":subject,"signature":STANDARD.encode(signature)
-    });
-    fs::write(source.path().join("manifest.json"), manifest)?;
-    fs::write(source.path().join("plugin.wasm"), wasm)?;
-    fs::write(source.path().join("signature.json"), document.to_string())?;
-    let path = root.join(format!("{}.synra", RequestId::new()));
-    package_directory(source.path(), &path).map_err(|e| anyhow::anyhow!(e.reason))?;
-    Ok(path)
+fn signed(root: &Path, id: &str, corrupt: bool) -> Result<std::path::PathBuf> {
+    crate::signed_fixture(root, id, &[], corrupt)
 }
 
 #[test]
@@ -86,7 +50,7 @@ fn trusting_a_key_never_grants_execution_and_revocation_stops_every_signed_guest
     let first = install(&host, &signed(dir.path(), ID, false)?)?;
     let signer = first.signer.unwrap();
     assert_eq!(signer.decision, Seen);
-    let accept = Publisher(first.key, signer, Trusted);
+    let accept = Publisher(host.snapshot().plugins.publisher_request, signer, Trusted);
     host.manage_plugin(accept.clone())?;
     let trusted = card(&host, |p| p.signer.as_ref().unwrap().decision == Trusted);
     assert!(!trusted.approved && !trusted.enabled);
@@ -102,7 +66,11 @@ fn trusting_a_key_never_grants_execution_and_revocation_stops_every_signed_guest
         card(&host, |p| p.key.id == id && p.active);
     }
     let active = card(&host, |p| p.active);
-    host.manage_plugin(Publisher(active.key, active.signer.unwrap(), Revoked))?;
+    host.manage_plugin(Publisher(
+        host.snapshot().plugins.publisher_request,
+        active.signer.unwrap(),
+        Revoked,
+    ))?;
     wait(&host, |s| {
         s.plugins.installed.iter().all(|p| !p.active && !p.enabled)
     });
@@ -114,5 +82,108 @@ fn trusting_a_key_never_grants_execution_and_revocation_stops_every_signed_guest
         host.manage_plugin(Review(signed(dir.path(), "@acme/new", false)?))
             .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn an_uninstalled_publishers_key_remains_manageable_without_replaying_old_confirmations()
+-> Result<()> {
+    use KeyDecision::*;
+    let dir = tempfile::tempdir()?;
+    let config = profile(&dir, "remember");
+    let host = Host::start(config.clone())?;
+    let package = signed(dir.path(), ID, false)?;
+    let plugin = install(&host, &package)?;
+    let signer = plugin.signer.unwrap();
+    let stale = Publisher(
+        host.snapshot().plugins.publisher_request,
+        signer.clone(),
+        Trusted,
+    );
+    host.manage_plugin(Remove(plugin.key))?;
+    let empty = wait(&host, |s| s.plugins.installed.is_empty());
+    assert_eq!(empty.plugins.publishers, std::slice::from_ref(&signer));
+    assert!(host.manage_plugin(stale).is_err());
+    let refreshed = wait(&host, |s| s.plugins.revision > empty.plugins.revision);
+    let mut wrong = signer.clone();
+    wrong.fingerprint.push('0');
+    assert!(
+        host.manage_plugin(Publisher(
+            refreshed.plugins.publisher_request,
+            wrong,
+            Trusted
+        ))
+        .is_err()
+    );
+    let fresh = wait(&host, |s| s.plugins.revision > refreshed.plugins.revision);
+    host.manage_plugin(Publisher(fresh.plugins.publisher_request, signer, Revoked))?;
+    host.shutdown(LIMIT)?;
+
+    let host = Host::start(config)?;
+    let ready = wait(&host, |s| s.plugins.ready);
+    let old_request = ready.plugins.publisher_request;
+    let key = ready.plugins.publishers[0].clone();
+    host.shutdown(LIMIT)?;
+    let host = Host::start(profile(&dir, "remember"))?;
+    let new_session = wait(&host, |s| s.plugins.ready);
+    assert_eq!(new_session.plugins.revision, ready.plugins.revision);
+    assert!(
+        host.manage_plugin(Publisher(old_request, key.clone(), Seen))
+            .is_err()
+    );
+    let ready = wait(&host, |s| s.plugins.revision > new_session.plugins.revision);
+    assert_eq!(key.decision, Revoked);
+    assert!(
+        host.manage_plugin(Publisher(
+            ready.plugins.publisher_request,
+            key.clone(),
+            Trusted
+        ))
+        .is_err()
+    );
+    let blocked = wait(&host, |s| s.plugins.revision > ready.plugins.revision);
+    assert!(host.manage_plugin(Review(package.clone())).is_err());
+    let latest = wait(&host, |s| s.plugins.revision > blocked.plugins.revision);
+    host.manage_plugin(Publisher(latest.plugins.publisher_request, key, Seen))?;
+    let installed = install(&host, &package)?;
+    assert_eq!(installed.signer.unwrap().decision, Seen);
+    assert!(!installed.approved && !installed.enabled);
+    Ok(())
+}
+
+#[test]
+fn revocation_covers_other_publisher_names_using_the_same_key() -> Result<()> {
+    use KeyDecision::*;
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "aliases"))?;
+    let first = install(&host, &signed(dir.path(), ID, false)?)?;
+    let other = install(&host, &signed(dir.path(), "@other/notes", false)?)?;
+    let signer = first.signer.unwrap();
+    let alias = other.signer.unwrap();
+    assert_ne!(signer.publisher, alias.publisher);
+    assert_eq!(signer.fingerprint, alias.fingerprint);
+    host.manage_plugin(Consent(other.key, vec![]))?;
+    let approved = card(&host, |p| p.approved);
+    host.manage_plugin(Enable(approved.key))?;
+    card(&host, |p| p.active);
+    host.manage_plugin(Publisher(
+        host.snapshot().plugins.publisher_request,
+        signer,
+        Revoked,
+    ))?;
+    let blocked = wait(&host, |s| s.plugins.fingerprint_revoked(&alias.fingerprint));
+    assert!(
+        blocked
+            .plugins
+            .installed
+            .iter()
+            .all(|p| !p.active && !p.enabled)
+    );
+    assert!(
+        host.manage_plugin(Publisher(blocked.plugins.publisher_request, alias, Trusted))
+            .is_err()
+    );
+    let stopped = card(&host, |p| p.approved);
+    assert!(host.manage_plugin(Enable(stopped.key)).is_err());
     Ok(())
 }

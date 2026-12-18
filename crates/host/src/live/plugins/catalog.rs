@@ -11,8 +11,19 @@ pub struct PluginLibrary {
     pub revision: u64,
     pub ready: bool,
     pub installed: Vec<PluginCard>,
+    /// A confirmation belongs to this exact publication, even across restarts.
+    pub publisher_request: RequestId,
+    pub publishers: Vec<super::SigningKey>,
     pub review: Option<PackageReview>,
     pub error: Option<String>,
+}
+
+impl PluginLibrary {
+    pub fn fingerprint_revoked(&self, fingerprint: &str) -> bool {
+        self.publishers.iter().any(|key| {
+            key.fingerprint == fingerprint && key.decision == super::KeyDecision::Revoked
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,7 +151,12 @@ impl Manager {
 
     pub(super) fn catalog(&self) -> Result<PluginLibrary> {
         let mut installed = Vec::new();
-        let publishers = self.db.publishers()?;
+        let publishers: Vec<_> = self
+            .db
+            .publishers()?
+            .iter()
+            .map(super::SigningKey::from)
+            .collect();
         for row in self.db.plugins()? {
             let id = PluginId::try_from(row.plugin_id.clone())?;
             let auth = self
@@ -196,6 +212,8 @@ impl Manager {
             revision: 0,
             ready: true,
             installed,
+            publisher_request: RequestId::new(),
+            publishers,
             review: self.pending.as_ref().map(|(card, _)| card.clone()),
             error: None,
         })

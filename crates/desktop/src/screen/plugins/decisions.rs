@@ -33,16 +33,11 @@ impl Workspace {
                 Act::Revoke(target) if target == &key => {
                     Some(lang.text("将停止插件并撤销运行许可和已授予的能力。", "This stops the plugin and revokes all permissions, including permission to run."))
                 }
-                Act::Publisher(target, signer, choice)
-                    if target == &key && card.signer.as_ref() == Some(signer) =>
+                Act::Publisher(request, signer, choice)
+                    if self.live.snapshot.as_ref().is_some_and(|s| s.plugins.publisher_request == *request)
+                       && card.signer.as_ref() == Some(signer) =>
                 {
-                    Some(match choice {
-                        KeyDecision::Trusted => lang.text("请先核对指纹。信任该密钥不会授予插件权限。", "Verify the fingerprint first. Trusting a key grants no plugin permissions."),
-                        KeyDecision::Revoked => {
-                            lang.text("使用此密钥签名的所有插件都将停止，后续启动及安装会被拒绝。", "All plugins signed by this key will stop. Future launches and installs will be blocked.")
-                        }
-                        KeyDecision::Seen => lang.text("将恢复为未设置信任，解除该密钥的信任或吊销决定。", "Clear the trust or revocation decision for this key."),
-                    })
+                    Some(publisher_message(lang, *choice))
                 }
                 _ => None,
             };
@@ -65,18 +60,12 @@ impl Workspace {
                     )));
             }
         }
-        if card
-            .signer
-            .as_ref()
-            .is_some_and(|key| key.decision == KeyDecision::Revoked)
-            && !card.enabled
-        {
-            return actions.child(confirm(
-                lang.text("卸载", "Uninstall"),
-                Act::Remove(key),
-                cx,
-            ));
-        }
+        let key_revoked = card.signer.as_ref().is_some_and(|key| {
+            self.live
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| s.plugins.fingerprint_revoked(&key.fingerprint))
+        });
         if card.enabled {
             actions
                 .child(confirm(
@@ -91,7 +80,7 @@ impl Workspace {
                     Act::Disable(key),
                     cx,
                 ))
-        } else if self.live.recovery.plugins_paused() {
+        } else if key_revoked || self.live.recovery.plugins_paused() {
             actions
                 .child(confirm(
                     lang.text("卸载", "Uninstall"),
@@ -160,7 +149,7 @@ impl Workspace {
     }
 }
 
-fn cancel(cx: &mut Context<Workspace>) -> Stateful<Div> {
+pub(in crate::screen) fn cancel(cx: &mut Context<Workspace>) -> Stateful<Div> {
     let lang = crate::language::language(cx);
     let ui = current(cx);
     ui.button(
@@ -187,4 +176,24 @@ pub(super) fn confirm(
             this.plugins.confirm = Some(action.clone());
             cx.notify();
         }))
+}
+
+pub(in crate::screen) fn publisher_message(
+    lang: synra_host::Language,
+    choice: KeyDecision,
+) -> &'static str {
+    match choice {
+        KeyDecision::Trusted => lang.text(
+            "请先核对指纹。信任该密钥不会授予插件权限。",
+            "Verify the fingerprint first. Trusting a key grants no plugin permissions.",
+        ),
+        KeyDecision::Revoked => lang.text(
+            "使用此密钥签名的所有插件都将停止，后续启动及安装会被拒绝。",
+            "All plugins signed by this key will stop. Future launches and installs will be blocked.",
+        ),
+        KeyDecision::Seen => lang.text(
+            "清除此发布者的信任或吊销决定。已停用的插件仍需手动启用。",
+            "Clear this publisher’s trust or revocation decision. Disabled plugins stay disabled.",
+        ),
+    }
 }

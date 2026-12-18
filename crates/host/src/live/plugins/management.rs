@@ -24,9 +24,15 @@ impl Manager {
             Discard(token) => self.resolve(token, false),
             Install(token) => self.resolve(token, true),
             Refresh => Ok(()),
-            Publisher(key, signer, decision) => {
-                let (id, _, _) = self.current(key)?;
-                self.publisher(&id, &signer, decision)
+            Publisher(request, signer, decision) => {
+                let current = state.library.lock().clone();
+                ensure!(
+                    current.ready
+                        && current.publisher_request == request
+                        && current.publishers.contains(&signer),
+                    "密钥记录已变化，请重新核对"
+                );
+                self.publisher(state, &signer, decision)
             }
             Consent(key, grants) => {
                 let (id, _, enabled) = self.current(key)?;

@@ -9,6 +9,7 @@ use synra_ui::TextField;
 pub(crate) struct Settings {
     #[cfg(windows)]
     pub system: bool,
+    pub publishers: Option<usize>,
     pub diagnostics: Option<Entity<Diagnostics>>,
     pub editor: Option<NameEditor>,
     pub destination: Option<Page>,
@@ -59,6 +60,30 @@ impl Settings {
 }
 
 impl Workspace {
+    pub(crate) fn publisher_page(
+        &mut self,
+        page: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.page != Page::Settings
+            || self.settings.editor.is_some()
+            || self.settings.diagnostics.is_some()
+        {
+            return;
+        }
+        self.plugins.clear_draft();
+        self.plugins.error = None;
+        self.settings.publishers = page;
+        self.focus_page(window, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn back_from_publishers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let target = self.plugins.confirm.as_ref().and(self.settings.publishers);
+        self.publisher_page(target, window, cx);
+    }
+
     pub(crate) fn open_diagnostics(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings.editor.is_some() || self.page != Page::Settings {
             return;

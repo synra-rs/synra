@@ -100,6 +100,12 @@ impl Workspace {
                         {
                             this.plugins.clear_draft();
                         }
+                        if this.settings.publishers.is_none()
+                            && matches!(this.plugins.confirm, Some(synra_host::PluginAction::Publisher(request, ..))
+                                if request != snapshot.plugins.publisher_request)
+                        {
+                            this.plugins.confirm = None;
+                        }
                         this.follow_name(&snapshot, cx);
                         this.live.snapshot = Some(snapshot);
                         cx.notify();

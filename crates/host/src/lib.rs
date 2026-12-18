@@ -9,7 +9,7 @@ pub use live::ApprovedFile;
 pub use live::PointerAction;
 pub use live::diagnostics;
 #[cfg(any(test, feature = "test-peer"))]
-pub use live::fixture::{plugin_fixture, storage_fixture, view_fixture};
+pub use live::fixture::{plugin_fixture, signed_fixture, storage_fixture, view_fixture};
 pub use live::plugins::{
     Capability, KeyDecision, PackageReview, PluginAction, PluginCard, PluginKey, PluginLibrary,
     SendDecision, SendReport, SigningKey,

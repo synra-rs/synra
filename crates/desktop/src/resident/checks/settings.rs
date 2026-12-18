@@ -14,6 +14,14 @@ pub(super) fn key(main: Main, name: &'static str, cx: &mut AsyncApp) -> Result<(
     Ok(())
 }
 
+pub(super) fn activate(main: Main, tabs: usize, cx: &mut AsyncApp) -> Result<()> {
+    main.update(cx, |v, w, cx| v.focus_page(w, cx))?;
+    for _ in 0..tabs {
+        key(main, "tab", cx)?;
+    }
+    key(main, "enter", cx)
+}
+
 fn type_name(main: Main, value: &str, cx: &mut AsyncApp) -> Result<()> {
     main.update(cx, |v, window, cx| {
         v.edit_name(window, cx);

@@ -53,7 +53,8 @@ pub enum PluginAction {
     Enable(PluginKey),
     Disable(PluginKey),
     Remove(PluginKey),
-    Publisher(PluginKey, SigningKey, KeyDecision),
+    /// Bind the decision to the entire list of plugins affected by this key.
+    Publisher(RequestId, SigningKey, KeyDecision),
     Refresh,
 }
 

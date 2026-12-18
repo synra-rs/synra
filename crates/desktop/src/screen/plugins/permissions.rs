@@ -3,9 +3,8 @@ use super::*;
 use synra_host::{KeyDecision, SigningKey};
 
 impl Workspace {
-    pub(super) fn signer_controls(
+    pub(in crate::screen) fn signer_controls(
         &self,
-        card: &PluginCard,
         signer: &SigningKey,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -17,11 +16,36 @@ impl Workspace {
             Trusted => ui.status(lang.text("已信任密钥", "Trusted key"), Tone::Good),
             Revoked => ui.status(lang.text("已吊销密钥", "Revoked key"), Tone::Warning),
         };
-        let controls = row().gap(px(8.)).child(badge);
-        if self.plugins.busy() || self.plugins.confirm.is_some() || self.plugins.draft.is_some() {
+        let mut controls = row().gap(px(8.)).child(badge);
+        let Some(snapshot) = &self.live.snapshot else {
+            return controls;
+        };
+        let library = &snapshot.plugins;
+        let blocked =
+            signer.decision != Revoked && library.fingerprint_revoked(&signer.fingerprint);
+        if blocked {
+            controls = controls.child(ui.status(
+                lang.text("同指纹已吊销", "Fingerprint revoked"),
+                Tone::Warning,
+            ));
+        }
+        if !library.publishers.contains(signer) {
+            return controls.child(ui.status(
+                lang.text(
+                    "指纹未记录，无法更改信任",
+                    "Fingerprint not recorded. Trust unavailable.",
+                ),
+                Tone::Warning,
+            ));
+        }
+        if self.live.recovery.plugins_paused()
+            || self.plugins.busy()
+            || self.plugins.confirm.is_some()
+            || self.plugins.draft.is_some()
+        {
             return controls;
         }
-        let change = |decision| Act::Publisher(card.key.clone(), signer.clone(), decision);
+        let change = |decision| Act::Publisher(library.publisher_request, signer.clone(), decision);
         controls
             .child(div().flex_1())
             .when(signer.decision != Revoked, |el| {
@@ -31,10 +55,12 @@ impl Workspace {
                     cx,
                 ))
             })
-            .child(if signer.decision == Seen {
-                confirm(lang.text("信任密钥", "Trust key"), change(Trusted), cx)
-            } else {
-                confirm(lang.text("重置信任", "Reset trust"), change(Seen), cx)
+            .when(!blocked || signer.decision != Seen, |el| {
+                el.child(if signer.decision == Seen {
+                    confirm(lang.text("信任密钥", "Trust key"), change(Trusted), cx)
+                } else {
+                    confirm(lang.text("重置信任", "Reset trust"), change(Seen), cx)
+                })
             })
     }
 

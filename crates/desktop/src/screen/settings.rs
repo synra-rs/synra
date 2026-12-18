@@ -1,6 +1,7 @@
 //! Profile details and edits for the running host only.
 mod language;
 mod name;
+mod publishers;
 #[cfg(windows)]
 mod system;
 mod theme;
@@ -77,6 +78,9 @@ impl Workspace {
         if self.settings.system {
             return self.system_page(cx);
         }
+        if let Some(page) = self.settings.publishers {
+            return self.publisher_settings(&snapshot.plugins, page, cx);
+        }
         if let Some(log) = &self.settings.diagnostics {
             return panel(ui)
                 .flex_1()
@@ -128,6 +132,16 @@ impl Workspace {
                 )
             },
         );
+        let heading = heading.when(self.settings.editor.is_none(), |el| {
+            el.child(
+                ui.button(
+                    "open-publishers",
+                    lang.text("发布者密钥", "Publisher keys"),
+                    ButtonStyle::Quiet,
+                )
+                .on_click(cx.listener(|this, _, w, cx| this.publisher_page(Some(0), w, cx))),
+            )
+        });
         let page = column()
             .gap(px(if compact { 10. } else { 20. }))
             .px(px(24.))

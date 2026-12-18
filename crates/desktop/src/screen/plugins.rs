@@ -1,5 +1,6 @@
 //! Trusted package management, separate from any guest-rendered view.
 mod decisions;
+pub(super) use decisions::{cancel, publisher_message};
 mod detail;
 mod file;
 mod permissions;
@@ -94,7 +95,7 @@ fn state(lang: synra_host::Language, ui: &Palette, card: &PluginCard) -> Div {
     }
 }
 
-fn command(
+pub(super) fn command(
     id: &'static str,
     label: &'static str,
     style: ButtonStyle,

@@ -2,7 +2,7 @@
 //! use the OS manager and release only keys acquired by this test.
 use super::*;
 use crate::resident::login::{Report, Status};
-use settings::key;
+use settings::{activate, key};
 
 async fn status(main: Main, expected: Status, cx: &mut AsyncApp) -> Result<()> {
     until(cx, "sign-in status", |cx| {
@@ -16,14 +16,6 @@ async fn status(main: Main, expected: Status, cx: &mut AsyncApp) -> Result<()> {
         })
     })
     .await
-}
-
-fn activate(main: Main, tabs: usize, cx: &mut AsyncApp) -> Result<()> {
-    main.update(cx, |v, w, cx| v.focus_page(w, cx))?;
-    for _ in 0..tabs {
-        key(main, "tab", cx)?;
-    }
-    key(main, "enter", cx)
 }
 
 async fn toggle_alerts(main: Main, enabled: bool, cx: &mut AsyncApp) -> Result<()> {
