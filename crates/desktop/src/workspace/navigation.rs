@@ -53,6 +53,14 @@ impl Workspace {
         cx.notify();
     }
 
+    fn reading_pane(&self, window: &Window) -> Option<&gpui::ScrollHandle> {
+        match self.page {
+            Page::Plugins if !self.installed.list.is_focused(window) => Some(&self.plugins.scroll),
+            Page::Settings if self.settings.diagnostics.is_none() => Some(&self.settings.scroll),
+            _ => None,
+        }
+    }
+
     pub(crate) fn key(
         &mut self,
         event: &KeyDownEvent,
@@ -186,6 +194,13 @@ impl Workspace {
             "4" if key.modifiers.secondary(cx) => self.navigate(Page::Settings, window, cx),
             "s" if self.page == Page::Settings && key.modifiers.secondary(cx) => {
                 self.save_draft(window, cx);
+            }
+            "home" | "end" | "pageup" | "pagedown"
+                if key.modifiers == gpui::Modifiers::default()
+                    && !self.typing(window, cx)
+                    && let Some(scroll) = self.reading_pane(window) =>
+            {
+                crate::viewport::read_page(scroll, &key.key, window)
             }
             "home" | "end" | "pageup" | "pagedown"
                 if devices

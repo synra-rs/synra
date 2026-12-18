@@ -11,6 +11,7 @@ mod surface;
 mod sync;
 mod window;
 
+use crate::viewport::{focus_row, scroll_for};
 use gpui::Stateful;
 use synra_host::{PackageReview, PluginAction as Act, PluginCard, PluginLibrary};
 
@@ -66,7 +67,7 @@ pub(super) fn command(
 }
 
 impl Workspace {
-    pub(super) fn plugin_page(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn plugin_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let Some(snapshot) = &self.live.snapshot else {
@@ -91,6 +92,7 @@ impl Workspace {
         if !library.ready {
             area = area.child(ui.caption(lang.text("正在读取本机插件…", "Loading plugins…")));
         } else if let Some(review) = &library.review {
+            self.plugins.scroll = scroll_for(window, format!("review-{}", review.request));
             area = area.child(self.package_review(review, cx));
         } else if let Some(download) = &self.plugins.download {
             let ticket = download.ticket.clone();
@@ -114,15 +116,24 @@ impl Workspace {
                 );
             }
         } else if let Some(key) = &self.plugins.choosing {
+            self.plugins.scroll = scroll_for(window, "sync-targets");
             area = area.child(self.sync_panel(snapshot, key, cx));
         } else if self.plugins.discovering() && !self.live.recovery.plugins_paused() {
+            self.plugins.scroll = scroll_for(window, "discovered");
             area = area.child(self.discovery(library, cx));
         } else if let Some(card) = self.installed.index.current(library) {
             if let Some(panel) = &self.plugins.inspection
                 && panel.key == card.key
             {
-                area = area.child(audit::report(panel, card, cx));
+                let page = panel.report.as_ref().map_or(0, |r| r.page);
+                self.plugins.scroll = scroll_for(window, ("audit-entries", page as usize));
+                area = area.child(audit::report(panel, card, &self.plugins.scroll, cx));
             } else {
+                let editing = self.plugins.draft.is_some();
+                self.plugins.scroll = scroll_for(
+                    window,
+                    format!("detail-{}-{}-{editing}", card.key.id, card.key.revision),
+                );
                 area = area.child(self.plugin_detail(card, cx));
             }
         } else if !library.installed.is_empty() || self.installed.index.filtered() {

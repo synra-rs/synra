@@ -103,6 +103,7 @@ impl Workspace {
         let empty = peers.peek().is_none();
         let choices = column()
             .id("sync-targets")
+            .track_scroll(&self.plugins.scroll)
             .gap(px(14.))
             .min_h_0()
             .overflow_y_scroll()
@@ -125,18 +126,22 @@ impl Workspace {
                         this.focus_page(window, cx);
                         this.check_sync_target(key.clone(), peer, cx);
                     }));
-                row()
-                    .gap(px(12.))
-                    .flex_none()
-                    .child(
-                        column()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(4.))
-                            .child(ui.text(device.display_name.clone()).truncate())
-                            .child(ui.caption(peer.to_string())),
-                    )
-                    .child(select)
+                focus_row(
+                    &self.plugins.scroll,
+                    format!("sync-row-{peer}"),
+                    row()
+                        .gap(px(12.))
+                        .flex_none()
+                        .child(
+                            column()
+                                .flex_1()
+                                .min_w_0()
+                                .gap(px(4.))
+                                .child(ui.text(device.display_name.clone()).truncate())
+                                .child(ui.caption(peer.to_string())),
+                        )
+                        .child(select),
+                )
             }));
         body.child(ui.caption(if empty {
             lang.text("暂无在线的已配对设备", "No paired devices online")

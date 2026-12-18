@@ -178,7 +178,7 @@ impl Workspace {
                 })
             };
             body = body.child(focus_row(
-                &self.settings.updates_scroll,
+                &self.settings.scroll,
                 format!("updates-row-{id}"),
                 row()
                     .gap(px(12.))

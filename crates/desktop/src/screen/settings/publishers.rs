@@ -36,30 +36,38 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, w, cx| this.publisher_page(None, w, cx))),
                 )
             });
-        let mut page_body = column().gap(px(15.)).child(heading);
+        let scroll = &self.settings.scroll;
+        let mut page_body =
+            column()
+                .gap(px(15.))
+                .child(focus_row(scroll, "publisher-heading", heading));
         if let Some(action @ Act::Publisher(request, signer, choice)) =
             self.plugins.confirm.as_ref()
         {
             let current = library.ready
                 && library.publisher_request == *request
                 && library.publishers.contains(signer);
-            page_body =
-                page_body
-                    .child(key_detail(ui, signer, library, lang))
-                    .child(
-                        ui.text(if current {
-                            publisher_message(lang, *choice)
-                        } else {
-                            lang.text(
-                                "插件列表已变化，请取消并重新核对。",
-                                "The plugin list changed. Cancel and review again.",
-                            )
-                        })
-                        .text_color(rgb(ui.warn)),
-                    )
-                    .child(row().justify_end().gap(px(10.)).child(cancel(cx)).when(
-                        current,
-                        |el| {
+            page_body = page_body
+                .child(key_detail(ui, signer, library, lang))
+                .child(
+                    ui.text(if current {
+                        publisher_message(lang, *choice)
+                    } else {
+                        lang.text(
+                            "插件列表已变化，请取消并重新核对。",
+                            "The plugin list changed. Cancel and review again.",
+                        )
+                    })
+                    .text_color(rgb(ui.warn)),
+                )
+                .child(focus_row(
+                    scroll,
+                    "publisher-confirm",
+                    row()
+                        .justify_end()
+                        .gap(px(10.))
+                        .child(cancel(cx))
+                        .when(current, |el| {
                             el.child(command(
                                 "apply-key",
                                 match choice {
@@ -71,8 +79,8 @@ impl Workspace {
                                 action.clone(),
                                 cx,
                             ))
-                        },
-                    ));
+                        }),
+                ));
         } else if library.error.is_some() {
             page_body = page_body
                 .child(ui.text(lang.text(
@@ -119,7 +127,11 @@ impl Workspace {
                 )));
             }
             if pages > 1 {
-                page_body = page_body.child(pager(page, pages, lang, cx));
+                page_body = page_body.child(focus_row(
+                    scroll,
+                    "publisher-pages",
+                    pager(page, pages, lang, cx),
+                ));
             }
             for (index, key) in library
                 .publishers
@@ -128,15 +140,16 @@ impl Workspace {
                 .skip(page * PAGE_SIZE)
                 .take(PAGE_SIZE)
             {
-                page_body = page_body.child(
+                page_body = page_body.child(focus_row(
+                    scroll,
+                    ("publisher", index),
                     column()
-                        .id(("publisher", index))
                         .gap(px(10.))
                         .flex_none()
                         .child(div().h(px(1.)).bg(rgb(ui.line)))
                         .child(key_detail(ui, key, library, lang))
                         .child(self.signer_controls(key, cx)),
-                );
+                ));
             }
         }
         panel(ui).flex_1().p(px(22.)).child(
@@ -144,6 +157,7 @@ impl Workspace {
                 .id(("publisher-scroll", page * 2 + usize::from(reviewing)))
                 .min_h_0()
                 .flex_1()
+                .track_scroll(scroll)
                 .overflow_y_scroll()
                 .child(page_body),
         )

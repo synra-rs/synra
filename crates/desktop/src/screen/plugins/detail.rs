@@ -89,6 +89,7 @@ impl Workspace {
                 .to_string(),
         };
         let body = section(format!("review-{}", review.request))
+            .track_scroll(&self.plugins.scroll)
             .child(signature(
                 lang,
                 ui,
@@ -183,6 +184,7 @@ impl Workspace {
             .as_ref()
             .is_some_and(|(key, _)| key == &card.key);
         let mut body = section(format!("plugin-info-{}-{editing}", card.key.id))
+            .track_scroll(&self.plugins.scroll)
             .when_some(card.description.as_deref(), |el, description| {
                 el.child(
                     ui.caption(description.to_owned())
@@ -197,7 +199,11 @@ impl Workspace {
                 card.signer.as_ref().map(|key| key.fingerprint.as_str()),
             ))
             .when_some(card.signer.as_ref(), |el, signer| {
-                el.child(self.signer_controls(signer, cx))
+                el.child(focus_row(
+                    &self.plugins.scroll,
+                    "plugin-signer",
+                    self.signer_controls(signer, cx),
+                ))
             })
             .when_some(card.source.as_ref(), |el, source| {
                 el.child(path(
@@ -223,8 +229,10 @@ impl Workspace {
         if card.active && !self.plugins.busy() && self.plugins.confirm.is_none() {
             if card.has_view {
                 let key = card.key.clone();
-                body = body.child(
-                    row().child(
+                body = body.child(focus_row(
+                    &self.plugins.scroll,
+                    "plugin-open-row",
+                    row().flex_none().child(
                         ui.button(
                             "open-plugin",
                             lang.text("打开插件", "Open plugin"),
@@ -236,11 +244,13 @@ impl Workspace {
                             },
                         )),
                     ),
-                );
+                ));
             }
             let key = card.key.clone();
-            body = body.child(
-                row().child(
+            body = body.child(focus_row(
+                &self.plugins.scroll,
+                "plugin-sync-row",
+                row().flex_none().child(
                     ui.button(
                         "sync-plugin",
                         lang.text("同步到设备", "Sync to device"),
@@ -250,7 +260,7 @@ impl Workspace {
                         this.choose_sync(key.clone(), window, cx);
                     })),
                 ),
-            );
+            ));
         }
         body = body.child(self.capabilities(card, cx));
         column()

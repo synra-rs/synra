@@ -65,7 +65,12 @@ pub(super) fn tools(card: &PluginCard, paused: bool, cx: &mut Context<Workspace>
         })
 }
 
-pub(super) fn report(panel: &Inspection, card: &PluginCard, cx: &mut Context<Workspace>) -> Div {
+pub(super) fn report(
+    panel: &Inspection,
+    card: &PluginCard,
+    scroll: &gpui::ScrollHandle,
+    cx: &mut Context<Workspace>,
+) -> Div {
     let lang = crate::language::language(cx);
     let ui = current(cx);
     let body = column()
@@ -128,6 +133,7 @@ pub(super) fn report(panel: &Inspection, card: &PluginCard, cx: &mut Context<Wor
         .id(("audit-entries", report.page as usize))
         .flex_1()
         .min_h_0()
+        .track_scroll(scroll)
         .overflow_y_scroll()
         .gap(px(10.))
         .child(quota(ui, lang, report))

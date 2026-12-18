@@ -2,6 +2,8 @@
 #[cfg(windows)]
 mod applications;
 mod draft;
+mod health;
+use health::health;
 mod language;
 mod name;
 mod publishers;
@@ -11,75 +13,8 @@ mod system;
 mod theme;
 mod updates;
 use super::*;
-use crate::viewport::focus_row;
+use crate::viewport::{focus_row, scroll_for};
 use synra_host::{Host, Snapshot, diagnostics::CAPACITY};
-
-fn health(ui: &Palette, snapshot: &Snapshot, lang: synra_host::Language) -> Div {
-    let library = &snapshot.plugins;
-    let receiving = snapshot
-        .transfers
-        .iter()
-        .filter(|row| row.status.active())
-        .count();
-    let plugins = if library.error.is_some() {
-        ui.status(
-            lang.text("插件列表读取失败", "Could not load plugins"),
-            Tone::Warning,
-        )
-    } else if !library.ready {
-        ui.status(lang.text("插件加载中", "Loading plugins"), Tone::Neutral)
-    } else {
-        let active = library
-            .installed
-            .iter()
-            .filter(|plugin| plugin.active)
-            .count();
-        let failed = library
-            .installed
-            .iter()
-            .filter(|plugin| plugin.failure.is_some())
-            .count();
-        if failed == 0 {
-            ui.status(
-                crate::localized!(
-                    lang,
-                    "运行中 {active} / {} 个插件",
-                    "Plugins · {active} of {} active",
-                    library.installed.len()
-                ),
-                Tone::Neutral,
-            )
-        } else {
-            ui.status(
-                crate::localized!(
-                    lang,
-                    "{active} 个运行中  ·  {failed} 个插件异常",
-                    "Plugins · {active} active, {failed} failed"
-                ),
-                Tone::Warning,
-            )
-        }
-    };
-    let devices = if snapshot.devices_unavailable() {
-        ui.status(
-            lang.text("设备读取失败", "Devices unavailable"),
-            Tone::Warning,
-        )
-    } else {
-        ui.status(
-            crate::localized!(lang, "已配对 {} 台", "Paired · {}", snapshot.paired_count),
-            Tone::Neutral,
-        )
-    };
-    row()
-        .gap(px(10.))
-        .child(devices)
-        .child(ui.status(
-            crate::localized!(lang, "接收任务 {receiving} 项", "Receiving · {receiving}"),
-            Tone::Neutral,
-        ))
-        .child(plugins)
-}
 
 impl Workspace {
     fn local_device_id(&self, snapshot: &Snapshot, cx: &mut Context<Self>) -> Div {
@@ -93,7 +28,8 @@ impl Workspace {
         details
     }
 
-    pub(super) fn settings_page(&self, compact: bool, cx: &mut Context<Self>) -> Div {
+    pub(super) fn settings_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let compact = window.viewport_size().height < px(706.);
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let Some(snapshot) = self.live.snapshot.as_deref() else {
@@ -101,12 +37,24 @@ impl Workspace {
         };
         #[cfg(windows)]
         if self.settings.system {
+            self.settings.scroll = scroll_for(window, "system-scroll");
             return self.system_page(cx);
         }
         if self.settings.updates.is_some() {
+            self.settings.scroll = scroll_for(
+                window,
+                (
+                    "updates-scroll",
+                    usize::from(self.settings.source_edit().is_some()),
+                ),
+            );
             return self.updates_page(&snapshot.plugins, cx);
         }
         if let Some(page) = self.settings.publishers {
+            self.settings.scroll = scroll_for(
+                window,
+                format!("publisher-{page}-{}", self.plugins.confirm.is_some()),
+            );
             return self.publisher_settings(&snapshot.plugins, page, cx);
         }
         if let Some(log) = &self.settings.diagnostics {
@@ -146,15 +94,18 @@ impl Workspace {
             .as_ref()
             .is_some_and(|e| e.kind == crate::workspace::Field::Retention)
         {
+            self.settings.scroll = scroll_for(window, "audit-retention");
             return panel(ui).flex_1().p(px(24.)).child(
                 column()
                     .id("audit-retention")
+                    .track_scroll(&self.settings.scroll)
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
                     .child(self.audit_retention(snapshot, cx)),
             );
         }
+        self.settings.scroll = scroll_for(window, "settings-scroll");
         let heading = row()
             .gap(px(10.))
             .child(title(ui, lang.text("本机设置", "Settings")))

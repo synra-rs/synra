@@ -10,7 +10,7 @@ impl Workspace {
         let lang = crate::language::language(cx);
         let updates = self.settings.updates.as_ref();
         let targeted = updates.is_some_and(|u| u.target().is_some());
-        let follow = |id: &'static str, row| focus_row(&self.settings.updates_scroll, id, row);
+        let follow = |id: &'static str, row| focus_row(&self.settings.scroll, id, row);
         let mut body = column().p(px(22.)).gap(px(16.)).child(follow(
             "updates-heading",
             row()
@@ -136,7 +136,7 @@ impl Workspace {
         panel(ui).flex_1().child(
             div()
                 .id("plugin-updates-scroll")
-                .track_scroll(&self.settings.updates_scroll)
+                .track_scroll(&self.settings.scroll)
                 .min_h_0()
                 .flex_1()
                 .overflow_y_scroll()

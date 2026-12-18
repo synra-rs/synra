@@ -255,9 +255,9 @@ impl Render for Workspace {
                 window.on_next_frame(move |_, _| journal.mark_home_ready());
             }
         } else if self.page == Page::Settings {
-            root = root.child(self.settings_page(window.viewport_size().height < px(706.), cx));
+            root = root.child(self.settings_page(window, cx));
         } else if self.page == Page::Plugins {
-            root = root.child(self.plugin_page(cx));
+            root = root.child(self.plugin_page(window, cx));
         } else if let Some(preview) = &self.preview {
             root = root.child(preview.render(window, cx));
         } else {

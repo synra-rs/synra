@@ -3,6 +3,8 @@ use super::*;
 use gpui::VisualTestContext;
 use synra_host::{PluginAction::*, PluginLibrary, RequestId};
 
+#[cfg(debug_assertions)]
+mod keyboard;
 mod registry;
 
 const ID: &str = "@acme/note";

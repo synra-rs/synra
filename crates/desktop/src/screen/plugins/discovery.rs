@@ -115,6 +115,7 @@ impl Workspace {
             );
         let results = column()
             .id("discovered")
+            .track_scroll(&self.plugins.scroll)
             .gap(px(10.))
             .flex_1()
             .min_h_0()
@@ -169,17 +170,25 @@ impl Workspace {
                         }),
                     );
                 }
-                result
+                focus_row(
+                    &self.plugins.scroll,
+                    format!("result-{}", item.id()),
+                    result,
+                )
             }))
             .when(page.has_more() && !busy, |list| {
-                list.child(
-                    ui.button(
-                        "more-plugins",
-                        lang.text("加载更多", "Load more"),
-                        ButtonStyle::Quiet,
-                    )
-                    .on_click(cx.listener(|this, _, w, cx| this.search_plugins(true, w, cx))),
-                )
+                list.child(focus_row(
+                    &self.plugins.scroll,
+                    "discover-next",
+                    row().flex_none().child(
+                        ui.button(
+                            "more-plugins",
+                            lang.text("加载更多", "Load more"),
+                            ButtonStyle::Quiet,
+                        )
+                        .on_click(cx.listener(|this, _, w, cx| this.search_plugins(true, w, cx))),
+                    ),
+                ))
             });
         body.child(results)
     }

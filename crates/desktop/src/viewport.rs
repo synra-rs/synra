@@ -14,6 +14,34 @@ pub(crate) fn focus_changed(window: &mut Window, cx: &App) -> bool {
     })
 }
 
+/// A different package, review or page must start at the top. GPUI drops
+/// the scroll state as soon as this identity leaves the rendered tree.
+pub(crate) fn scroll_for(window: &mut Window, id: impl Into<ElementId>) -> ScrollHandle {
+    window.with_global_id(id.into(), |id, w| {
+        w.with_element_state(id, |old: Option<ScrollHandle>, _| {
+            let scroll = old.unwrap_or_default();
+            (scroll.clone(), scroll)
+        })
+    })
+}
+
+pub(crate) fn read_page(scroll: &ScrollHandle, key: &str, window: &mut Window) {
+    let mut offset = scroll.offset();
+    let step = (scroll.bounds().size.height - px(32.)).max(px(1.));
+    let end = -scroll.max_offset().y;
+    offset.y = match key {
+        "home" => px(0.),
+        "end" => end,
+        "pageup" => (offset.y + step).min(px(0.)),
+        "pagedown" => (offset.y - step).max(end),
+        _ => return,
+    };
+    if offset != scroll.offset() {
+        scroll.set_offset(offset);
+        window.refresh();
+    }
+}
+
 /// A short form or row can contain several controls. Keep their labels and
 /// context visible together, without adding a keyboard stop to the row.
 #[derive(IntoElement)]

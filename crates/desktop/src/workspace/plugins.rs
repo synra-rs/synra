@@ -20,6 +20,7 @@ mod sync;
 
 #[derive(Default)]
 pub(crate) struct Panel {
+    pub scroll: gpui::ScrollHandle,
     pub inspection: Option<Inspection>,
     pub download: Option<download::Pending>,
     pub discover: Option<discovery::Browser>,

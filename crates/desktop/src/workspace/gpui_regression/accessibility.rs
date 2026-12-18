@@ -126,17 +126,19 @@ fn settings_tab_reveals_actions_without_resetting_manual_scroll(cx: &mut TestApp
     let mut visual = VisualTestContext::from_window(window.into(), cx);
     visual.simulate_accessibility_activation();
     visual.simulate_resize(size(px(860.), px(620.)));
-    let scroll = window
+    window
         .update(cx, |view, w, cx| {
             view.page = Page::Settings;
             view.source = Source::Live(config, Default::default());
             view.live.snapshot = Some(host.snapshot());
             view.focus_page(w, cx);
             cx.notify();
-            view.settings.scroll.clone()
         })
         .unwrap();
     let _ = tree(&mut visual);
+    let scroll = window
+        .read_with(cx, |v, _| v.settings.scroll.clone())
+        .unwrap();
     assert!(scroll.max_offset().y > px(0.));
     let advance = |visual: &mut VisualTestContext, key: &str, target: &str| {
         for _ in 0..24 {

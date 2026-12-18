@@ -112,7 +112,12 @@ impl Workspace {
                         }
                         cx.notify();
                     }));
-                line = line.child(toggle);
+                body = body.child(focus_row(
+                    &self.plugins.scroll,
+                    format!("permission-{}", cap.name),
+                    line.child(toggle),
+                ));
+                continue;
             } else {
                 line = line.child(if cap.granted {
                     ui.status(lang.text("已授权", "Granted"), Tone::Good)

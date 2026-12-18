@@ -94,7 +94,7 @@ impl Workspace {
                         })),
                 )
             });
-        let follow = |id: &'static str, row| focus_row(&self.settings.system_scroll, id, row);
+        let follow = |id: &'static str, row| focus_row(&self.settings.scroll, id, row);
         let content = column()
             .gap(px(18.))
             .p(px(22.))
@@ -113,7 +113,7 @@ impl Workspace {
         panel(ui).flex_1().child(
             div()
                 .id("system-scroll")
-                .track_scroll(&self.settings.system_scroll)
+                .track_scroll(&self.settings.scroll)
                 .min_h_0()
                 .flex_1()
                 .overflow_y_scroll()
