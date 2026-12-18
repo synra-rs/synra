@@ -1,5 +1,3 @@
-use std::{sync::atomic::Ordering, time::Duration};
-
 use anyhow::{Context, Result, bail, ensure};
 use synra_core::pairing_dial::{self, Finished};
 use synra_protocol::session::PlatformKind;
@@ -36,17 +34,6 @@ impl Host {
             "需要两个回环宿主"
         );
         service.query_loopback(target.port())?;
-        Ok(())
-    }
-
-    /// Ask the existing discovery worker to broadcast for one scan window.
-    pub fn scan(&self) -> Result<()> {
-        let live = self.running.lock();
-        let state = &live.as_ref().context("宿主已停止")?.state;
-        ensure!(!state.stop.is_cancelled(), "宿主正在停止");
-        let window = synra_protocol::limits::SCAN_PASSIVE;
-        state.deadline.store(deadline(window), Ordering::Relaxed);
-        state.report(Event::Scan);
         Ok(())
     }
 
@@ -118,10 +105,6 @@ impl Host {
         }
         Ok(())
     }
-}
-
-fn deadline(window: Duration) -> i64 {
-    now_ms().saturating_add(i64::try_from(window.as_millis()).unwrap_or(i64::MAX))
 }
 
 impl Running {

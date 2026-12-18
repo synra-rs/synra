@@ -1,6 +1,6 @@
 pub(crate) mod installed;
 pub(crate) mod search;
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 use synra_host::{DeviceCard, DeviceId};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -8,17 +8,21 @@ pub enum Filter {
     #[default]
     All,
     Paired,
+    Nearby,
     Seen,
     Blocked,
 }
 
 impl Filter {
-    pub fn matches(self, card: &DeviceCard) -> bool {
-        match self {
-            Self::All => true,
-            Self::Paired => card.paired,
-            Self::Seen => !card.paired && !card.blocked,
-            Self::Blocked => card.blocked,
+    fn group(card: &DeviceCard, nearby: &HashSet<DeviceId>) -> Self {
+        if card.blocked {
+            Self::Blocked
+        } else if card.paired {
+            Self::Paired
+        } else if nearby.contains(&card.device_id) {
+            Self::Nearby
+        } else {
+            Self::Seen
         }
     }
 }
@@ -26,6 +30,8 @@ impl Filter {
 #[derive(Default)]
 pub struct Devices {
     rows: Arc<[DeviceCard]>,
+    nearby: Arc<HashSet<DeviceId>>,
+    populated: bool,
     keys: Vec<String>,
     visible: Vec<usize>,
     selected: Option<DeviceId>,
@@ -34,12 +40,22 @@ pub struct Devices {
 }
 
 impl Devices {
+    #[cfg(test)]
     pub fn replace(&mut self, rows: impl Into<Arc<[DeviceCard]>>) {
-        let rows = rows.into();
+        self.update(rows.into(), Arc::default());
+    }
+
+    pub fn update(&mut self, rows: Arc<[DeviceCard]>, nearby: Arc<HashSet<DeviceId>>) {
+        let changed = !Arc::ptr_eq(&nearby, &self.nearby);
+        self.nearby = nearby;
         if Arc::ptr_eq(&rows, &self.rows) {
+            if changed && matches!(self.filter, Filter::Nearby | Filter::Seen) {
+                self.refilter(false);
+            }
             return;
         }
-        let initial = self.rows.is_empty();
+        let initial = !self.populated;
+        self.populated |= !rows.is_empty();
         self.keys = rows
             .iter()
             .map(|d| format!("{} {} {}", d.display_name, d.platform, d.device_id).to_lowercase())
@@ -62,7 +78,9 @@ impl Devices {
         self.visible.clear();
         self.visible
             .extend(self.rows.iter().enumerate().filter_map(|(i, d)| {
-                (self.filter.matches(d) && self.keys[i].contains(&self.query)).then_some(i)
+                ((self.filter == Filter::All || self.filter == Filter::group(d, &self.nearby))
+                    && self.keys[i].contains(&self.query))
+                .then_some(i)
             }));
         if self.position().is_none() {
             self.selected = if allow_initial {
@@ -154,6 +172,56 @@ mod tests {
         list.replace(rows);
         list.select(id);
         assert!(list.current().is_none());
+    }
+
+    #[test]
+    fn empty_refresh_does_not_retarget_removed_selection() {
+        let rows = sample();
+        let mut list = Devices::default();
+        list.replace(rows.clone());
+        assert!(list.current().is_some());
+        list.replace(Vec::new());
+        list.replace(rows[1..].to_vec());
+        assert!(list.current().is_none());
+        list.step(1);
+        assert_eq!(list.current().unwrap().device_id, rows[1].device_id);
+    }
+
+    #[test]
+    fn discovery_refresh_alone_moves_only_unpaired_devices() {
+        let mut rows = sample();
+        rows.truncate(4);
+        for d in &mut rows {
+            d.paired = false;
+            d.blocked = false;
+        }
+        rows[0].blocked = true;
+        rows[1].paired = true;
+        let rows: Arc<[DeviceCard]> = rows.into();
+        let recent = rows[..3].iter().map(|d| d.device_id).collect();
+        let mut list = Devices::default();
+        list.update(rows.clone(), Arc::new(recent));
+        for (i, filter) in [
+            Filter::Blocked,
+            Filter::Paired,
+            Filter::Nearby,
+            Filter::Seen,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            list.set_filter(filter);
+            assert_eq!(list.len(), 1);
+            assert!(list.is_selected(rows[i].device_id));
+        }
+        list.set_filter(Filter::Nearby);
+        list.update(rows.clone(), Arc::default());
+        assert!(list.current().is_none());
+        assert_eq!(list.len(), 0);
+        list.set_filter(Filter::Seen);
+        assert_eq!(list.len(), 2);
+        list.search(&rows[2].device_id.to_string());
+        assert_eq!(list.len(), 1);
     }
 
     #[test]

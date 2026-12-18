@@ -2,7 +2,7 @@ mod host_slot;
 
 use gpui::{Context, Task, px};
 use std::sync::Arc;
-use synra_host::{DeviceCard, PairingAction, Snapshot};
+use synra_host::{DeviceCard, Snapshot};
 
 use crate::{Source, workspace::Workspace};
 
@@ -15,7 +15,7 @@ pub(super) struct Live {
     pub recovery: synra_host::Recovery,
     pub acknowledging: Option<Task<()>>,
     pub ack_failed: bool,
-    pub confirm: Option<PairingAction>,
+    pub confirm: Option<crate::workspace::device::DeviceDialog>,
     pub pointer_review: Option<synra_host::SessionId>,
     subscription: Option<Task<()>>,
     command: Option<Task<()>>,
@@ -34,7 +34,21 @@ impl Workspace {
             return;
         }
         if slot.get().is_some() {
-            self.host_command(synra_host::Host::scan, cx);
+            let lang = crate::language::language(cx);
+            self.host_command(
+                move |host| {
+                    host.scan().map_err(|_| {
+                        anyhow::anyhow!(
+                            "{}",
+                            lang.text(
+                                "扫描未启动，请重试。",
+                                "Could not start the scan. Try again."
+                            )
+                        )
+                    })
+                },
+                cx,
+            );
             return;
         }
         self.live.starting = true;
@@ -67,13 +81,9 @@ impl Workspace {
             while let Ok(snapshot) = updates.recv().await {
                 if weak
                     .update(cx, |this, cx| {
-                        if let Some(old) = &this.live.snapshot {
-                            if snapshot.epoch == old.epoch && snapshot.revision <= old.revision {
-                                return;
-                            }
-                            if old.pairing != snapshot.pairing {
-                                this.live.confirm = None;
-                            }
+                        if let Some(old) = &this.live.snapshot
+                            && snapshot.epoch == old.epoch && snapshot.revision <= old.revision {
+                            return;
                         }
                         #[cfg(windows)]
                         this.follow_receipts(&snapshot, cx);
@@ -89,7 +99,7 @@ impl Workspace {
                         }) {
                             this.live.pointer_review = None;
                         }
-                        this.replace_devices(snapshot.devices.clone());
+                        this.replace_devices(snapshot.devices.clone(), snapshot.nearby.clone());
                         if let Some(page) = &this.plugins.surface
                             && (page.session().is_none()
                                 || !snapshot
@@ -139,7 +149,6 @@ impl Workspace {
         if self.live.command.is_some() {
             return;
         }
-        self.live.confirm = None;
         self.error = None;
         let slot = slot.clone();
         let worker = cx.background_executor().spawn(async move {
@@ -157,12 +166,16 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(super) fn replace_devices(&mut self, rows: Arc<[DeviceCard]>) {
+    pub(super) fn replace_devices(
+        &mut self,
+        rows: Arc<[DeviceCard]>,
+        nearby: Arc<std::collections::HashSet<synra_host::DeviceId>>,
+    ) {
         if self
             .live
             .snapshot
             .as_ref()
-            .is_some_and(|s| Arc::ptr_eq(&s.devices, &rows))
+            .is_some_and(|s| Arc::ptr_eq(&s.devices, &rows) && Arc::ptr_eq(&s.nearby, &nearby))
         {
             return;
         }
@@ -170,7 +183,7 @@ impl Workspace {
         let mut offset = handle.offset();
         let old_top = (-f32::from(offset.y) / crate::screen::ROW_HEIGHT).max(0.) as usize;
         let anchor = self.devices.at(old_top).map(|d| d.device_id);
-        self.devices.replace(rows);
+        self.devices.update(rows, nearby);
         if let Some(index) = anchor.and_then(|id| self.devices.index_of(id))
             && index != old_top
         {

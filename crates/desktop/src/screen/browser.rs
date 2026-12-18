@@ -7,20 +7,35 @@ impl Workspace {
     fn filters(&self, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
+        let live = matches!(self.source, crate::Source::Live(..));
         let filters = [
             (Filter::All, lang.text("全部", "All")),
             (Filter::Paired, lang.text("已配对", "Paired")),
-            (Filter::Seen, lang.text("未配对", "Unpaired")),
+            (Filter::Nearby, lang.text("附近", "Nearby")),
+            (
+                Filter::Seen,
+                if live {
+                    lang.text("曾见", "Seen")
+                } else {
+                    lang.text("未配对", "Unpaired")
+                },
+            ),
             (Filter::Blocked, lang.text("已屏蔽", "Blocked")),
         ];
-        row().gap(px(4.)).children(filters.map(|(filter, label)| {
-            ui.button(label, label, option(self.devices.filter == filter))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.devices.set_filter(filter);
-                    this.show_selection();
-                    cx.notify();
-                }))
-        }))
+        row().gap(px(4.)).children(
+            filters
+                .into_iter()
+                .filter(|(filter, _)| live || *filter != Filter::Nearby)
+                .map(|(filter, label)| {
+                    ui.button(label, label, option(self.devices.filter == filter))
+                        .px(px(8.))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.devices.set_filter(filter);
+                            this.show_selection();
+                            cx.notify();
+                        }))
+                }),
+        )
     }
 
     fn device_row(&self, device: &DeviceCard, cx: &mut Context<Self>) -> Div {
@@ -68,6 +83,49 @@ impl Workspace {
         )
     }
 
+    fn refresh_button(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        let lang = crate::language::language(cx);
+        let scan = self.live.snapshot.as_ref().and_then(|s| s.scan);
+        let label = if self.live.starting {
+            lang.text("启动中", "Starting")
+        } else if scan.is_some() {
+            lang.text("取消扫描", "Cancel scan")
+        } else if self.live.snapshot.is_some() {
+            lang.text("扫描设备", "Scan")
+        } else if self.loading() {
+            lang.text("取消读取", "Cancel")
+        } else {
+            lang.text("刷新", "Refresh")
+        };
+        let style = if scan.is_some() {
+            ButtonStyle::Selected
+        } else {
+            ButtonStyle::Primary
+        };
+        current(cx)
+            .button("refresh", label, style)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(request) = scan {
+                    this.host_command(
+                        move |host| {
+                            host.cancel_scan(request).map_err(|_| {
+                                anyhow::anyhow!(
+                                    "{}",
+                                    lang.text(
+                                        "未能取消本次扫描，请核对当前扫描状态。",
+                                        "Could not cancel this scan. Check its current status."
+                                    )
+                                )
+                            })
+                        },
+                        cx,
+                    );
+                } else if this.live.snapshot.as_ref().is_none_or(|s| s.scan.is_none()) {
+                    this.refresh(cx);
+                }
+            }))
+    }
+
     pub(super) fn browser(&self, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
@@ -83,6 +141,7 @@ impl Workspace {
         .track_scroll(&self.scroll)
         .size_full();
         let count = self.devices.len();
+        let scan = self.live.snapshot.as_ref().and_then(|s| s.scan);
         let mut content = panel(ui).flex_1().min_w_0().child(
             column()
                 .p(px(20.))
@@ -102,22 +161,7 @@ impl Workspace {
                             )
                         }))
                         .child(div().flex_1())
-                        .child(
-                            ui.button(
-                                "refresh",
-                                if self.live.starting {
-                                    lang.text("启动中", "Starting")
-                                } else if self.live.snapshot.is_some() {
-                                    lang.text("扫描设备", "Scan")
-                                } else if self.loading() {
-                                    lang.text("取消读取", "Cancel")
-                                } else {
-                                    lang.text("刷新", "Refresh")
-                                },
-                                ButtonStyle::Primary,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
-                        ),
+                        .child(self.refresh_button(cx)),
                 )
                 .child(self.field.clone())
                 .child(self.filters(cx)),
@@ -135,6 +179,8 @@ impl Workspace {
                 lang.text("正在读取设备…", "Loading devices…")
             } else if self.error.is_some() {
                 lang.text("请检查错误信息后重试", "Check the error and try again.")
+            } else if scan.is_some() && self.devices.total() == 0 {
+                lang.text("正在扫描设备…", "Scanning for devices…")
             } else if self.live.snapshot.is_some() && self.devices.total() == 0 {
                 lang.text(
                     "请在同一局域网的另一台设备上打开 Synra",

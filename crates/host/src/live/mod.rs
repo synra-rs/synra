@@ -14,6 +14,7 @@ mod pointer;
 mod profile;
 mod projection;
 mod recovery;
+mod scan;
 pub use recovery::Recovery;
 #[cfg(any(test, feature = "test-peer"))]
 mod simulation;
@@ -32,7 +33,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicI64, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -100,7 +101,7 @@ struct State {
     syncing: AtomicBool,
     directory: PathBuf,
     discovery: Arc<Mutex<DiscoveryService>>,
-    deadline: Arc<AtomicI64>,
+    scan: scan::Scan,
     stop: Cancellation,
     dirty: async_channel::Sender<()>,
     devices_dirty: Arc<AtomicBool>,

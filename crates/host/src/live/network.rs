@@ -24,12 +24,13 @@ pub(super) fn platform(kind: PlatformKind) -> &'static str {
 
 pub(super) fn discover(state: Arc<State>) {
     let writer = state.clone();
+    let clock = state.clone();
     worker::run_recording(
         &state.discovery,
         &state.kernel,
-        &state.deadline,
+        &state.scan.deadline,
         &state.stop,
-        now_ms,
+        move || clock.discovery_tick(),
         move |candidates| {
             let db = writer.db.lock();
             for candidate in candidates {

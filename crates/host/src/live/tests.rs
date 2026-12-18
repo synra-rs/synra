@@ -167,3 +167,33 @@ fn rejection_and_blocking_do_not_grant_trust() -> Result<()> {
     wait(&b, |s| s.devices.iter().all(|d| !d.blocked && !d.paired));
     Ok(())
 }
+
+#[test]
+fn only_the_visible_scan_can_be_cancelled_and_quiet_scans_finish() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let host = Host::start(profile(&root, "scan"))?;
+    host.scan()?;
+    let first = wait(&host, |s| s.scan.is_some()).scan.unwrap();
+    host.scan()?;
+    let second = wait(&host, |s| s.scan.is_some() && s.scan != Some(first))
+        .scan
+        .unwrap();
+    assert!(host.cancel_scan(first).is_err());
+    assert_eq!(host.snapshot().scan, Some(second));
+    host.cancel_scan(second)?;
+    wait(&host, |s| {
+        s.scan.is_none() && s.notice == Some(Event::ScanCancelled)
+    });
+    assert!(host.cancel_scan(second).is_err());
+    host.scan()?;
+    wait(&host, |s| {
+        s.scan.is_none() && s.notice == Some(Event::ScanFinished)
+    });
+    let other = Host::start(profile(&root, "after-scan"))?;
+    discover(&host, &other)?;
+    host.scan()?;
+    wait(&host, |s| s.scan.is_some());
+    host.shutdown(LIMIT)?;
+    assert!(host.snapshot().scan.is_none());
+    Ok(())
+}

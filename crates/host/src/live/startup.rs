@@ -99,7 +99,7 @@ impl Host {
             syncing: AtomicBool::new(false),
             directory,
             discovery: Arc::new(Mutex::new(discovery)),
-            deadline: Arc::new(AtomicI64::new(0)),
+            scan: scan::Scan::default(),
             stop,
             transfers: transfers::Desk::new(dirty.clone(), alerts),
             library: Mutex::default(),

@@ -19,6 +19,8 @@ pub struct Snapshot {
     pub name_overridden: bool,
     pub devices: Arc<[DeviceCard]>,
     pub paired_count: usize,
+    /// A manual discovery burst. Only this exact request can be cancelled.
+    pub scan: Option<RequestId>,
     /// A recent endpoint is a dial hint, not proof of a connection or trust.
     pub nearby: Arc<HashSet<DeviceId>>,
     pub transfers: Arc<[Transfer]>,
@@ -77,6 +79,7 @@ impl Snapshot {
                 .filter(|card| card.paired && !card.blocked)
                 .count(),
             devices: devices.into(),
+            scan: state.scan.current(),
             nearby: Arc::new(nearby),
             transfers,
             alerts,
@@ -124,6 +127,9 @@ impl Hub {
         {
             next.devices = self.current.devices.clone();
         }
+        if next.nearby == self.current.nearby {
+            next.nearby = self.current.nearby.clone();
+        }
         let next = Arc::new(next);
         self.subscribers
             .retain(|tx| tx.force_send(next.clone()).is_ok());
@@ -135,6 +141,7 @@ impl Hub {
         // shutdown must never see an actionable prompt or an active socket.
         self.publish(Snapshot {
             revision: self.current.revision + 1,
+            scan: None,
             pairing: None,
             pointer: None,
             transfers,
@@ -185,6 +192,7 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             Snapshot {
                 revision,
                 devices: Arc::default(),
+                scan: state.scan.current(),
                 paired_count: 0,
                 nearby: Arc::default(),
                 transfers,

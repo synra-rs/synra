@@ -11,9 +11,6 @@ impl Workspace {
         if let Some(pairing) = self.live.snapshot.as_ref().and_then(|s| s.pairing.as_ref()) {
             return self.pairing_prompt(detail, pairing, cx);
         }
-        if let Some(action) = self.live.confirm {
-            return self.confirm_change(detail, action, cx);
-        }
         let Some(card) = self.devices.current() else {
             return detail.items_center().justify_center().child(
                 ui.caption(lang.text("选择设备查看详情", "Select a device to see details")),
@@ -67,6 +64,7 @@ impl Workspace {
                     },
                     ButtonStyle::Selected,
                 )
+                .track_focus(&self.copy_focus)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if this.devices.is_selected(id) {
                         cx.write_to_clipboard(ClipboardItem::new_string(id.to_string()));

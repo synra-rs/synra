@@ -3,7 +3,7 @@ use synra_host::{DeviceCard, Pairing, PairingAction, PairingAction::*};
 use synra_ui::{ButtonStyle, palette::*};
 
 use super::title;
-use crate::workspace::Workspace;
+use crate::workspace::{Workspace, device::Change};
 
 impl Workspace {
     fn operation(
@@ -21,6 +21,13 @@ impl Workspace {
         };
         ui.button(label, label, style)
             .on_click(cx.listener(move |this, _, window, cx| {
+                if this.live.confirm.is_some()
+                    || this.palette.is_some()
+                    || this.command_pending()
+                    || matches!(action, Start(id) if !this.devices.is_selected(id))
+                {
+                    return;
+                }
                 this.focus_page(window, cx);
                 this.host_command(move |host| host.pairing(action), cx);
             }))
@@ -35,24 +42,23 @@ impl Workspace {
         let ui = current(cx);
         let snapshot = self.live.snapshot.as_ref()?;
         let id = card.device_id;
-        let (label, action) = if card.blocked {
-            (lang.text("解除屏蔽", "Unblock"), Unblock(id))
-        } else if card.paired {
-            (lang.text("解除配对", "Unpair"), Forget(id))
-        } else if snapshot.nearby.contains(&id) {
-            return Some(self.operation(lang.text("发起配对", "Pair"), Start(id), true, cx));
-        } else {
-            return None;
-        };
-        Some(
-            ui.button(label, label, ButtonStyle::Quiet)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if this.devices.is_selected(id) {
-                        this.live.confirm = Some(action);
-                        cx.notify();
-                    }
-                })),
-        )
+        if let Some(change) = Change::for_card(card) {
+            let label = match change {
+                Change::Unblock => lang.text("解除屏蔽", "Unblock"),
+                Change::Forget => lang.text("解除配对", "Unpair"),
+            };
+            return Some(
+                ui.button(format!("review-device-{id}"), label, ButtonStyle::Quiet)
+                    .track_focus(&self.device_action_focus)
+                    .on_click(
+                        cx.listener(move |this, _, w, cx| this.review_device(id, change, w, cx)),
+                    ),
+            );
+        }
+        snapshot.nearby.contains(&id).then(|| {
+            self.operation(lang.text("发起配对", "Pair"), Start(id), true, cx)
+                .track_focus(&self.device_action_focus)
+        })
     }
 
     pub(super) fn pairing_prompt(
@@ -113,45 +119,5 @@ impl Workspace {
                 cx,
             ))
         }
-    }
-
-    pub(super) fn confirm_change(
-        &self,
-        detail: Div,
-        action: PairingAction,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let lang = crate::language::language(cx);
-        let ui = current(cx);
-        let (id, title_text, message) = match action {
-            Forget(id) => (
-                id,
-                lang.text("解除配对", "Unpair"),
-                lang.text("本机将移除配对记录。再次配对前，对方也需要移除记录。", "This removes the local pairing. Remove it on the other device before pairing again."),
-            ),
-            Unblock(id) => (id, lang.text("解除屏蔽", "Unblock"), lang.text("对方将可以重新请求配对，需要你再次确认。", "This device can request pairing again. You will still need to approve it.")),
-            _ => return detail,
-        };
-        let name = self
-            .live
-            .snapshot
-            .as_ref()
-            .and_then(|s| s.devices.iter().find(|d| d.device_id == id))
-            .map(|row| row.display_name.clone())
-            .unwrap_or_default();
-        detail
-            .child(title(ui, title_text))
-            .child(ui.text(name).truncate())
-            .child(ui.caption(id.to_string()).truncate())
-            .child(ui.text(message))
-            .child(div().flex_1())
-            .child(self.operation(lang.text("确认", "Confirm"), action, true, cx))
-            .child(
-                ui.button("dismiss", lang.text("取消", "Cancel"), ButtonStyle::Quiet)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.live.confirm = None;
-                        cx.notify();
-                    })),
-            )
     }
 }

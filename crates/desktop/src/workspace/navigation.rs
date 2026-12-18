@@ -63,6 +63,10 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
+        if self.live.confirm.is_some() {
+            self.device_dialog_key(event, window, cx);
+            return;
+        }
         if self.palette.is_some() {
             self.palette_key(event, window, cx);
             cx.stop_propagation();
@@ -117,10 +121,6 @@ impl Workspace {
             "escape" if self.settings.diagnostics.is_some() => self.close_diagnostics(window, cx),
             "f" if self.settings.diagnostics.is_some() && key.modifiers.secondary(cx) => {
                 self.open_diagnostics(window, cx)
-            }
-            "escape" if self.live.confirm.is_some() => {
-                self.live.confirm = None;
-                cx.notify();
             }
             "escape" if self.page == Page::Plugins && self.plugins.choosing.is_some() => {
                 self.focus_page(window, cx);

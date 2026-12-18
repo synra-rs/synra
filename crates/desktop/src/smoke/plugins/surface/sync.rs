@@ -66,11 +66,12 @@ pub(super) async fn run(
             .iter()
             .all(|card| card.key.id.to_string() != "@acme/roundtrip")
     );
-    ensure!(view.read_with(cx, |v, _| {
+    ensure!(view.read_with(cx, |v, cx| {
+        let expected = crate::language::language(cx).text("插件包已送达。", "Delivered.");
         v.plugins
             .notice
             .as_deref()
-            .is_some_and(|text| text.contains("已送达"))
+            .is_some_and(|text| text.starts_with(expected))
     })?);
     println!("OK: missing reply, cancel and retry, host confirmation, no implicit install");
     Ok(())

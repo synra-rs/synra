@@ -1,4 +1,5 @@
 //! Opt-in native renderer checks. Live tests own both temporary profiles.
+mod device;
 mod pairing;
 mod plugins;
 mod pointer;
@@ -110,7 +111,12 @@ pub async fn run(
             image.dimensions()
         );
         let ui = cx.update(|cx| synra_ui::palette::current(cx));
-        for color in [ui.screen, ui.primary_deep] {
+        let colors = if handle.read_with(cx, |v, _| v.live.confirm.is_some())? {
+            [ui.surface, ui.selected]
+        } else {
+            [ui.screen, ui.primary_deep]
+        };
+        for color in colors {
             let rgb = color.to_be_bytes();
             ensure!(
                 image.pixels().any(|p| p.0[..3] == rgb[1..]),

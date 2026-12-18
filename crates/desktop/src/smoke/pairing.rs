@@ -53,6 +53,7 @@ pub(super) async fn run(
         view.read_with(cx, |v, _| v.page == crate::workspace::Page::Devices)?,
         "device shortcut"
     );
+    super::device::scan(view, cx, &key).await?;
     let Source::Live(_, host) = view.read_with(cx, |v, _| v.source.clone())? else {
         bail!("expected isolated profile");
     };
@@ -76,6 +77,7 @@ pub(super) async fn run(
     })
     .await?;
     draw(cx, "nearby.png")?;
+    super::device::refuse(view, &peer, cx, &draw, &key).await?;
     // Hide this peer in the local list. Global search must use the full snapshot.
     view.update(cx, |v, w, cx| {
         v.field.update(cx, |field, cx| {
@@ -120,6 +122,30 @@ pub(super) async fn run(
             && v.field.read(cx).valid_text() == Some("")
             && v.live.snapshot.as_ref().unwrap().pairing.is_none()
     })?);
+    // The host retains sightings. Replay removal and replacement in the window
+    // projection only, after a real search has selected the peer.
+    key(cx, "tab")?;
+    view.update(cx, |v, w, cx| {
+        ensure!(v.device_action_focus.is_focused(w));
+        let snapshot = v.live.snapshot.clone().unwrap();
+        let mut namesake = v.devices.current().unwrap().clone();
+        namesake.device_id = synra_host::Catalog::Sample(1)
+            .load(&std::sync::atomic::AtomicBool::new(false))?[0]
+            .device_id;
+        v.devices.update(vec![namesake].into(), Arc::default());
+        v.follow_device_focus(w, cx);
+        ensure!(v.devices.current().is_none() && v.list_focus.is_focused(w));
+        v.devices.update(Arc::default(), Arc::default());
+        v.follow_device_focus(w, cx);
+        ensure!(gpui::Focusable::focus_handle(&v.field, cx).is_focused(w));
+        v.devices
+            .update(snapshot.devices.clone(), snapshot.nearby.clone());
+        ensure!(v.devices.current().is_none());
+        v.devices.select(id);
+        v.list_focus.focus(w, cx);
+        Ok::<_, anyhow::Error>(())
+    })??;
+    println!("OK: removed search target leaves focus on the list or search field");
     key(cx, "ctrl-k")?;
     let local = view.read_with(cx, |v, _| v.live.snapshot.as_ref().unwrap().local_id)?;
     let sender = peer.clone();
@@ -163,6 +189,7 @@ pub(super) async fn run(
     })
     .await?;
     draw(cx, "paired.png")?;
+    super::device::reconnect(view, &peer, cx, &draw, &key).await?;
     super::transfer::run(view, dir.path(), peer.clone(), cx, draw, key).await?;
     println!("OK: UDP discovery, matching codes, Tab and Enter, pairing persisted on both hosts");
     Ok(peer)

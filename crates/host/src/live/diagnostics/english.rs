@@ -29,6 +29,11 @@ impl Event {
                 "LAN scan requested",
                 "The active discovery service handles the scan.",
             ),
+            Self::ScanCancelled => (
+                "Scan cancelled",
+                "Background discovery continues. Existing devices are kept.",
+            ),
+            Self::ScanFinished => ("Scan finished", "Background discovery continues."),
             Self::Rename => (
                 "Device renamed",
                 "Discovery and pairing will use the new name.",

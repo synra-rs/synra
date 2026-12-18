@@ -1,5 +1,6 @@
 mod browser;
 mod detail;
+mod device_dialog;
 mod footer;
 mod home;
 #[cfg(windows)]
@@ -192,6 +193,7 @@ impl Render for Workspace {
                 .bg(rgb(ui.screen))
                 .child(ui.caption(lang.text("正在关闭设备服务…", "Stopping device services…")));
         }
+        self.follow_device_focus(window, cx);
         if self.palette.is_some() && !self.can_search() {
             self.close_palette(window, cx);
         }
@@ -213,7 +215,7 @@ impl Render for Workspace {
         #[cfg(windows)]
         if matches!(self.source, crate::Source::Live(..)) {
             root = root.on_drop(cx.listener(|this, files: &gpui::ExternalPaths, _, cx| {
-                if this.palette.is_none() {
+                if this.palette.is_none() && this.live.confirm.is_none() {
                     this.drop_package(files.paths(), cx);
                 }
             }));
@@ -241,6 +243,9 @@ impl Render for Workspace {
             );
         }
         let root = root.child(self.footer(ui, lang));
+        if let Some(dialog) = &self.live.confirm {
+            return root.child(self.device_dialog(dialog, cx));
+        }
         if let Some(palette) = &mut self.palette {
             palette.painted = true;
             root.child(self.search_overlay(cx))

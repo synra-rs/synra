@@ -1,4 +1,5 @@
 mod appearance;
+pub(crate) mod device;
 mod installed;
 mod navigation;
 mod plugins;
@@ -62,6 +63,8 @@ pub struct Workspace {
     pub(super) devices: Devices,
     pub(super) field: Entity<TextField>,
     pub(super) list_focus: FocusHandle,
+    pub(super) device_action_focus: FocusHandle,
+    pub(super) copy_focus: FocusHandle,
     pub(super) preview_focus: FocusHandle,
     pub(super) scroll: UniformListScrollHandle,
     pub(super) error: Option<String>,
@@ -114,6 +117,8 @@ impl Workspace {
             devices: Devices::default(),
             field,
             list_focus: cx.focus_handle().tab_stop(true),
+            device_action_focus: cx.focus_handle().tab_stop(true),
+            copy_focus: cx.focus_handle().tab_stop(true),
             preview_focus: cx.focus_handle().tab_stop(true),
             scroll: UniformListScrollHandle::new(),
             error: None,
@@ -162,7 +167,7 @@ impl Workspace {
                 this.pending = None;
                 match result {
                     Ok(rows) => {
-                        this.replace_devices(rows.into());
+                        this.replace_devices(rows.into(), Arc::default());
                         this.error = None;
                         this.copied = None;
                     }
