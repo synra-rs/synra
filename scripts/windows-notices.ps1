@@ -1,4 +1,5 @@
 #requires -Version 7.3
+param([ValidateSet('None','Cache','Fetch')][string]$Upstream = 'None')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows-inventory.ps1')
 . (Join-Path $PSScriptRoot 'windows-notice-files.ps1')
@@ -28,6 +29,17 @@ try {
     $index = Get-SynraPackageIndex $packages $meta.packages
     $archive = Get-SynraNoticeArchive $report $index
     $output = "$base-notices.json"
+    if ($Upstream -ne 'None') {
+        . (Join-Path $PSScriptRoot 'windows-notice-upstream.ps1')
+        $sources = Get-Content -LiteralPath 'packaging/windows/notice-pins.json' -Raw |
+            ConvertFrom-Json -AsHashtable
+        $pins = Get-SynraNoticePins $sources
+        $cache = [IO.Directory]::CreateDirectory('target/windows/notice-cache')
+        Add-SynraUpstreamNotices $archive $index $pins $cache -Fetch:($Upstream -eq 'Fetch')
+        $output = "$base-notices-upstream.json"
+        $count = @($archive.packages | Where-Object { $_.upstream }).Count
+        "Upstream evidence: $count packages, $($archive.missingRegistryTexts.Count) registry packages without text"
+    }
     $archive | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 -LiteralPath $output
     "OK: $($rows.Count) packages, $($archive.texts.Count) distinct texts, $($archive.review.Count) flagged, $output"
 } finally {

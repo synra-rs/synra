@@ -41,6 +41,19 @@ cargo fetch --locked --target x86_64-pc-windows-msvc
 - `review` 汇总需关注的包，原因见 `issues`。例如 `no-license-text-found` 表示扫描范围内缺少可读取的许可文件，`outside-registry-scan` 包括本地工作区与其他来源。单独指定的文件和缺失的声明也需复核。找到文件仍需核对正文、例外、署名与实际分发内容。脚本不覆盖系统组件、安装器、嵌入资源或其他平台。
 - `./scripts/windows-notices-check.ps1` 验证内容去重、摘要、路径与跳过规则。
 
+### 补查上游许可文件
+
+默认命令和 CI 保持离线。若 crates.io 包没有附带许可文件，可以用随仓库维护的[上游文件清单](./notice-pins.json)补充证据。在仓库根目录打包后，首次运行 Fetch，之后用 Cache 可在断网时复核。
+
+```powershell
+./scripts/windows-notices.ps1 -Upstream Fetch
+./scripts/windows-notices.ps1 -Upstream Cache
+```
+
+- Fetch 只从 `raw.githubusercontent.com` 获取缓存中缺少的文件，不跟随重定向。Cache 缺文件就报错。两者都核对包名、版本、`.cargo_vcs_info.json` 内的提交、源码是否标记为 dirty 和文件 SHA-256。有仓库声明时还核对仓库。缓存位置为 `target/windows/notice-cache`。缓存损坏会停止，请核实后移除对应的摘要文件并重新执行 Fetch。
+- 扩展报告单独写入 `target/windows/Synra-<版本>-windows-x64-notices-upstream.json`。查看 `packages[].upstream` 的仓库、提交及文件摘要，再按摘要查 `texts`。`missingRegistryTexts` 列出仍未找到候选文本的第三方注册表包。原有 `files`、`issues` 和 `review` 保留原始扫描结果，便于区分随包文件和上游根目录文件。
+- 依赖升级后，先核对新包的来源与源码提交，检查上游根目录及包目录的许可和署名，再按原始字节计算 SHA-256 并更新清单。未匹配的版本不会套用旧版记录。上游证据仍需人工判断适用范围，不自动写入安装器。
+
 ### 隔离安装验证
 
 `-TestInstall` 另编译只允许写入本次随机目录的测试安装器。预处理阶段排除 `shell.nsh`，因此不会运行真实安装器或改动系统注册。测试在含中文和空格的路径上执行以下操作。

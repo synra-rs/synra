@@ -52,3 +52,5 @@ try {
     $folder.Delete()
     $root.Delete()
 }
+
+& (Join-Path $PSScriptRoot 'windows-notice-upstream-check.ps1')

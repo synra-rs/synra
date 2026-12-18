@@ -1,0 +1,173 @@
+[
+  {
+    "repository": "Stranger6667/jsonschema",
+    "revision": "0b657fa991c9333908e8c51e8a582d602aac5391",
+    "packages": [
+      "jsonschema-regex v0.60.2",
+      "jsonschema-value v0.60.2"
+    ],
+    "files": {
+      "LICENSE": "117829C3CA21EFB132D81A44B55363D395AB8EEA18526873BC828DA4C0E5F038"
+    }
+  },
+  {
+    "repository": "bytecodealliance/wasm-tools",
+    "revision": "35f8671bce74190ef0b00ce36c399b053b490374",
+    "packages": [
+      "wasm-encoder v0.239.0",
+      "wasmparser v0.239.0",
+      "wasmprinter v0.239.0",
+      "wit-parser v0.239.0"
+    ],
+    "files": {
+      "LICENSE-APACHE": "A60EEA817514531668D7E00765731449FE14D059D3249E0BC93B36DE45F759F2",
+      "LICENSE-Apache-2.0_WITH_LLVM-exception": "268872B9816F90FD8E85DB5A28D33F8150EBB8DD016653FB39EF1F94F2686BC5",
+      "LICENSE-MIT": "23F18E03DC49DF91622FE2A76176497404E46CED8A715D9D2B67A7446571CCA3"
+    }
+  },
+  {
+    "repository": "bytecodealliance/wasmtime",
+    "revision": "4c22e15bade0a8590d8272f5be85426cb134601b",
+    "packages": [
+      "cranelift-assembler-x64 v0.125.4",
+      "cranelift-assembler-x64-meta v0.125.4",
+      "cranelift-bitset v0.125.4",
+      "cranelift-isle v0.125.4",
+      "cranelift-srcgen v0.125.4",
+      "pulley-interpreter v38.0.4",
+      "pulley-macros v38.0.4",
+      "wasmtime-internal-component-macro v38.0.4",
+      "wasmtime-internal-component-util v38.0.4",
+      "wasmtime-internal-jit-icache-coherence v38.0.4",
+      "wasmtime-internal-math v38.0.4",
+      "wasmtime-internal-slab v38.0.4",
+      "wasmtime-internal-versioned-export-macros v38.0.4",
+      "wasmtime-internal-wit-bindgen v38.0.4"
+    ],
+    "files": {
+      "LICENSE": "268872B9816F90FD8E85DB5A28D33F8150EBB8DD016653FB39EF1F94F2686BC5"
+    }
+  },
+  {
+    "repository": "leexgone/uiautomation-rs",
+    "revision": "56173c2ef461af24ca94500112f0ad81d182873c",
+    "packages": [
+      "uiautomation_derive v0.7.11"
+    ],
+    "files": {
+      "LICENSE": "E0B0D94311C9B52BE1389C4826991C8E644A8FCA59EFD93383C275D5DD611FBA"
+    }
+  },
+  {
+    "repository": "nical/lyon",
+    "revision": "56219c95c658d4f39de7b190d98e57d5773ba241",
+    "packages": [
+      "lyon_path v1.0.19"
+    ],
+    "files": {
+      "LICENSE-APACHE": "216486F29671A4262EFE32AF6D84A75BEF398127F8C5F369B5C8305983887A06",
+      "LICENSE-MIT": "80F275E90D799911ED3830A7F242A2EF5A4ADE2092FE0AA07BFB2D2CF2F2B95E"
+    }
+  },
+  {
+    "repository": "aclysma/profiling",
+    "revision": "8271551172eb6fa4cba47369aedd93790c623df9",
+    "packages": [
+      "profiling v1.0.18",
+      "profiling-procmacros v1.0.18"
+    ],
+    "files": {
+      "LICENSE-APACHE": "10D30A673CD5E9349BDC02AEB48F14B3386D27D0DA32DF8F0A555D4AA16AA551",
+      "LICENSE-MIT": "C8167FDEEED46D3F244D3F85C5BF998CE889343691C32BE2C61A8BC4B5C08333"
+    }
+  },
+  {
+    "repository": "nical/rust_debug",
+    "revision": "93f414cd572b5c2781df93dbdc068ed13443d05a",
+    "packages": [
+      "svg_fmt v0.4.5"
+    ],
+    "files": {
+      "LICENSE": "7E98BED7F100747AAAE7D82AB94FBE6B76FD6B84B09A3AAA413BFF8196D0FBB1"
+    }
+  },
+  {
+    "repository": "AccessKit/accesskit",
+    "revision": "a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969",
+    "packages": [
+      "accesskit v0.24.1"
+    ],
+    "files": {
+      "AUTHORS": "3BAB8C36F6A85657504AAEFB37C7FF34E29B8C917290F3D28A1F0920C992E502",
+      "LICENSE-APACHE": "62C7A1E35F56406896D7AA7CA52D0CC0D272AC022B5D2796E7D6905DB8A3636A",
+      "LICENSE-MIT": "23F18E03DC49DF91622FE2A76176497404E46CED8A715D9D2B67A7446571CCA3",
+      "LICENSE.chromium": "845022E0C1DB1ABB41A6BA4CD3C4B674EC290F3359D9D3C78AE558D4C0ED9308"
+    }
+  },
+  {
+    "repository": "DoumanAsh/clipboard-win",
+    "revision": "a71229f8eab05000491982a0e6b4b3e66b3e0c6c",
+    "packages": [
+      "clipboard-win v5.5.0"
+    ],
+    "files": {
+      "LICENSE": "C9BFF75738922193E67FA726FA225535870D2AA1059F91452C411736284AD566"
+    }
+  },
+  {
+    "repository": "AccessKit/accesskit",
+    "revision": "c88605b96d04431f9c3c792464a0f2f253480e94",
+    "packages": [
+      "accesskit_consumer v0.38.0",
+      "accesskit_windows v0.34.0"
+    ],
+    "files": {
+      "AUTHORS": "3BAB8C36F6A85657504AAEFB37C7FF34E29B8C917290F3D28A1F0920C992E502",
+      "LICENSE-APACHE": "62C7A1E35F56406896D7AA7CA52D0CC0D272AC022B5D2796E7D6905DB8A3636A",
+      "LICENSE-MIT": "23F18E03DC49DF91622FE2A76176497404E46CED8A715D9D2B67A7446571CCA3",
+      "LICENSE.chromium": "845022E0C1DB1ABB41A6BA4CD3C4B674EC290F3359D9D3C78AE558D4C0ED9308"
+    }
+  },
+  {
+    "repository": "DioxusLabs/taffy",
+    "revision": "d0ab9cf7344d702d2d24774d31e5237bde989c14",
+    "packages": [
+      "taffy v0.16.1"
+    ],
+    "files": {
+      "LICENSE": "F97DAF1A0124413DCCF399A4E6626B4B74ACD05282F80B6D64AC82225650B77A"
+    }
+  },
+  {
+    "repository": "Nugine/simd",
+    "revision": "d74c030d9dc4f3cae02146d1f497ff62726ef09a",
+    "packages": [
+      "uuid-simd v0.8.0",
+      "vsimd v0.8.0"
+    ],
+    "files": {
+      "LICENSE": "71674605EC4C087FE9EB534E3E4F9E26EB2E4AABCD76A29FD156C6A844D44B3D"
+    }
+  },
+  {
+    "repository": "nical/lyon",
+    "revision": "db98d26a1a90076a7a894262dcb51117eef643c8",
+    "packages": [
+      "lyon_geom v1.0.20"
+    ],
+    "files": {
+      "LICENSE-APACHE": "216486F29671A4262EFE32AF6D84A75BEF398127F8C5F369B5C8305983887A06",
+      "LICENSE-MIT": "80F275E90D799911ED3830A7F242A2EF5A4ADE2092FE0AA07BFB2D2CF2F2B95E"
+    }
+  },
+  {
+    "repository": "leexgone/uiautomation-rs",
+    "revision": "ebb1229f484867d38e06a71f9ca9425ae1f759f9",
+    "packages": [
+      "uiautomation v0.24.4"
+    ],
+    "files": {
+      "LICENSE": "E0B0D94311C9B52BE1389C4826991C8E644A8FCA59EFD93383C275D5DD611FBA"
+    }
+  }
+]
