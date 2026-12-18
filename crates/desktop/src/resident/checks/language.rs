@@ -20,7 +20,7 @@ async fn applied(main: Main, mode: Locale, cx: &mut AsyncApp) -> Result<()> {
     .await
 }
 
-fn capture(main: Main, name: &str, cx: &mut AsyncApp) -> Result<()> {
+pub(super) fn capture(main: Main, name: &str, cx: &mut AsyncApp) -> Result<()> {
     let directory = std::env::var_os("SYNRA_SMOKE_DIR").unwrap();
     AnyWindowHandle::from(main)
         .update(cx, |_, w, cx| {
@@ -34,8 +34,8 @@ fn capture(main: Main, name: &str, cx: &mut AsyncApp) -> Result<()> {
 pub(super) async fn keyboard(main: Main, cx: &mut AsyncApp) -> Result<()> {
     applied(main, Locale::System, cx).await?;
     main.update(cx, |v, w, cx| v.focus_page(w, cx))?;
-    // Walk through the three theme choices and the three language choices.
-    for _ in 0..6 {
+    // Walk past Windows integration, then the theme and language choices.
+    for _ in 0..7 {
         key(main, "tab", cx)?;
     }
     key(main, "enter", cx)?;
@@ -50,6 +50,7 @@ pub(super) async fn keyboard(main: Main, cx: &mut AsyncApp) -> Result<()> {
     })
     .await?;
     capture(main, "settings-en.png", cx)?;
+    super::system::exercise(main, cx).await?;
     main.update(cx, |v, w, cx| v.open_diagnostics(w, cx))?;
     capture(main, "diagnostics-en.png", cx)?;
     main.update(cx, |_, w, _| w.resize(original))?;

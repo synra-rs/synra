@@ -2,6 +2,8 @@
 
 应用由 Rust 和 GPUI 构建，安装器使用 NSIS 3。使用当前用户的固定安装目录 `%LOCALAPPDATA%\Programs\Synra`。正式安装器会写入 HKCU 下的卸载信息、`Synra.Native.Package` 和 `.synra\OpenWithProgids`，添加当前用户的开始菜单快捷方式。不设置默认应用，不设置开机启动或防火墙规则，不注册 URL 协议。安装和卸载都不遍历 `SynraNative` 资料目录。
 
+用户可在实时模式下按 Ctrl+4，在“系统入口”注册登录启动。卸载器仅在当前用户的 `Run` 项中核对 `Synra.Native.Desktop`，要求类型为 `REG_SZ`，命令为带双引号的当前安装路径，大小写与字节数相符。保留不同安装、额外参数和其他类型的同名项。读取或删除失败会提示检查权限并重试卸载。
+
 ## 构建与隔离测试
 
 在 Windows x64 MSVC 开发者 PowerShell 中，从仓库根目录运行。要求 Rust 工具链、相邻的 [Core 工作区](../../README.md)、Windows SDK 的 `fxc.exe`、MSVC 的 `dumpbin.exe` 和 Unicode NSIS 3 的 `makensis.exe`。本机用 NSIS 3.13 验证。工具路径可通过 `-MakeNSIS` 和 `-Dumpbin` 指定。
@@ -18,7 +20,8 @@ cargo fetch --locked --target x86_64-pc-windows-msvc
 1. 静默安装后核对应用摘要，打开 `--demo 8`，采样主进程模块与直接子进程，关闭窗口。
 2. 修改测试安装标记，确认安装器拒绝覆盖不属于自己的目录。
 3. 模拟旧文件被占用，确认更新失败时原内容不变。释放文件后重新安装并核对应用摘要。
-4. 静默卸载并验证自建文件仍在，最后清理已知测试文件与空目录。失败时保留现场。
+4. 静默卸载时，用样本验证启动项归属判断，覆盖匹配、类型变化、额外字节、同长度异名程序和带参数命令。测试不读写真实启动项。
+5. 验证自建文件仍在，最后清理已知测试文件与空目录。失败时保留现场。
 
 ## 持续集成
 

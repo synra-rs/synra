@@ -7,6 +7,8 @@ use synra_ui::TextField;
 
 #[derive(Default)]
 pub(crate) struct Settings {
+    #[cfg(windows)]
+    pub system: bool,
     pub diagnostics: Option<Entity<Diagnostics>>,
     pub editor: Option<NameEditor>,
     pub destination: Option<Page>,

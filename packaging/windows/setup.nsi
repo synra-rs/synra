@@ -35,6 +35,8 @@ UninstPage instfiles
     Abort
 !macroend
 
+!include "login.nsh"
+
 !macro CheckOwner
     ClearErrors
     ReadINIStr $0 "$INSTDIR\synra-install.ini" "app" "id"
@@ -97,7 +99,10 @@ Section "Uninstall"
     IfFileExists "$INSTDIR\synra-desktop.exe" 0 removed
     !insertmacro Fail "Close Synra and retry."
     removed:
-    !ifndef TEST_DIR
+    !ifdef TEST_DIR
+        Call un.CheckLoginFixtures
+    !else
+        Call un.RemoveLogin
         Call un.RemoveShell
     !endif
     Delete "$INSTDIR\synra-install.ini"

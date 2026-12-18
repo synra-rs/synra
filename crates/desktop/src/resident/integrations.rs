@@ -24,30 +24,38 @@ pub struct Integrations {
     callbacks: Arc<Callbacks>,
     language: Cell<Language>,
     tray: RefCell<Option<TrayIcon>>,
-    shortcut: Option<(GlobalHotKeyManager, HotKey)>,
+    shortcut: RefCell<Option<GlobalHotKeyManager>>,
 }
 
 impl Integrations {
     pub fn new(signals: Signals, language: Language) -> Self {
         let key = shortcut();
         let callbacks = Callbacks::new(signals, key);
-        let shortcut = GlobalHotKeyManager::new().and_then(|manager| {
-            manager.register(key)?;
-            Ok((manager, key))
-        });
-        if let Err(error) = &shortcut {
-            eprintln!("synra: Ctrl+Shift+Space: {error}");
-        }
-        Self {
+        let entries = Self {
             callbacks,
             language: Cell::new(language),
             tray: RefCell::default(),
-            shortcut: shortcut.ok(),
-        }
+            shortcut: RefCell::default(),
+        };
+        entries.register_shortcut();
+        entries
     }
 
     pub fn shortcut_enabled(&self) -> bool {
-        self.shortcut.is_some()
+        self.shortcut.borrow().is_some()
+    }
+
+    pub fn register_shortcut(&self) {
+        if self.shortcut_enabled() {
+            return;
+        }
+        match GlobalHotKeyManager::new().and_then(|manager| {
+            manager.register(shortcut())?;
+            Ok(manager)
+        }) {
+            Ok(manager) => *self.shortcut.borrow_mut() = Some(manager),
+            Err(error) => eprintln!("synra: Ctrl+Shift+Space: {error}"),
+        }
     }
 
     pub fn rebuild(&self) -> Result<()> {
@@ -127,8 +135,8 @@ pub(super) fn shortcut() -> HotKey {
 impl Drop for Integrations {
     fn drop(&mut self) {
         self.clear();
-        if let Some((manager, key)) = self.shortcut.take() {
-            let _ = manager.unregister(key);
+        if let Some(manager) = self.shortcut.take() {
+            let _ = manager.unregister(shortcut());
         }
     }
 }

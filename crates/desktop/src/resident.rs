@@ -2,6 +2,7 @@
 mod checks;
 mod instance;
 mod integrations;
+pub(crate) mod login;
 mod native;
 mod signals;
 mod window;
@@ -20,8 +21,9 @@ use signals::{Signals, Wake};
 
 pub struct Controls {
     pub signals: Signals,
-    tray: bool,
-    shortcut: bool,
+    desktop: std::rc::Weak<Desktop>,
+    pub(crate) tray: bool,
+    pub(crate) shortcut: bool,
 }
 
 pub struct Resident {
@@ -45,7 +47,7 @@ impl Resident {
 
     pub async fn run(self, source: Source, smoke: bool, cx: &mut AsyncApp) -> Result<()> {
         #[cfg(feature = "smoke")]
-        let _conflict = checks::exit::prepare()?;
+        let conflict = checks::exit::prepare()?;
         let entries = Integrations::new(
             self.signals.clone(),
             cx.update(|cx| crate::language::language(cx)),
@@ -60,6 +62,8 @@ impl Resident {
         let desktop = Rc::new(Desktop {
             signals: self.signals.clone(),
             entries,
+            #[cfg(feature = "smoke")]
+            conflict,
             resident: Cell::new(ready.is_ok()),
             focus: !smoke,
         });
@@ -144,6 +148,8 @@ impl Resident {
 struct Desktop {
     signals: Signals,
     entries: Integrations,
+    #[cfg(feature = "smoke")]
+    conflict: Option<global_hotkey::GlobalHotKeyManager>,
     resident: Cell<bool>,
     focus: bool,
 }

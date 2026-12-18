@@ -1,6 +1,8 @@
 //! Profile details and edits for the running host only.
 mod language;
 mod name;
+#[cfg(windows)]
+mod system;
 mod theme;
 use super::*;
 use synra_host::{Host, Snapshot, diagnostics::CAPACITY};
@@ -71,6 +73,10 @@ impl Workspace {
         let Some(snapshot) = self.live.snapshot.as_deref() else {
             return self.home(cx);
         };
+        #[cfg(windows)]
+        if self.settings.system {
+            return self.system_page(cx);
+        }
         if let Some(log) = &self.settings.diagnostics {
             return panel(ui)
                 .flex_1()
@@ -102,18 +108,31 @@ impl Workspace {
                 .child(health(ui, snapshot, lang))
                 .child(log.clone());
         }
+        let heading = row()
+            .gap(px(10.))
+            .child(title(ui, lang.text("本机设置", "Settings")))
+            .child(ui.status(lang.text("当前资料", "Current profile"), Tone::Accent))
+            .child(div().flex_1())
+            .child(ui.caption(format!("Synra  {}", env!("CARGO_PKG_VERSION"))));
+        #[cfg(windows)]
+        let heading = heading.when(
+            self.controls.is_some() && self.settings.editor.is_none(),
+            |el| {
+                el.child(
+                    ui.button(
+                        "open-system",
+                        lang.text("系统入口", "Windows integration"),
+                        ButtonStyle::Selected,
+                    )
+                    .on_click(cx.listener(|this, _, w, cx| this.show_system(true, w, cx))),
+                )
+            },
+        );
         let page = column()
             .gap(px(if compact { 10. } else { 20. }))
             .px(px(24.))
             .py(px(if compact { 14. } else { 24. }))
-            .child(
-                row()
-                    .gap(px(10.))
-                    .child(title(ui, lang.text("本机设置", "Settings")))
-                    .child(ui.status(lang.text("当前资料", "Current profile"), Tone::Accent))
-                    .child(div().flex_1())
-                    .child(ui.caption(format!("Synra  {}", env!("CARGO_PKG_VERSION")))),
-            )
+            .child(heading)
             .child(self.theme_controls(cx))
             .child(self.language_controls(cx))
             .child(div().h(px(1.)).bg(rgb(ui.line)))

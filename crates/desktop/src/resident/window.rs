@@ -4,6 +4,36 @@ use gpui::{App, Entity, QuitMode, Window};
 use super::*;
 
 impl Controls {
+    pub(crate) fn check_tray(&mut self, cx: &mut App) {
+        if let Some(desktop) = self.desktop.upgrade()
+            && self.tray
+            && !desktop.entries.available()
+        {
+            desktop.entries.clear();
+            desktop.set_mode(false, cx);
+            self.tray = false;
+        }
+    }
+
+    pub(crate) fn retry_tray(&mut self, cx: &mut App) {
+        if let Some(desktop) = self.desktop.upgrade()
+            && !self.tray
+            && !self.signals.stopping()
+        {
+            self.tray = desktop.entries.rebuild().is_ok();
+            desktop.set_mode(self.tray, cx);
+        }
+    }
+
+    pub(crate) fn retry_shortcut(&mut self) {
+        if let Some(desktop) = self.desktop.upgrade()
+            && !self.signals.stopping()
+        {
+            desktop.entries.register_shortcut();
+            self.shortcut = desktop.entries.shortcut_enabled();
+        }
+    }
+
     pub(crate) fn hint(&self, lang: synra_host::Language) -> &'static str {
         match (self.tray, self.shortcut) {
             (true, true) => lang.text(
@@ -35,9 +65,10 @@ impl Desktop {
         });
     }
 
-    fn controls(&self) -> Controls {
+    fn controls(self: &Rc<Self>) -> Controls {
         Controls {
             signals: self.signals.clone(),
+            desktop: Rc::downgrade(self),
             tray: self.resident.get(),
             shortcut: self.entries.shortcut_enabled(),
         }
@@ -67,7 +98,9 @@ impl Desktop {
         self.set_mode(false, cx);
         if let Some(Some(root)) = window.root::<Workspace>() {
             root.update(cx, |view, cx| {
-                view.controls = Some(self.controls());
+                if let Some(controls) = &mut view.controls {
+                    controls.tray = false;
+                }
                 cx.notify();
             });
         }
@@ -92,6 +125,7 @@ impl Desktop {
                 });
                 if let Some(workspace) = workspace {
                     workspace.update(cx, |view, cx| {
+                        view.controls = Some(controls);
                         view.suspend_surface(cx);
                         view.show_diagnostics(true, cx);
                         view.resume_surface(cx);

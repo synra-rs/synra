@@ -2,6 +2,8 @@ mod appearance;
 mod navigation;
 mod plugins;
 mod settings;
+#[cfg(windows)]
+mod system;
 
 pub(crate) use navigation::Page;
 
@@ -39,6 +41,8 @@ pub struct Workspace {
     pub(super) settings: settings::Settings,
     pub(super) plugin_focus: FocusHandle,
     pub(super) plugins: plugins::Panel,
+    #[cfg(windows)]
+    pub(crate) system: system::System,
     #[cfg(windows)]
     pub(super) controls: Option<crate::resident::Controls>,
     #[cfg(windows)]
@@ -78,6 +82,8 @@ impl Workspace {
             Page::Devices
         };
         let mut view = Self {
+            #[cfg(windows)]
+            system: Default::default(),
             #[cfg(windows)]
             controls: None,
             #[cfg(windows)]

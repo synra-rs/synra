@@ -115,7 +115,7 @@ if ((Get-FileHash -LiteralPath $app).Hash -ne $Expected) { throw 'Update did not
 Invoke-SynraInstaller $remove "/S _?=$install" 0
 if ((Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $marker)) { throw 'Incomplete uninstall' }
 if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -ne 'preserve') { throw 'Lost unknown file' }
-"OK: isolated install, foreign owner, locked update, replacement and uninstall"
+"OK: isolated install, foreign owner, locked update, replacement, login ownership fixtures and uninstall"
 # _?= keeps the running uninstaller on disk. Clean only the known fixtures.
 foreach ($file in $remove, $sentinel, $setup, $logs.RedirectStandardOutput, $logs.RedirectStandardError) {
     if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }

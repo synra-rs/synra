@@ -63,6 +63,8 @@ impl Workspace {
             return;
         }
         match key.key.as_str() {
+            #[cfg(windows)]
+            "escape" if self.settings.system => self.show_system(false, window, cx),
             "escape" if self.settings.diagnostics.is_some() => self.close_diagnostics(window, cx),
             "f" if self.settings.diagnostics.is_some() && key.modifiers.secondary(cx) => {
                 self.open_diagnostics(window, cx)

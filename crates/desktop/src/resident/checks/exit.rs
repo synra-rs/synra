@@ -4,19 +4,20 @@ use global_hotkey::GlobalHotKeyManager;
 use super::*;
 
 pub fn prepare() -> Result<Option<GlobalHotKeyManager>> {
-    crate::smoke_exit().then(occupy_shortcut).transpose()
+    if !crate::smoke_lifecycle() {
+        return Ok(None);
+    }
+    // Release only the test registration that we actually acquired.
+    let manager = GlobalHotKeyManager::new()?;
+    Ok(manager
+        .register(integrations::shortcut())
+        .is_ok()
+        .then_some(manager))
 }
 
 pub fn tray(entries: &Integrations) -> Result<()> {
     ensure!(!crate::smoke_exit(), "模拟托盘故障");
     entries.rebuild()
-}
-
-fn occupy_shortcut() -> Result<GlobalHotKeyManager> {
-    let manager = GlobalHotKeyManager::new()?;
-    // The key may already belong to another process. Leave that registration alone.
-    let _ = manager.register(integrations::shortcut());
-    Ok(manager)
 }
 
 pub(super) async fn close_request(desktop: &Desktop, first: Main, cx: &mut AsyncApp) -> Result<()> {

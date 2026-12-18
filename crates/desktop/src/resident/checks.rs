@@ -5,6 +5,7 @@ mod language;
 mod packages;
 mod recovery;
 mod settings;
+mod system;
 mod theme;
 mod visibility;
 
@@ -74,6 +75,7 @@ async fn run(
     let epoch = slot.get().unwrap().snapshot().epoch;
     packages::exercise(first, config.directory.clone(), &slot, cx).await?;
     settings::exercise(first, &slot, cx).await?;
+    system::shortcut(desktop, first, cx)?;
     visibility::exercise(desktop, first, config.directory, &slot, cx).await?;
     incoming::exercise(first, slot, cx).await?;
     if tray {

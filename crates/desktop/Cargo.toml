@@ -20,6 +20,7 @@ synra-host.workspace = true
 synra-ui.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+winreg = "0.56"
 global-hotkey = "0.8"
 raw-window-handle = "0.6"
 tray-icon = { version = "0.25", default-features = false }

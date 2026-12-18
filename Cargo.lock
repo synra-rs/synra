@@ -6025,6 +6025,7 @@ dependencies = [
  "tempfile",
  "tray-icon",
  "widestring",
+ "winreg",
  "winsafe",
 ]
 
