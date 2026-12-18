@@ -3,7 +3,7 @@ use gpui::{Context, Focusable, KeyDownEvent, ScrollStrategy, Window};
 use super::{Preview, Source, Workspace};
 use synra_host::Catalog;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
     Home,
     Devices,
@@ -32,9 +32,17 @@ impl Workspace {
         if !eligible || self.page == page {
             return;
         }
-        if self.page == Page::Settings && !self.leave_settings(page, cx) {
+        if self.page == Page::Settings
+            && !self.leave_settings(crate::model::search::Target::Page(page), cx)
+        {
             return;
         }
+        self.enter_page(page, window, cx);
+    }
+
+    // The caller has resolved any pending edits, including same-page deep links.
+    pub(super) fn enter_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        self.search_notice = None;
         self.page = page;
         self.plugins.clear_draft();
         self.live.confirm = None;
@@ -52,6 +60,11 @@ impl Workspace {
         let key = &event.keystroke;
         if key.key == "escape" && self.stop_remote_pointer(cx) {
             self.focus_page(window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if self.palette.is_some() {
+            self.palette_key(event, window, cx);
             cx.stop_propagation();
             return;
         }
@@ -78,6 +91,17 @@ impl Workspace {
             || self.settings.composing(cx)
             || self.plugins.editors.composing(window, cx)
         {
+            return;
+        }
+        if !event.is_held
+            && ((key.key == "k" && key.modifiers.secondary(cx))
+                || (key.key == "/"
+                    && key.modifiers == gpui::Modifiers::default()
+                    && !self.typing(window, cx)))
+            && self.can_search()
+        {
+            self.open_palette(window, cx);
+            cx.stop_propagation();
             return;
         }
         if self.page == Page::Plugins && self.plugin_search_key(event, window, cx) {

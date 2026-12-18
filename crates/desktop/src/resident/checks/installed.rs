@@ -42,6 +42,7 @@ fn selected(main: Main, id: &str, cx: &mut AsyncApp) -> Result<()> {
 pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     publishers::install(main, FIRST.into(), cx).await?;
     publishers::install(main, SECOND.into(), cx).await?;
+    super::search::exercise(main, cx).await?;
     key(main, "ctrl-3", cx)?;
     selected(main, SECOND, cx)?;
     key(main, "ctrl-f", cx)?;
@@ -139,6 +140,7 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     ensure!(field_focused(main, cx)?);
     selected(main, SECOND, cx)?;
     let stale = key_to_remove.clone();
+    super::search::query(main, "bravo", cx)?;
     cx.background_executor()
         .spawn(async move {
             slot.get()
@@ -152,6 +154,13 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
         })
     })
     .await?;
+    key(main, "enter", cx)?;
+    ensure!(main.read_with(cx, |v, _| {
+        v.palette
+            .as_ref()
+            .is_some_and(|p| p.results.selected().is_none())
+    })?);
+    key(main, "escape", cx)?;
     key(main, "enter", cx)?;
     ensure!(
         field_focused(main, cx)?

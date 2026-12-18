@@ -99,6 +99,13 @@ impl Installed {
         self.selected = Some(id);
     }
 
+    pub fn matching<'a>(&'a self, query: &'a str) -> impl Iterator<Item = usize> + 'a {
+        self.rows
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, row)| row.text.contains(query).then_some(i))
+    }
+
     pub fn len(&self) -> usize {
         self.visible.len()
     }

@@ -1,4 +1,5 @@
 pub(crate) mod installed;
+pub(crate) mod search;
 use std::sync::Arc;
 use synra_host::{DeviceCard, DeviceId};
 
@@ -74,6 +75,17 @@ impl Devices {
 
     pub fn len(&self) -> usize {
         self.visible.len()
+    }
+
+    pub fn matching<'a>(&'a self, query: &'a str) -> impl Iterator<Item = (usize, &'a DeviceCard)> {
+        self.rows
+            .iter()
+            .enumerate()
+            .filter(move |(i, _)| self.keys[*i].contains(query))
+    }
+
+    pub fn source(&self, index: usize) -> Option<&DeviceCard> {
+        self.rows.get(index)
     }
 
     pub fn total(&self) -> usize {

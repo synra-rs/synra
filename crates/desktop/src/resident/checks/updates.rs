@@ -75,9 +75,11 @@ async fn conflict(main: Main, cx: &mut AsyncApp) -> Result<()> {
     .await?;
     key(main, "ctrl-s", cx)?;
     key(main, "ctrl-2", cx)?;
-    ensure!(main.read_with(cx, |v, _| v.settings.destination
-        == Some(crate::workspace::Page::Devices)
-        && v.settings.saving.is_none())?);
+    ensure!(
+        main.read_with(cx, |v, _| v.settings.destination.as_ref().map(|d| d.page())
+            == Some(crate::workspace::Page::Devices)
+            && v.settings.saving.is_none())?
+    );
     capture(main, "sources-conflict.png", cx)?;
     key(main, "escape", cx)?;
     ensure!(main.read_with(cx, |v, cx| v.settings.destination.is_none()
@@ -110,14 +112,21 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let urls = format!("static:http://{}/plugins", listener.local_addr()?);
     replace(main, &urls, cx)?;
+    search::query(main, "publisher keys", cx)?;
+    key(main, "enter", cx)?;
+    ensure!(main.read_with(cx, |v, _| v.settings.destination.is_some())?);
     key(main, "ctrl-s", cx)?;
     until(cx, "saved sources", |cx| {
         main.read_with(cx, |v, _| {
-            v.settings.source_edit().is_none()
+            v.settings.publishers == Some(0)
+                && v.settings.destination.is_none()
                 && v.live.snapshot.as_ref().unwrap().plugins.sources.text() == Some(urls.as_str())
         })
     })
     .await?;
+    search::query(main, "updates", cx)?;
+    key(main, "enter", cx)?;
+    ensure!(main.read_with(cx, |v, _| v.settings.updates.is_some())?);
     activate(main, 3, cx)?;
     until(cx, "manual only", |cx| {
         main.read_with(cx, |v, _| {

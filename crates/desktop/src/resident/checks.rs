@@ -6,6 +6,7 @@ mod language;
 mod packages;
 mod publishers;
 mod recovery;
+mod search;
 mod settings;
 mod system;
 mod theme;

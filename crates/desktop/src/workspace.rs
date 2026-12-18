@@ -4,6 +4,7 @@ mod navigation;
 mod plugins;
 #[cfg(windows)]
 mod receipts;
+mod search;
 mod settings;
 #[cfg(windows)]
 mod system;
@@ -38,6 +39,8 @@ impl Drop for Pending {
 
 pub struct Workspace {
     pub(super) page: Page,
+    pub(super) palette: Option<search::Palette>,
+    pub(super) search_notice: Option<&'static str>,
     pub(super) home_focus: FocusHandle,
     pub(super) language: crate::language::LanguageState,
     pub(super) theme: appearance::ThemeState,
@@ -96,6 +99,8 @@ impl Workspace {
             #[cfg(windows)]
             open_timer: None,
             page,
+            palette: None,
+            search_notice: None,
             home_focus: cx.focus_handle().tab_stop(true),
             language: Default::default(),
             theme: Default::default(),

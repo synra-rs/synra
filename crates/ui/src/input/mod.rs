@@ -69,6 +69,16 @@ impl TextField {
         field
     }
 
+    /// Reset a search field and its undo history when navigation reveals a new target.
+    pub fn clear_search(&mut self, cx: &mut Context<Self>) {
+        if self.limit.is_none() {
+            self.buffer = Buffer::default();
+            self.reset_history();
+            cx.emit(QueryChanged(String::new()));
+            cx.notify();
+        }
+    }
+
     /// Replace a pristine entry in place, keeping keyboard focus. Undo must
     /// never restore the value from a previous edit session.
     pub fn reset_entry(&mut self, value: &str, cx: &mut Context<Self>) {
@@ -82,12 +92,16 @@ impl TextField {
         buffer.replace(None, value, false, None);
         buffer.anchor = 0;
         self.buffer = buffer;
+        self.reset_history();
+        cx.notify();
+    }
+
+    fn reset_history(&mut self) {
         self.error = None;
         self.layout = None;
         self.dragging = false;
         self.undo.clear();
         self.redo.clear();
-        cx.notify();
     }
 
     fn new(label: impl Into<SharedString>, limit: Option<usize>, cx: &mut Context<Self>) -> Self {

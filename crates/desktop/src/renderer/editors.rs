@@ -16,6 +16,12 @@ impl Editors {
         self.0.get(&node).map(|(_, field)| field)
     }
 
+    pub(crate) fn focused(&self, window: &Window, cx: &App) -> bool {
+        self.0
+            .values()
+            .any(|(_, field)| field.focus_handle(cx).is_focused(window))
+    }
+
     pub(crate) fn composing(&self, window: &Window, cx: &App) -> bool {
         self.0.values().any(|(_, field)| {
             field.focus_handle(cx).is_focused(window) && field.read(cx).composing()

@@ -8,6 +8,7 @@ mod pairing;
 mod plugins;
 mod pointer;
 mod recovery;
+mod search;
 mod settings;
 mod transfer;
 
@@ -70,8 +71,27 @@ impl Workspace {
             .h(px(78.))
             .flex_none()
             .gap(px(12.))
-            .child(art::logo(ui))
-            .child(title(ui, "Synra").mr(px(16.)))
+            .child(art::logo(ui).flex_none())
+            .child(title(ui, "Synra"))
+            .when(live, |el| {
+                el.child(
+                    ui.button(
+                        "search-everywhere",
+                        if cfg!(target_os = "macos") {
+                            lang.text("搜索  ⌘K", "Find  ⌘K")
+                        } else {
+                            lang.text("搜索  Ctrl+K", "Find  Ctrl+K")
+                        },
+                        if self.can_search() && !self.plugins.busy() {
+                            ButtonStyle::Quiet
+                        } else {
+                            ButtonStyle::Disabled
+                        },
+                    )
+                    .aria_label(lang.text("全局搜索", "Global search"))
+                    .on_click(cx.listener(|this, _, w, cx| this.open_palette(w, cx))),
+                )
+            })
             .when(live, |el| {
                 let label = if pending > 0 {
                     crate::localized!(lang, "首页 · {pending} 待确认", "Home · {pending} pending")
@@ -132,7 +152,8 @@ impl Workspace {
                         "This device · {}",
                         snapshot.local_name
                     ))
-                    .max_w(px(220.))
+                    .min_w_0()
+                    .max_w(px(176.))
                     .truncate(),
                 )
             })
@@ -171,6 +192,9 @@ impl Render for Workspace {
                 .bg(rgb(ui.screen))
                 .child(ui.caption(lang.text("正在关闭设备服务…", "Stopping device services…")));
         }
+        if self.palette.is_some() && !self.can_search() {
+            self.close_palette(window, cx);
+        }
         let mut root = column()
             .when(cfg!(windows), |el| el.font_family("Microsoft YaHei UI"))
             .size_full()
@@ -179,6 +203,9 @@ impl Render for Workspace {
             .text_color(rgb(ui.ink))
             .on_key_down(cx.listener(Self::key))
             .child(self.header(cx))
+            .when_some(self.search_notice, |el, text| {
+                el.child(ui.caption(text).text_color(rgb(ui.warn)))
+            })
             .children(self.recovery_banner(cx));
         if let Some(banner) = self.pointer_banner(cx) {
             root = root.child(banner);
@@ -186,7 +213,9 @@ impl Render for Workspace {
         #[cfg(windows)]
         if matches!(self.source, crate::Source::Live(..)) {
             root = root.on_drop(cx.listener(|this, files: &gpui::ExternalPaths, _, cx| {
-                this.drop_package(files.paths(), cx);
+                if this.palette.is_none() {
+                    this.drop_package(files.paths(), cx);
+                }
             }));
             root = root
                 .children(self.drop_warning(cx))
@@ -211,6 +240,12 @@ impl Render for Workspace {
                     .child(self.detail(cx)),
             );
         }
-        root.child(self.footer(ui, lang))
+        let root = root.child(self.footer(ui, lang));
+        if let Some(palette) = &mut self.palette {
+            palette.painted = true;
+            root.child(self.search_overlay(cx))
+        } else {
+            root
+        }
     }
 }

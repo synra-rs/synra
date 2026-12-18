@@ -4,7 +4,7 @@ use std::{
 };
 
 use anyhow::{Result, bail, ensure};
-use gpui::{AsyncApp, WindowHandle};
+use gpui::{AsyncApp, EntityInputHandler, WindowHandle};
 use synra_host::{Host, HostConfig, Network, Pairing, PairingAction};
 use tempfile::TempDir;
 
@@ -76,6 +76,51 @@ pub(super) async fn run(
     })
     .await?;
     draw(cx, "nearby.png")?;
+    // Hide this peer in the local list. Global search must use the full snapshot.
+    view.update(cx, |v, w, cx| {
+        v.field.update(cx, |field, cx| {
+            field.replace_text_in_range(None, "absent", w, cx)
+        });
+        v.devices.set_filter(crate::model::Filter::Blocked);
+    })?;
+    ensure!(view.read_with(cx, |v, _| v.devices.len() == 0)?);
+    key(cx, "ctrl-k")?;
+    view.update(cx, |v, w, cx| {
+        let palette = v
+            .palette
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("global search not open"))?;
+        palette.field.update(cx, |field, cx| {
+            field.replace_text_in_range(None, "Pocket", w, cx)
+        });
+        // Deliver Enter in the same update, before the next draw. A dispatched
+        // key in a separate update may already have triggered a fresh frame.
+        v.refresh_palette(cx);
+        v.key(
+            &gpui::KeyDownEvent {
+                keystroke: gpui::Keystroke::parse("enter").unwrap(),
+                is_held: false,
+                prefer_character_input: false,
+            },
+            w,
+            cx,
+        );
+        ensure!(v.palette.is_some());
+        Ok::<_, anyhow::Error>(())
+    })??;
+    gpui::AnyWindowHandle::from(view).update(cx, |_, w, cx| w.draw(cx).clear(cx))?;
+    ensure!(view.read_with(cx, |v, _| v.palette.is_some())?);
+    key(cx, "enter")?;
+    ensure!(view.update(cx, |v, w, cx| {
+        v.palette.is_none()
+            && v.list_focus.is_focused(w)
+            && v.devices
+                .current()
+                .is_some_and(|d| d.device_id == id && !d.paired)
+            && v.field.read(cx).valid_text() == Some("")
+            && v.live.snapshot.as_ref().unwrap().pairing.is_none()
+    })?);
+    key(cx, "ctrl-k")?;
     let local = view.read_with(cx, |v, _| v.live.snapshot.as_ref().unwrap().local_id)?;
     let sender = peer.clone();
     cx.background_executor()
@@ -100,6 +145,10 @@ pub(super) async fn run(
     );
     view.update(cx, |v, w, cx| v.list_focus.focus(w, cx))?;
     draw(cx, "incoming.png")?;
+    key(cx, "ctrl-k")?;
+    ensure!(view.read_with(cx, |v, _| v.palette.is_none())?);
+    println!("OK: global search reveals a filtered device and yields to incoming pairing");
+    view.update(cx, |v, w, cx| v.list_focus.focus(w, cx))?;
     key(cx, "tab")?;
     key(cx, "enter")?;
     until(view, cx, "keyboard acceptance and durable pairing", |v| {

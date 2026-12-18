@@ -70,7 +70,7 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
     language::draft(main, cx).await?;
     key(main, "ctrl-f", cx)?;
     ensure!(main.read_with(cx, |v, _| v.page == Page::Settings
-        && v.settings.destination == Some(Page::Devices))?);
+        && v.settings.destination.as_ref().map(|d| d.page()) == Some(Page::Devices))?);
 
     // Force a race within one frame, before the UI can see the new snapshot.
     main.update(cx, |v, window, cx| {
@@ -84,7 +84,7 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
             v.live.snapshot.as_ref().unwrap().local_name == "其他窗口"
                 && v.settings.saving.is_none()
                 && v.settings.error.is_some()
-                && v.settings.destination == Some(Page::Devices)
+                && v.settings.destination.as_ref().map(|d| d.page()) == Some(Page::Devices)
         })
     })
     .await?;
@@ -99,7 +99,10 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
     key(main, "ctrl-4", cx)?;
     type_name(main, "  工作室 · 本机  ", cx)?;
     key(main, "ctrl-1", cx)?;
-    ensure!(main.read_with(cx, |v, _| v.settings.destination == Some(Page::Home))?);
+    ensure!(
+        main.read_with(cx, |v, _| v.settings.destination.as_ref().map(|d| d.page())
+            == Some(Page::Home))?
+    );
     main.update(cx, |v, window, cx| v.continue_edit(window, cx))?;
     ensure!(main.read_with(cx, |v, cx| v.settings.destination.is_none()
         && v.settings.editor.as_ref().unwrap().dirty(cx))?);

@@ -60,6 +60,7 @@ impl Search {
     }
 
     pub fn reveal(&mut self, id: String, cx: &mut App) {
+        // A global search result, confirmed install or upgrade explicitly names its target.
         self.field.update(cx, |field, cx| field.reset_entry("", cx));
         self.index.reveal(id);
         self.scroll_to_selection();

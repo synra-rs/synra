@@ -1,6 +1,7 @@
 //! Edits stay local until the user commits the name they actually saw.
 use super::{Page, Source, Workspace};
 use crate::diagnostics::Diagnostics;
+use crate::model::search::Target;
 use gpui::{App, Context, Entity, Focusable, Subscription, Task, Window, prelude::*};
 use synra_host::{Host, Snapshot};
 use synra_ui::TextField;
@@ -13,7 +14,7 @@ pub(crate) struct Settings {
     pub publishers: Option<usize>,
     pub diagnostics: Option<Entity<Diagnostics>>,
     pub editor: Option<NameEditor>,
-    pub destination: Option<Page>,
+    pub destination: Option<Target>,
     pub error: Option<String>,
     pub saving: Option<Task<()>>,
 }
@@ -147,14 +148,14 @@ impl Workspace {
         }
     }
 
-    pub(super) fn leave_settings(&mut self, page: Page, cx: &mut Context<Self>) -> bool {
+    pub(super) fn leave_settings(&mut self, target: Target, cx: &mut Context<Self>) -> bool {
         if self.settings.saving.is_some() {
             return false;
         }
         if self.settings.editor.as_ref().is_some_and(|e| e.dirty(cx))
             || self.settings.source_edit().is_some_and(|e| e.dirty(cx))
         {
-            self.settings.destination = Some(page);
+            self.settings.destination = Some(target);
             cx.notify();
             return false;
         }
@@ -177,10 +178,10 @@ impl Workspace {
         if self.settings.saving.is_some() {
             return;
         }
-        let destination = self.settings.destination;
+        let destination = self.settings.destination.take();
         self.settings = Settings::default();
-        if let Some(page) = destination.filter(|page| *page != self.page) {
-            self.navigate(page, window, cx);
+        if let Some(target) = destination {
+            self.follow_target(target, window, cx);
         } else {
             self.focus_page(window, cx);
         }
@@ -238,12 +239,12 @@ impl Workspace {
                     this.settings.error = Some(e.to_string());
                     return None;
                 }
-                let next = this.settings.destination.or_else(|| {
+                let next = this.settings.destination.take().or_else(|| {
                     this.settings
                         .updates
                         .as_ref()
                         .filter(|u| u.from_discovery)
-                        .map(|_| Page::Plugins)
+                        .map(|_| Target::Page(Page::Plugins))
                 });
                 if next.is_none()
                     && let Some(updates) = &mut this.settings.updates
@@ -255,9 +256,9 @@ impl Workspace {
                 }
                 next
             });
-            if let Ok(Some(page)) = destination {
+            if let Ok(Some(target)) = destination {
                 let _ = handle.update(cx, |_, window, cx| {
-                    weak.update(cx, |this, cx| this.navigate(page, window, cx))
+                    weak.update(cx, |this, cx| this.follow_target(target, window, cx))
                 });
             }
         }));

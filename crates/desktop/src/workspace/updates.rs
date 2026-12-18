@@ -51,7 +51,7 @@ impl Workspace {
             .is_some_and(|u| u.from_discovery)
         {
             self.navigate(Page::Plugins, window, cx);
-        } else if self.leave_settings(Page::Settings, cx) {
+        } else if self.leave_settings(crate::model::search::Target::Page(Page::Settings), cx) {
             self.focus_page(window, cx);
             cx.notify();
         }
