@@ -1,4 +1,4 @@
-use gpui::{Context, Focusable, KeyDownEvent, ScrollStrategy, Window};
+use gpui::{Context, Focusable, KeyDownEvent, Window};
 
 use super::{Preview, Source, Workspace};
 use synra_host::Catalog;
@@ -168,15 +168,36 @@ impl Workspace {
                     self.save_profile(window, cx)
                 }
             }
+            "home" | "end" | "pageup" | "pagedown"
+                if devices
+                    && self.list_focus.is_focused(window)
+                    && key.modifiers == gpui::Modifiers::default() =>
+            {
+                let full_rows = self
+                    .scroll
+                    .0
+                    .borrow()
+                    .last_item_size
+                    .map(|size| (f32::from(size.item.height) / crate::screen::ROW_HEIGHT) as isize)
+                    .unwrap_or(1)
+                    .max(1);
+                match key.key.as_str() {
+                    "home" => self.devices.select_index(0),
+                    "end" => self.devices.select_index(usize::MAX),
+                    "pageup" => self.devices.step(-full_rows),
+                    _ => self.devices.step(full_rows),
+                };
+                self.show_selection();
+                cx.notify();
+            }
             "down" | "up"
                 if devices
                     && (self.field.focus_handle(cx).is_focused(window)
                         || self.list_focus.is_focused(window)) =>
             {
                 let step = if key.key == "down" { 1 } else { -1 };
-                if let Some(index) = self.devices.step(step) {
-                    self.copied = None;
-                    self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+                if self.devices.step(step).is_some() {
+                    self.show_selection();
                     cx.notify();
                 }
             }

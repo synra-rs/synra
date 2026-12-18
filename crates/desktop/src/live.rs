@@ -199,6 +199,7 @@ impl Workspace {
             && epoch == snapshot.epoch
         {
             self.devices.select(id);
+            self.show_selection();
         }
     }
 
@@ -218,13 +219,30 @@ impl Workspace {
         let handle = self.scroll.0.borrow().base_handle.clone();
         let mut offset = handle.offset();
         let old_top = (-f32::from(offset.y) / crate::screen::ROW_HEIGHT).max(0.) as usize;
-        let anchor = self.devices.at(old_top).map(|d| d.device_id);
-        self.devices.update(rows, nearby);
-        if let Some(index) = anchor.and_then(|id| self.devices.index_of(id))
+        // If the reader's first row disappears, prefer its old successor,
+        // then its predecessor. Never use a reading anchor as a selection.
+        let anchors = [Some(old_top), Some(old_top + 1), old_top.checked_sub(1)]
+            .map(|index| self.devices.at(index?).map(|card| card.device_id));
+        if !self.devices.update(rows, nearby) {
+            return;
+        }
+        if let Some(index) = anchors
+            .into_iter()
+            .flatten()
+            .find_map(|id| self.devices.index_of(id))
             && index != old_top
         {
             offset.y += px((old_top as f32 - index as f32) * crate::screen::ROW_HEIGHT);
             handle.set_offset(offset);
+        }
+        // GPUI applies keyboard navigation in prepaint. A refresh can arrive
+        // between the key and that draw, invalidating the queued row index.
+        let mut scroll = self.scroll.0.borrow_mut();
+        if let Some(mut deferred) = scroll.deferred_scroll_to_item.take()
+            && let Some(index) = self.devices.position()
+        {
+            deferred.item_index = index;
+            scroll.deferred_scroll_to_item = Some(deferred);
         }
         self.copied = None;
     }

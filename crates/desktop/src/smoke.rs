@@ -1,5 +1,6 @@
 //! Opt-in native renderer checks. Live tests own both temporary profiles.
 mod device;
+mod list;
 mod pairing;
 mod plugins;
 mod pointer;
@@ -187,6 +188,9 @@ pub async fn run(
         handle.read_with(cx, |view, _| view.devices.len() == count)?,
         "clear failed"
     );
+    if count == synra_host::Catalog::MAX_SAMPLE {
+        list::exercise(handle, cx, &key, &draw)?;
+    }
     handle.update(cx, |view, w, cx| {
         view.navigate(crate::workspace::Page::Preview, w, cx)
     })?;

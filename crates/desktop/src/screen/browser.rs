@@ -142,6 +142,10 @@ impl Workspace {
             "device-rows",
             self.devices.len(),
             cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
+                #[cfg(feature = "smoke")]
+                if let Some(rows) = &mut this.measured_rows {
+                    rows.extend(range.clone());
+                }
                 range
                     .filter_map(|i| this.devices.at(i).map(|card| this.device_row(card, cx)))
                     .collect()

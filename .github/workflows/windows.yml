@@ -58,6 +58,10 @@ jobs:
           cargo build --frozen -p synra-desktop --features smoke
           if ($LASTEXITCODE) { throw 'Smoke build' }
           ./scripts/lifecycle.ps1 -AllowMissingTray
+          if ($LASTEXITCODE) { throw 'Window lifecycle' }
+          $env:SYNRA_SMOKE_DIR = Join-Path (Get-Location) 'target/render-list'
+          ./target/debug/synra-desktop.exe --demo 10000
+          if ($LASTEXITCODE) { throw 'Device list viewport' }
       - name: Build and test the isolated installer
         if: github.event_name == 'workflow_dispatch'
         run: |

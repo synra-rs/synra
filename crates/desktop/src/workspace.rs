@@ -72,6 +72,8 @@ pub struct Workspace {
     pub(super) device_action_focus: FocusHandle,
     pub(super) copy_focus: FocusHandle,
     pub(super) preview_focus: FocusHandle,
+    #[cfg(feature = "smoke")]
+    pub(crate) measured_rows: Option<Vec<usize>>,
     pub(super) scroll: UniformListScrollHandle,
     pub(super) error: Option<String>,
     pub(super) copied: Option<DeviceId>,
@@ -129,6 +131,8 @@ impl Workspace {
             device_action_focus: cx.focus_handle().tab_stop(true),
             copy_focus: cx.focus_handle().tab_stop(true),
             preview_focus: cx.focus_handle().tab_stop(true),
+            #[cfg(feature = "smoke")]
+            measured_rows: None,
             scroll: UniformListScrollHandle::new(),
             error: None,
             copied: None,
@@ -198,8 +202,10 @@ impl Workspace {
         self.copied = None;
         if let Some(i) = self.devices.position() {
             self.scroll.scroll_to_item(i, ScrollStrategy::Nearest);
-        } else if self.devices.len() > 0 {
-            self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
+        } else {
+            let mut scroll = self.scroll.0.borrow_mut();
+            scroll.deferred_scroll_to_item = None;
+            scroll.base_handle.set_offset(Default::default());
         }
     }
 }

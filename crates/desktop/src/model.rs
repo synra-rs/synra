@@ -35,7 +35,8 @@ pub struct Devices {
     populated: bool,
     keys: Vec<String>,
     visible: Vec<usize>,
-    selected: Option<DeviceId>,
+    // Valid only for this projection. Rebind by device ID whenever visible rows change.
+    selected: Option<usize>,
     query: String,
     pub filter: Filter,
 }
@@ -46,50 +47,95 @@ impl Devices {
         self.update(rows.into(), Arc::default());
     }
 
-    pub fn update(&mut self, rows: Arc<[DeviceCard]>, nearby: Arc<HashSet<DeviceId>>) {
-        let changed = !Arc::ptr_eq(&nearby, &self.nearby);
+    /// Returns whether the visible projection had to be rebuilt. An online
+    /// or transfer-only refresh replaces the cards without rebuilding the list.
+    pub fn update(&mut self, rows: Arc<[DeviceCard]>, nearby: Arc<HashSet<DeviceId>>) -> bool {
+        let mut changed = !Arc::ptr_eq(&nearby, &self.nearby)
+            && matches!(self.filter, Filter::Nearby | Filter::Seen);
         self.nearby = nearby;
-        if Arc::ptr_eq(&rows, &self.rows) {
-            if changed && matches!(self.filter, Filter::Nearby | Filter::Seen) {
-                self.refilter(false);
-            }
-            return;
-        }
+        let selected = self.selected_id();
         let initial = !self.populated;
-        self.populated |= !rows.is_empty();
-        self.keys = rows
-            .iter()
-            .map(|d| format!("{} {} {}", d.display_name, d.platform, d.device_id).to_lowercase())
-            .collect();
-        self.rows = rows;
-        self.refilter(initial);
+        if !Arc::ptr_eq(&rows, &self.rows) {
+            self.populated |= !rows.is_empty();
+            changed |= self.update_keys(&rows);
+            self.rows = rows;
+        }
+        if changed {
+            self.refilter(selected, initial);
+        }
+        changed
+    }
+
+    fn update_keys(&mut self, rows: &[DeviceCard]) -> bool {
+        let mut changed = rows.len() != self.rows.len();
+        self.keys.resize_with(rows.len(), String::new);
+        for (i, d) in rows.iter().enumerate() {
+            if let Some(old) = self.rows.get(i)
+                && old.device_id == d.device_id
+                && old.display_name == d.display_name
+                && old.platform == d.platform
+            {
+                changed |= self.filter != Filter::All
+                    && (old.paired != d.paired || old.blocked != d.blocked);
+                continue;
+            }
+            self.keys[i] =
+                format!("{} {} {}", d.display_name, d.platform, d.device_id).to_lowercase();
+            changed = true;
+        }
+        changed
     }
 
     pub fn search(&mut self, query: &str) {
         self.query = query.trim().to_lowercase();
-        self.refilter(true);
+        self.refilter(self.selected_id(), true);
     }
 
     pub fn set_filter(&mut self, filter: Filter) {
         self.filter = filter;
-        self.refilter(true);
+        self.refilter(self.selected_id(), true);
     }
 
-    fn refilter(&mut self, allow_initial: bool) {
+    fn selected_id(&self) -> Option<DeviceId> {
+        self.current().map(|d| d.device_id)
+    }
+
+    fn refilter(&mut self, selected: Option<DeviceId>, allow_initial: bool) {
         self.visible.clear();
-        self.visible
-            .extend(self.rows.iter().enumerate().filter_map(|(i, d)| {
-                ((self.filter == Filter::All || self.filter == Filter::group(d, &self.nearby))
-                    && self.keys[i].contains(&self.query))
-                .then_some(i)
-            }));
-        if self.position().is_none() {
-            self.selected = if allow_initial {
-                self.at(0).map(|d| d.device_id)
-            } else {
-                None
-            };
+        self.selected = None;
+        for (i, card) in self.rows.iter().enumerate() {
+            if (self.filter == Filter::All || self.filter == Filter::group(card, &self.nearby))
+                && self.keys[i].contains(&self.query)
+            {
+                if selected == Some(card.device_id) {
+                    self.selected = Some(self.visible.len());
+                }
+                self.visible.push(i);
+            }
         }
+        if allow_initial && self.selected.is_none() && !self.visible.is_empty() {
+            self.selected = Some(0);
+        }
+    }
+
+    #[cfg(feature = "smoke")]
+    pub(crate) fn summary_bytes(&self) -> (usize, usize) {
+        let cards = self
+            .rows
+            .iter()
+            .map(|d| {
+                size_of::<DeviceCard>()
+                    + d.display_name.len()
+                    + d.platform.len()
+                    + d.address.as_ref().map_or(0, String::len)
+            })
+            .sum();
+        let keys = self
+            .keys
+            .iter()
+            .map(|key| size_of::<String>() + key.len())
+            .sum::<usize>();
+        (cards, keys + self.visible.len() * size_of::<usize>())
     }
 
     pub fn len(&self) -> usize {
@@ -120,7 +166,7 @@ impl Devices {
     }
 
     pub fn position(&self) -> Option<usize> {
-        self.index_of(self.selected?)
+        self.selected
     }
 
     pub fn index_of(&self, id: DeviceId) -> Option<usize> {
@@ -130,12 +176,12 @@ impl Devices {
     }
 
     pub fn is_selected(&self, id: DeviceId) -> bool {
-        self.selected == Some(id)
+        self.selected_id() == Some(id)
     }
 
     pub fn select(&mut self, id: DeviceId) {
-        if self.index_of(id).is_some() {
-            self.selected = Some(id);
+        if let Some(index) = self.index_of(id) {
+            self.selected = Some(index);
         }
     }
 
@@ -143,103 +189,16 @@ impl Devices {
         let index = self
             .position()
             .map(|i| i.saturating_add_signed(delta))
-            .unwrap_or_default()
-            .min(self.visible.len().saturating_sub(1));
-        self.selected = Some(self.at(index)?.device_id);
-        Some(index)
+            .unwrap_or_default();
+        self.select_index(index)
+    }
+
+    pub fn select_index(&mut self, index: usize) -> Option<usize> {
+        let last = self.visible.len().checked_sub(1)?;
+        self.selected = Some(index.min(last));
+        self.selected
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::atomic::AtomicBool;
-    use synra_host::Catalog;
-    fn sample() -> Vec<DeviceCard> {
-        Catalog::Sample(8).load(&AtomicBool::new(false)).unwrap()
-    }
-
-    #[test]
-    fn refresh_tracks_id_and_does_not_retarget_after_deletion() {
-        let mut rows = sample();
-        let mut list = Devices::default();
-        list.replace(rows.clone());
-        let id = rows[1].device_id;
-        list.select(id);
-        rows.reverse();
-        list.replace(rows.clone());
-        assert_eq!(list.current().unwrap().device_id, id);
-        rows.retain(|d| d.device_id != id);
-        list.replace(rows);
-        list.select(id);
-        assert!(list.current().is_none());
-    }
-
-    #[test]
-    fn empty_refresh_does_not_retarget_removed_selection() {
-        let rows = sample();
-        let mut list = Devices::default();
-        list.replace(rows.clone());
-        assert!(list.current().is_some());
-        list.replace(Vec::new());
-        list.replace(rows[1..].to_vec());
-        assert!(list.current().is_none());
-        list.step(1);
-        assert_eq!(list.current().unwrap().device_id, rows[1].device_id);
-    }
-
-    #[test]
-    fn discovery_refresh_alone_moves_only_unpaired_devices() {
-        let mut rows = sample();
-        rows.truncate(4);
-        for d in &mut rows {
-            d.paired = false;
-            d.blocked = false;
-        }
-        rows[0].blocked = true;
-        rows[1].paired = true;
-        let rows: Arc<[DeviceCard]> = rows.into();
-        let recent = rows[..3].iter().map(|d| d.device_id).collect();
-        let mut list = Devices::default();
-        list.update(rows.clone(), Arc::new(recent));
-        for (i, filter) in [
-            Filter::Blocked,
-            Filter::Paired,
-            Filter::Nearby,
-            Filter::Seen,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            list.set_filter(filter);
-            assert_eq!(list.len(), 1);
-            assert!(list.is_selected(rows[i].device_id));
-        }
-        list.set_filter(Filter::Nearby);
-        list.update(rows.clone(), Arc::default());
-        assert!(list.current().is_none());
-        assert_eq!(list.len(), 0);
-        list.set_filter(Filter::Seen);
-        assert_eq!(list.len(), 2);
-        list.search(&rows[2].device_id.to_string());
-        assert_eq!(list.len(), 1);
-    }
-
-    #[test]
-    fn searches_names_platform_and_identifiers_within_filter() {
-        let mut list = Devices::default();
-        list.replace(sample());
-        list.search("手机");
-        assert_eq!(list.len(), 1);
-        list.set_filter(Filter::Paired);
-        assert_eq!(list.len(), 0);
-        assert!(list.step(1).is_none());
-        list.search("aNDroiD");
-        assert_eq!(list.len(), 2);
-        let id = list.at(1).unwrap().device_id;
-        list.search(&id.to_string());
-        assert_eq!(list.current().unwrap().device_id, id);
-        list.set_filter(Filter::Seen);
-        assert!(list.current().is_none());
-    }
-}
+mod tests;
