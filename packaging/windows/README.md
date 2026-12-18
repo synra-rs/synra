@@ -1,0 +1,29 @@
+# Windows x64 预览安装包
+
+应用由 Rust 和 GPUI 构建，安装器使用 NSIS 3。使用当前用户的固定安装目录 `%LOCALAPPDATA%\Programs\Synra`。正式安装器会写入 HKCU 下的卸载信息、`Synra.Native.Package` 和 `.synra\OpenWithProgids`，添加当前用户的开始菜单快捷方式。不设置默认应用，不设置开机启动或防火墙规则，不注册 URL 协议。安装和卸载都不遍历 `SynraNative` 资料目录。
+
+## 构建与隔离测试
+
+在 Windows x64 MSVC 开发者 PowerShell 中，从仓库根目录运行。要求 Rust 工具链、相邻的 [Core 工作区](../../README.md)、Windows SDK 的 `fxc.exe`、MSVC 的 `dumpbin.exe` 和 Unicode NSIS 3 的 `makensis.exe`。本机用 NSIS 3.13 验证。工具路径可通过 `-MakeNSIS` 和 `-Dumpbin` 指定。
+
+```powershell
+cargo fetch --locked --target x86_64-pc-windows-msvc
+.\scripts\windows-package.ps1 -TestInstall
+```
+
+首次准备缓存需要网络。脚本使用 `--frozen` 检查依赖并构建默认功能的 Release 程序，检查 GUI 子系统、x64 架构和直接导入的 DLL。`target\windows` 内生成未签名的预览安装程序与 JSON 报告，报告包含两个 SHA-256、正常依赖与构建依赖的名称及版本、DLL 名称。其内容用于核对构建，不覆盖第三方许可证审查。
+
+`-TestInstall` 另编译只允许写入本次随机目录的测试安装器。预处理阶段排除 `shell.nsh`，因此不会运行真实安装器或改动系统注册。测试在含中文和空格的路径上执行以下操作。
+
+1. 静默安装后核对应用摘要，打开 `--demo 8`，采样主进程模块与直接子进程，关闭窗口。
+2. 修改测试安装标记，确认安装器拒绝覆盖不属于自己的目录。
+3. 模拟旧文件被占用，确认更新失败时原内容不变。释放文件后重新安装并核对应用摘要。
+4. 静默卸载并验证自建文件仍在，最后清理已知测试文件与空目录。失败时保留现场。
+
+## 发行前仍须验证
+
+- 在干净的普通用户环境安装真实预览包，检查开始菜单、打开方式、卸载列表、覆盖安装、卸载和用户资料。安装目录已有外部文件或上次更新残留时先核对来源，避免直接清空目录。
+- 核对 Windows 版本与运行库要求。当前构建动态引用 `VCRUNTIME140.dll`，安装包尚未携带运行库。另测断网下的真实设备宿主、托盘和防火墙。`--demo` 使用本地数据，不能证明这些能力可用。
+- 以已知旧版本验证升级与回退，并验证安装中断恢复。隔离脚本仅用替代文件模拟旧版本。当前脚本不发布安装器，不执行代码签名。
+
+实现参考 [NSIS 命令行说明](https://nsis.sourceforge.io/Docs/Chapter3.html) 和 [Windows 打开方式注册](https://learn.microsoft.com/en-us/windows/win32/shell/how-to-include-an-application-on-the-open-with-dialog-box)。
