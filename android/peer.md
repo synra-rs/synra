@@ -119,6 +119,23 @@ cargo run --locked -p synra-host --features test-peer --example android_peer -- 
 4. 用 `touch` 查看待处理会话及手机 ID。用 `touch deny 会话ID` 拒绝，确认没有 `Created`。重新请求，用 `touch allow 新会话ID` 同意。`touch` 会打印并取走记录。先测试轻点和滑动，再轻点后立即按住并拖动。看到 `LeftDown` 后切到手机桌面，检查 `Released` 与 `Ended`，恢复应用不应自动连接。
 5. 新会话分别验证手机停止、`touch stop 会话ID` 和 `touch revoke`。每次都重新核对会话 ID。结束时输入 `quit`，等转发脚本退出，移除本次的 adb forward 并核对 reverse 已清理。
 
+### 单独验证前台控制的取消时机
+
+Android 的控制请求从手机端确认前就能取消。窗口失焦、Activity 暂停、用户停止和触摸页移除都会撤销本次请求。即使连接仍在工作线程里，或用户立即回到前台，也必须重新发起请求。
+
+安装同一次构建的调试 APK 和仪器测试 APK，在专用 API 33 以上模拟器执行。测试使用 Compose 触摸页和可延迟返回的测试连接。分别在窗口仍聚焦时暂停生命周期，在生命周期仍为前台时弹出另一个窗口。不会向系统注入鼠标输入。
+
+```powershell
+adb -s $serial shell am instrument -w -e class com.synra.app.GestureForegroundTest com.synra.app.nativepreview.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+本机另用已构建的 Touchpad 包复测 Rust 端在建连前、等待同意期间和拖拽中的取消。两个宿主走回环 TCP，接收端记录输入与释放。测试独立于模拟器。
+
+```powershell
+$env:SYNRA_TOUCHPAD_PACKAGE = (Resolve-Path '../synra-plugin-touchpad/dist/touchpad.synra').Path
+cargo test --frozen -p synra-host --all-features --lib foreground_revocation -- --ignored --test-threads=1
+```
+
 ## Android 多指和回执测量
 
 需要 API 33 以上的临时 `SynraP5`。按上文用 `android-release-smoke.ps1` 安装一次性签名的优化版，另安装同次构建的调试 APK 和仪器测试 APK 提供测试运行器。只启动优化版应用。示例和配对步骤同上一节。测量前在应用仓库运行下列命令。

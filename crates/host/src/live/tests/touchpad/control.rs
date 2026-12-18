@@ -204,6 +204,49 @@ fn native_capture_to_real_wasm_to_tcp_drag_loses_authority_on_hide_and_revoke() 
 
 #[test]
 #[ignore = "requires scripts/touchpad.ps1"]
+fn foreground_revocation_covers_pending_and_active_input_without_closing_the_page() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (a, b) = hosts(&dir)?;
+    let (key, events) = sender(&a, &b)?;
+    let page = propose(&a, &b, &key)?;
+    let cancelled = page.gesture_offer(4)?;
+    let worker = page.gesture_offer(4)?;
+    cancelled.cancel();
+    assert!(worker.connect().is_err());
+    assert!(page.gesture_offer(4).is_err());
+    assert!(b.snapshot().pointer.is_none());
+    drop(page);
+
+    let page = propose(&a, &b, &key)?;
+    let pending = page.gesture_offer(4)?;
+    let link = pending.connect()?;
+    wait_phase(&b, PointerPhase::Pending);
+    pending.cancel();
+    assert_eq!(link.renew(), PointerPhase::Ended);
+    wait_phase(&b, PointerPhase::Ended);
+    assert!(events.try_recv().is_err());
+    drop(page);
+
+    let page = propose(&a, &b, &key)?;
+    let active = page.gesture_offer(4)?;
+    let (link, pad) = accepted(&page, &b, &events)?;
+    // Delayed lifecycle callbacks must not stop a later proposal.
+    pending.cancel();
+    cancelled.cancel();
+    drag(&pad, &events)?;
+    active.cancel();
+    active.cancel();
+    assert!(page.session().is_some());
+    assert_eq!(link.renew(), PointerPhase::Ended);
+    assert_eq!(pad.tick(230_000), Err(Reason::Closed));
+    assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Released);
+    wait_phase(&b, PointerPhase::Ended);
+    assert!(events.try_recv().is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires scripts/touchpad.ps1"]
 fn stale_offer_and_remote_denial_never_start_capture() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (a, b) = hosts(&dir)?;

@@ -1,5 +1,5 @@
 //! Foreground-only input. The client cannot provide an address, session or command.
-use super::{MobileError, Mutex, Panel};
+use super::{MobileError, Panel};
 use std::sync::Arc;
 use synra_host::{
     GestureConnection, GestureOffer, GesturePad, PointerPhase,
@@ -10,7 +10,7 @@ use synra_host::{
 pub struct TouchOffer {
     name: String,
     target: String,
-    proposal: Mutex<Option<GestureOffer>>,
+    proposal: GestureOffer,
 }
 
 #[uniffi::export]
@@ -34,7 +34,7 @@ impl Panel {
         Ok(Arc::new(TouchOffer {
             name,
             target: proposal.target().to_string(),
-            proposal: Mutex::new(Some(proposal)),
+            proposal,
         }))
     }
 }
@@ -49,9 +49,16 @@ impl TouchOffer {
         self.target.clone()
     }
 
+    /// Called on loss of foreground even before connect returns to the UI.
+    pub fn cancel(&self) {
+        self.proposal.cancel();
+    }
+
     pub fn connect(&self) -> Result<Arc<TouchConnection>, MobileError> {
-        let proposal = self.proposal.lock().take().ok_or(MobileError::Stale)?;
-        let link = proposal.connect().map_err(|_| MobileError::Unavailable)?;
+        let link = self
+            .proposal
+            .connect()
+            .map_err(|_| MobileError::Unavailable)?;
         Ok(Arc::new(TouchConnection { link }))
     }
 }

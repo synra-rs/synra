@@ -26,6 +26,7 @@ pub use dispatch::GesturePad;
 pub(super) use import::press;
 pub(in crate::live::plugins) use import::request;
 
+#[derive(Clone)]
 struct Binding {
     publication: Weak<()>,
     node: u32,
@@ -155,19 +156,25 @@ impl GestureOffer {
         &self.control.name
     }
 
-    /// Run on a background worker after a local user decision.
-    pub fn connect(self) -> Result<GestureConnection> {
-        let c = self.control;
+    /// Revoke this proposal even while the worker is opening it. Every handle
+    /// for the same proposal shares this stop flag, never a newer proposal's.
+    pub fn cancel(&self) {
+        self.control.stop();
+    }
+
+    /// Run on a background worker after a local user decision. The binding
+    /// is claimed once across all offers created for this publication.
+    pub fn connect(&self) -> Result<GestureConnection> {
+        let c = &self.control;
         ensure!(
-            self.binding.publication.upgrade().is_some(),
+            !c.stopped.load(Ordering::Acquire) && self.binding.publication.upgrade().is_some(),
             "触摸区域已失效"
         );
-        ensure!(c.binding.set(self.binding).is_ok(), "已经发起控制");
+        ensure!(c.binding.set(self.binding.clone()).is_ok(), "已经发起控制");
         let connection = GestureConnection {
-            control: c,
-            commands: self.commands,
+            control: c.clone(),
+            commands: self.commands.clone(),
         };
-        let c = &connection.control;
         let state = c.state.upgrade().context("宿主已退出")?;
         policy::candidate(&state, &c.key, c.target)?;
         let opened = c.send(&json!({"op":"open","target":c.target}))?;

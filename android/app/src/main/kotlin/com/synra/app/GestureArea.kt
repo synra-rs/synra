@@ -13,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.synra.app.bindings.TouchConnection
 import com.synra.app.bindings.TouchOffer
 import com.synra.app.bindings.TouchPhase
@@ -22,26 +25,46 @@ import kotlinx.coroutines.*
 @Composable
 internal fun GestureArea(request: TouchOffer, finished: () -> Unit) {
     val window = LocalView.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var revoked by remember(request) { mutableStateOf(false) }
     var confirmed by remember { mutableStateOf(false) }
     var connection by remember { mutableStateOf<TouchConnection?>(null) }
     var active by remember { mutableStateOf(false) }
     val name = remember { request.name().ifBlank { "已配对的电脑" } }
     val target = remember { request.target() }
 
+    fun foreground() = !revoked && window.hasWindowFocus() &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+
+    // The proposal owns the same Rust stop flag as the future connection.
+    // Losing focus before connect() returns must still revoke it immediately.
+    fun revoke() {
+        if (revoked) return
+        revoked = true
+        request.cancel()
+    }
+
     fun stop() {
-        connection?.stop()
+        if (revoked) return
+        revoke()
         finished()
     }
 
     BackHandler { stop() }
-    DisposableEffect(window) {
+    DisposableEffect(request, window, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) stop()
+        }
+        lifecycle.addObserver(observer)
         val listener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
             if (!focused) stop()
         }
         window.viewTreeObserver.addOnWindowFocusChangeListener(listener)
         onDispose {
-            window.viewTreeObserver.removeOnWindowFocusChangeListener(listener)
-            connection?.stop()
+            lifecycle.removeObserver(observer)
+            val tree = window.viewTreeObserver
+            if (tree.isAlive) tree.removeOnWindowFocusChangeListener(listener)
+            revoke()
             request.close()
         }
     }
@@ -50,8 +73,9 @@ internal fun GestureArea(request: TouchOffer, finished: () -> Unit) {
             // Retain ownership even if focus is lost during the IO handoff.
             var owned: TouchConnection? = null
             try {
-                if (!window.hasWindowFocus()) return@LaunchedEffect
+                if (!foreground()) return@LaunchedEffect
                 val link = withContext(Dispatchers.IO) { request.connect().also { owned = it } }
+                if (!foreground()) return@LaunchedEffect
                 if (Log.isLoggable("SynraTouch", Log.DEBUG)) {
                     withContext(Dispatchers.IO) {
                         val start = SystemClock.uptimeMillis()
@@ -60,9 +84,12 @@ internal fun GestureArea(request: TouchOffer, finished: () -> Unit) {
                         }
                     }
                 }
+                if (!foreground()) return@LaunchedEffect
                 connection = link
-                while (window.hasWindowFocus()) {
-                    when (withContext(Dispatchers.IO) { link.renew() }) {
+                while (foreground()) {
+                    val phase = withContext(Dispatchers.IO) { link.renew() }
+                    if (!foreground()) break
+                    when (phase) {
                         TouchPhase.PENDING -> delay(180)
                         TouchPhase.ACTIVE -> {
                             active = true
@@ -83,7 +110,7 @@ internal fun GestureArea(request: TouchOffer, finished: () -> Unit) {
                         link.use { it.timingReport()?.let { report -> Log.d("SynraTouch", report) } }
                     }
                 }
-                finished()
+                stop()
             }
         }
     }
@@ -119,7 +146,7 @@ internal fun GestureArea(request: TouchOffer, finished: () -> Unit) {
                 Text(target, style = MaterialTheme.typography.bodyMedium)
                 Text("请核对电脑的设备 ID。控制流量未加密，仅在可信局域网使用。")
                 if (!confirmed) {
-                    Button({ if (window.hasWindowFocus()) confirmed = true }, Modifier.fillMaxWidth()) {
+                    Button({ if (foreground()) confirmed = true }, Modifier.fillMaxWidth()) {
                         Text("向这台电脑请求控制")
                     }
                 }
