@@ -55,7 +55,11 @@ impl Workspace {
 
     fn reading_pane(&self, window: &Window) -> Option<&gpui::ScrollHandle> {
         match self.page {
-            Page::Plugins if !self.installed.list.is_focused(window) => Some(&self.plugins.scroll),
+            Page::Plugins if !self.installed.list.is_focused(window) => Some(
+                self.plugins
+                    .outgoing_scroll()
+                    .unwrap_or(&self.plugins.scroll),
+            ),
             Page::Settings if self.settings.diagnostics.is_none() => Some(&self.settings.scroll),
             _ => None,
         }

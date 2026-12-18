@@ -6,6 +6,7 @@ mod detail;
 mod discovery;
 mod file;
 mod installed;
+mod outgoing;
 mod permissions;
 mod surface;
 mod sync;

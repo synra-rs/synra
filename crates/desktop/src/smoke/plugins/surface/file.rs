@@ -65,6 +65,9 @@ pub(super) async fn run(
             })?);
         }
         cancelled = Some(current);
+        for direction in ["pagedown", "end", "pageup", "home"] {
+            key(cx, direction)?;
+        }
         key(cx, "enter")?;
         ensure!(view.read_with(cx, |v, _| v.plugins.file.is_some())?);
         ensure!(

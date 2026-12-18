@@ -69,23 +69,23 @@ impl Workspace {
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.confirm_sync(id, window, cx);
                 }));
-            return body
+            let details = column()
+                .gap(px(6.))
+                .child(ui.caption(lang.text("插件包", "Plugin package")))
+                .child(ui.text(key.id.to_string()))
                 .child(ui.caption(crate::localized!(lang, "版本 · {}", "Version · {}", plan.version())))
-                .child(
-                    ui.text(crate::localized!(lang, "发送到 · {}", "Send to · {}", plan.device_name()))
-                        .truncate(),
-                )
-                .child(ui.caption(crate::localized!(lang, "设备 ID · {}", "Device ID · {}", plan.target())))
-                .child(ui.caption(lang.text("仅发送插件包。设置和授权留在本机，安装和启用由对方决定。", "Only the package is sent. Settings and permissions stay here. The recipient decides whether to install and enable it.")))
-                .child(ui.status(lang.text("连接未加密，请先与对方核实设备", "Unencrypted connection. Verify the other device first."), Tone::Warning))
-                .when(!online, |el| el.child(ui.caption(lang.text("设备离线或配对已变化", "Offline or no longer paired"))))
-                .child(
-                    row()
-                        .gap(px(8.))
-                        .justify_end()
-                        .child(cancel)
-                        .when(online, |el| el.child(confirm)),
-                );
+                .child(ui.caption(lang.text(
+                    "仅发送插件包。设置和授权留在本机，安装和启用由对方决定。",
+                    "Only the package is sent. Settings and permissions stay here. The recipient decides whether to install and enable it.",
+                )));
+            return outgoing::Outgoing {
+                heading: lang.text("同步插件", "Sync plugin"),
+                peer: plan.target(),
+                name: plan.device_name(),
+                details,
+                online,
+            }
+            .render(&review.scroll, cancel, confirm, cx);
         }
         if self.plugins.busy() {
             return body

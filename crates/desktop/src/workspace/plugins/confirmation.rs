@@ -9,6 +9,7 @@ use super::Workspace;
 pub(crate) struct Confirmation<T> {
     pub id: RequestId,
     pub value: T,
+    pub scroll: gpui::ScrollHandle,
     _expiry: Task<()>,
 }
 
@@ -28,6 +29,7 @@ impl<T> Confirmation<T> {
         Self {
             id,
             value,
+            scroll: gpui::ScrollHandle::new(),
             _expiry: expiry,
         }
     }
@@ -47,6 +49,7 @@ mod tests {
         let review = || Confirmation {
             id: RequestId::new(),
             value: "same destination",
+            scroll: gpui::ScrollHandle::new(),
             _expiry: Task::ready(()),
         };
         let mut slot = Some(review());

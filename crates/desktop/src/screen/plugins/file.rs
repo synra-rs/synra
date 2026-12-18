@@ -6,6 +6,7 @@ pub(super) fn confirmation(
     card: &PluginCard,
     request: synra_host::RequestId,
     file: &FileChoice,
+    scroll: &gpui::ScrollHandle,
     online: bool,
     cx: &mut Context<Workspace>,
 ) -> Div {
@@ -17,73 +18,38 @@ pub(super) fn confirmation(
                 this.resolve_file(request, send, window, cx);
             }))
     };
-    column()
-        .flex_1()
-        .min_h_0()
-        .gap(px(16.))
-        .child(title(
-            ui,
-            lang.text("确认发送文件", "Confirm file transfer"),
-        ))
-        .child(
-            ui.caption(crate::localized!(
-                lang,
-                "请求插件 · {}",
-                "Requested by · {}",
-                card.key.id
-            ))
-            .truncate(),
-        )
-        .child(
-            column()
-                .id("file-details")
-                .overflow_y_scroll()
-                .min_h_0()
-                .gap(px(16.))
-                .bg(rgb(ui.screen))
-                .rounded(px(12.))
-                .p(px(20.))
-                .child(
-                    column()
-                        .gap(px(6.))
-                        .child(ui.caption(lang.text("接收设备", "Destination device")))
-                        .child(ui.text(file.device_name().to_owned()).truncate())
-                        .child(ui.caption(file.peer().to_string())),
-                )
-                .child(
-                    column()
-                        .gap(px(6.))
-                        .child(ui.caption(lang.text("所选文件", "Selected file")))
-                        .child(ui.text(file.file_name().to_owned()))
-                        .child(ui.caption(super::super::transfer::bytes(file.size()))),
-                ),
-        )
+    let details = column()
+        .gap(px(6.))
+        .child(ui.caption(lang.text("请求插件", "Requested by")))
+        .child(ui.text(card.key.id.to_string()))
+        .child(ui.caption(lang.text("所选文件", "Selected file")))
+        .child(ui.text(file.file_name().to_owned()).whitespace_normal())
+        .child(ui.caption(super::super::transfer::bytes(file.size())))
         .child(ui.caption(lang.text(
             "仅允许本次发送。对方确认接收后才会传输文件内容。",
             "Approve this transfer only. File data is sent after the other device accepts.",
-        )))
-        .when(!online, |el| {
-            el.child(ui.caption(lang.text(
-                "暂时无法确认接收设备，请检查配对和连接。",
-                "Destination unavailable. Check pairing and connectivity.",
-            )))
-        })
-        .child(
-            row()
-                .gap(px(10.))
-                .child(decide(
-                    "cancel-file",
-                    lang.text("取消", "Cancel"),
-                    ButtonStyle::Quiet,
-                    false,
-                ))
-                .when(online, |el| {
-                    el.child(decide(
-                        "send-file",
-                        lang.text("确认发送", "Send"),
-                        ButtonStyle::Primary,
-                        true,
-                    ))
-                }),
-        )
+        )));
+    outgoing::Outgoing {
+        heading: lang.text("确认发送文件", "Confirm file transfer"),
+        peer: file.peer(),
+        name: file.device_name(),
+        details,
+        online,
+    }
+    .render(
+        scroll,
+        decide(
+            "cancel-file",
+            lang.text("取消", "Cancel"),
+            ButtonStyle::Quiet,
+            false,
+        ),
+        decide(
+            "send-file",
+            lang.text("确认发送", "Send"),
+            ButtonStyle::Primary,
+            true,
+        ),
+        cx,
+    )
 }

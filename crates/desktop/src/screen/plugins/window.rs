@@ -40,6 +40,7 @@ impl Workspace {
                 card,
                 choice.id,
                 &choice.value,
+                &choice.scroll,
                 self.accepts_file(&choice.value),
                 cx,
             ));

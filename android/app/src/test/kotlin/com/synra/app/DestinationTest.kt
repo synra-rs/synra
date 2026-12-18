@@ -13,20 +13,21 @@ class DestinationTest {
     fun approvalRequiresTheSameReachablePairedDevice() {
         val sameName = target.copy(id = "02")
         for (ineligible in listOf(
+            target.copy(name = "Renamed"),
             target.copy(nearby = false),
             target.copy(paired = false),
             target.copy(blocked = true),
         )) {
-            assertNotNull(destinationError(listOf(sameName, ineligible), target.id))
+            assertNotNull(destinationError(listOf(sameName, ineligible), target.id, target.name))
         }
-        assertNotNull(destinationError(listOf(sameName), target.id))
-        assertNull(destinationError(listOf(sameName, target), target.id))
+        assertNotNull(destinationError(listOf(sameName), target.id, target.name))
+        assertNull(destinationError(listOf(sameName, target), target.id, target.name))
     }
 
     @Test
     fun failedReadAndMissingPeerNeedDifferentRecovery() {
-        val readError = destinationError(null, target.id)
-        val missing = destinationError(emptyList(), target.id)
+        val readError = destinationError(null, target.id, target.name)
+        val missing = destinationError(emptyList(), target.id, target.name)
         assertNotNull(readError)
         assertNotNull(missing)
         assertNotEquals(readError, missing)

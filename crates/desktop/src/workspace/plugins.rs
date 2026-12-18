@@ -47,6 +47,13 @@ pub(crate) struct Panel {
 }
 
 impl Panel {
+    pub fn outgoing_scroll(&self) -> Option<&gpui::ScrollHandle> {
+        self.file
+            .as_ref()
+            .map(|review| &review.scroll)
+            .or_else(|| self.sync.as_ref().map(|review| &review.scroll))
+    }
+
     pub fn discovering(&self) -> bool {
         self.discover.as_ref().is_some_and(|b| b.open)
     }

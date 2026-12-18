@@ -197,6 +197,12 @@ impl Workspace {
                     self.close_guest(window, cx);
                 }
             }
+            "home" | "end" | "pageup" | "pagedown"
+                if key.modifiers == gpui::Modifiers::default()
+                    && let Some(scroll) = self.plugins.outgoing_scroll() =>
+            {
+                crate::viewport::read_page(scroll, &key.key, window);
+            }
             "tab" if key.modifiers.shift => window.focus_prev(cx),
             "tab" => window.focus_next(cx),
             _ => return,

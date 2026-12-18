@@ -45,6 +45,8 @@ pub(super) async fn run(
             })
         })?);
         draw(cx, "view-sync.png")?;
+        key(cx, "end")?;
+        key(cx, "home")?;
         key(cx, "enter")?;
         ensure!(view.read_with(cx, |v, _| v.plugins.sync.is_some())?);
         ensure!(offer().is_none());
