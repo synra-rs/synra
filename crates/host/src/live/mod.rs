@@ -44,7 +44,7 @@ use parking_lot::Mutex;
 use synra_core::{DiscoveryService, SharedHost, supervisor::Cancellation};
 use synra_store::SynraDb;
 
-pub use actions::PairingAction;
+pub use actions::{DeviceChange, PairingAction};
 pub use approval::{ActionPrompt, ActionReview, AppName, MAX_APPLICATIONS};
 pub use attachments::ApprovedFile;
 pub use pointer::PointerAction;

@@ -3,6 +3,7 @@ package com.synra.app
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.synra.app.bindings.Device
 import com.synra.app.bindings.DeviceAction
 import com.synra.app.bindings.Home
 import com.synra.app.bindings.MobileHost
@@ -78,6 +79,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun send(epoch: String, action: DeviceAction, id: String) =
         command(epoch, "操作未完成，请核对当前设备和配对请求") { deviceAction(epoch, action, id) }
+
+    fun removeDevice(epoch: String, device: Device) =
+        command(epoch, "操作未完成，请重新核对设备名称和配对状态") {
+            removeRelationship(epoch, device)
+        }
 
     fun retryDevices(epoch: String) =
         command(epoch, "设备资料读取失败，请稍后重试") { this.retryDevices(epoch) }

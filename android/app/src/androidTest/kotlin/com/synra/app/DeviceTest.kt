@@ -32,6 +32,42 @@ class DeviceTest : AppUiFixture() {
     }
 
     @Test(timeout = 90000)
+    fun aChangedDeviceNeedsFreshConfirmation() = withHost {
+        val original = Device("01", "办公室", "desktop", false, true, false)
+        val row = mutableStateOf(original)
+        val result = mutableStateOf<Device?>(null)
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            activity.onActivity { owner ->
+                owner.setContent {
+                    if (result.value == null) {
+                        DeviceRow(row.value, true, pair = { error("unexpected pair") }) {
+                            result.value = it
+                        }
+                    } else {
+                        Text("已记录选择")
+                    }
+                }
+            }
+            click("解除配对")
+            node("确认解除配对？")
+            val renamed = original.copy(name = "工作室")
+            activity.onActivity { row.value = renamed }
+            node("工作室")
+            click("解除配对")
+            node("确认解除配对？")
+            val blocked = renamed.copy(paired = false, blocked = true)
+            activity.onActivity { row.value = blocked }
+            node("解除屏蔽")
+            assertNull(result.value)
+            click("解除屏蔽")
+            node("确认解除屏蔽？")
+            click("解除屏蔽")
+            node("已记录选择")
+            assertEquals(blocked, result.value)
+        }
+    }
+
+    @Test(timeout = 90000)
     fun aNewPairRequestNeverInheritsABlockConfirmation() = withHost {
         val peer = "12345678-1234-4123-8123-123456789abc"
         val first = PairPrompt("first", true, peer, "测试设备", "012345")

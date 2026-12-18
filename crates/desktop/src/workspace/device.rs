@@ -1,25 +1,8 @@
 //! A decision belongs to the device and relationship shown in one dialog.
 use super::{Page, Workspace};
 use gpui::{Context, FocusHandle, KeyDownEvent, Window};
-use synra_host::{DeviceCard, DeviceId, PairingAction, PointerPhase, RequestId, Snapshot};
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Change {
-    Forget,
-    Unblock,
-}
-
-impl Change {
-    pub fn for_card(card: &DeviceCard) -> Option<Self> {
-        if card.blocked {
-            Some(Self::Unblock)
-        } else if card.paired {
-            Some(Self::Forget)
-        } else {
-            None
-        }
-    }
-}
+pub(crate) use synra_host::DeviceChange as Change;
+use synra_host::{DeviceId, PointerPhase, RequestId, Snapshot};
 
 #[derive(Clone)]
 pub(crate) struct Decision {
@@ -183,10 +166,7 @@ impl Workspace {
                         "Device changed. Please select it again."
                     )
                 );
-                host.pairing(match decision.change {
-                    Change::Forget => PairingAction::Forget(decision.id),
-                    Change::Unblock => PairingAction::Unblock(decision.id),
-                })
+                host.remove_relationship(decision.id, &decision.name, decision.change)
             },
             cx,
         );

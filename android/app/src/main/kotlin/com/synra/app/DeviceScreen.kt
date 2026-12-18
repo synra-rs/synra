@@ -143,7 +143,14 @@ internal fun Devices(home: Home, state: ScreenState, model: HomeViewModel, openF
             }
         }
         items(devices, key = { it.id }) { device ->
-            DeviceRow(device, ready, send)
+            key(home.epoch) {
+                DeviceRow(
+                    device,
+                    ready,
+                    pair = { send(DeviceAction.PAIR, device.id) },
+                    remove = { model.removeDevice(home.epoch, it) },
+                )
+            }
         }
     }
     if (pairing != null) {

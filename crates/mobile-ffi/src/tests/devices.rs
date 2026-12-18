@@ -100,9 +100,71 @@ fn block_targets_the_incoming_prompt_and_unblock_does_not_pair() {
         s.pairing.is_none() && s.devices.iter().any(|d| d.blocked)
     });
     assert!(block(incoming.request).is_err());
-    b.device_action(blocked.epoch, DeviceAction::Unblock, caller.local_id)
-        .unwrap();
+    let row = || {
+        b.snapshot()
+            .devices
+            .into_iter()
+            .find(|d| d.id == caller.local_id)
+            .unwrap()
+    };
+    let mut wrong_action = row();
+    wrong_action.paired = true;
+    wrong_action.blocked = false;
+    assert!(
+        b.remove_relationship(blocked.epoch.clone(), wrong_action)
+            .is_err()
+    );
+    let confirmed = row();
+    assert!(confirmed.blocked);
+    b.remove_relationship(blocked.epoch, confirmed).unwrap();
     until(&b.subscribe(), |s| {
         s.devices.iter().all(|d| !d.blocked && !d.paired)
     });
+}
+
+#[test]
+fn forget_rechecks_the_confirmed_row_and_pending_pairings() {
+    let root = tempfile::tempdir().unwrap();
+    let (a, b) = peers::hosts(&root);
+    let epoch = a.snapshot().epoch;
+    let other = b.snapshot().local_id;
+    let row = || {
+        a.snapshot()
+            .devices
+            .into_iter()
+            .find(|d| d.id == other)
+            .unwrap()
+    };
+    let forget = |device| a.remove_relationship(epoch.clone(), device);
+    let mut old = row();
+    old.name.push_str(" (旧名称)");
+    assert!(forget(old).is_err());
+    assert_eq!(
+        a.remove_relationship(b.snapshot().epoch, row()),
+        Err(MobileError::Stale)
+    );
+
+    let c = MobileHost::start(root.path().join("third"), Network::Loopback).unwrap();
+    c.host.discover_local(&a.host).unwrap();
+    let local = a.snapshot().local_id;
+    let seen = until(&c.subscribe(), |s| {
+        s.devices.iter().any(|d| d.id == local && d.nearby)
+    });
+    c.device_action(seen.epoch, DeviceAction::Pair, local)
+        .unwrap();
+    let prompt = until(&a.subscribe(), |s| s.pairing.is_some())
+        .pairing
+        .unwrap();
+    assert!(forget(row()).is_err());
+    a.device_action(epoch.clone(), DeviceAction::Decline, prompt.request)
+        .unwrap();
+    until(&a.subscribe(), |s| s.pairing.is_none());
+    let replay = row();
+    assert!(replay.paired);
+    forget(row()).unwrap();
+    assert!(forget(replay).is_err());
+    until(&a.subscribe(), |s| {
+        !s.devices.iter().any(|d| d.id == other && d.paired)
+    });
+    assert!(b.snapshot().devices.iter().any(|d| d.paired));
 }

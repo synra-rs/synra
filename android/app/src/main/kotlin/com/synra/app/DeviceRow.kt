@@ -17,17 +17,13 @@ import com.synra.app.bindings.DeviceAction
 import com.synra.app.bindings.PairPrompt
 
 @Composable
-fun DeviceRow(device: Device, enabled: Boolean, send: (DeviceAction, String) -> Unit) {
-    val action = when (device.group) {
-        DeviceGroup.BLOCKED -> DeviceAction.UNBLOCK
-        DeviceGroup.PAIRED -> DeviceAction.FORGET
-        DeviceGroup.NEARBY -> DeviceAction.PAIR
+fun DeviceRow(device: Device, enabled: Boolean, pair: () -> Unit, remove: (Device) -> Unit) {
+    val group = device.group
+    val label = when (group) {
+        DeviceGroup.BLOCKED -> "解除屏蔽"
+        DeviceGroup.PAIRED -> "解除配对"
+        DeviceGroup.NEARBY -> "配对"
         else -> null
-    }
-    val label = when (action) {
-        DeviceAction.UNBLOCK -> "解除屏蔽"
-        DeviceAction.FORGET -> "解除配对"
-        else -> "配对"
     }
     val status = when {
         device.blocked -> "已屏蔽"
@@ -35,7 +31,7 @@ fun DeviceRow(device: Device, enabled: Boolean, send: (DeviceAction, String) -> 
         device.paired -> "已配对 · 离线"
         else -> device.group.label
     }
-    var confirm by remember(device.id, device.name, action, enabled) { mutableStateOf(false) }
+    var confirm by remember(device.id, device.name, group, enabled) { mutableStateOf(false) }
     Surface(shape = RoundedCornerShape(16.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
@@ -49,20 +45,20 @@ fun DeviceRow(device: Device, enabled: Boolean, send: (DeviceAction, String) -> 
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (action != null) TextButton(
+            if (label != null) TextButton(
                 enabled = enabled,
                 onClick = {
-                    if (action == DeviceAction.PAIR) send(action, device.id) else confirm = true
+                    if (group == DeviceGroup.NEARBY) pair() else confirm = true
                 },
             ) { Text(label) }
         }
     }
-    if (confirm && action != null) {
+    if (confirm && label != null) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("确认$label？") },
             text = {
-                val effect = if (action == DeviceAction.FORGET) {
+                val effect = if (group == DeviceGroup.PAIRED) {
                     "这会中断相关传输。对端仍保留配对记录。"
                 } else "解除屏蔽后可再次收到配对请求。"
                 Text("${device.name}\n${device.id}\n\n$effect")
@@ -71,7 +67,7 @@ fun DeviceRow(device: Device, enabled: Boolean, send: (DeviceAction, String) -> 
             confirmButton = {
                 Button({
                     confirm = false
-                    send(action, device.id)
+                    remove(device)
                 }) { Text(label) }
             },
         )

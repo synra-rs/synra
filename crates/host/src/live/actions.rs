@@ -4,7 +4,25 @@ use synra_protocol::session::PlatformKind;
 use synra_store::{Paired, sqlite::now_ms};
 
 use super::{Event, Host, Running, network::platform};
-use crate::{DeviceId, RequestId};
+use crate::{DeviceCard, DeviceId, RequestId};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeviceChange {
+    Forget,
+    Unblock,
+}
+
+impl DeviceChange {
+    pub fn for_card(card: &DeviceCard) -> Option<Self> {
+        if card.blocked {
+            Some(Self::Unblock)
+        } else if card.paired {
+            Some(Self::Forget)
+        } else {
+            None
+        }
+    }
+}
 
 /// A response always names the exact local request displayed to the user.
 #[derive(Debug, Clone, Copy)]
@@ -14,8 +32,6 @@ pub enum PairingAction {
     Decline(RequestId),
     Block(RequestId),
     Cancel(RequestId),
-    Forget(DeviceId),
-    Unblock(DeviceId),
 }
 
 impl Host {
@@ -83,27 +99,41 @@ impl Host {
                     state.report(Event::Declined);
                 }
             }
-            PairingAction::Forget(peer) | PairingAction::Unblock(peer) => {
-                let db = state.db.lock();
-                let id = peer.to_string();
-                let blocked = matches!(action, PairingAction::Unblock(_));
-                ensure!(
-                    db.paired_device(&id)?
-                        .is_some_and(|row| row.blocked == blocked),
-                    "设备关系已变化"
-                );
-                ensure!(db.unpair_device(&id)?, "设备记录已移除");
-                state.transfers.interrupt(Some(peer));
-                drop(db);
-                state.approval.discard_if(|request| request.peer == peer);
-                state.stop_pointer_if(|request| request.peer == peer);
-                state.report(if blocked {
-                    Event::Unblocked
-                } else {
-                    Event::Forgotten
-                });
-            }
         }
+        Ok(())
+    }
+
+    /// Recheck the confirmed label and relationship against the stored row.
+    /// The card on screen may lag a discovery update or a pairing prompt.
+    pub fn remove_relationship(
+        &self,
+        peer: DeviceId,
+        name: &str,
+        change: DeviceChange,
+    ) -> Result<()> {
+        let live = self.running.lock();
+        let state = &live.as_ref().context("宿主已停止")?.state;
+        ensure!(!state.stop.is_cancelled(), "宿主正在停止");
+        let desk = state.kernel.lock().pairing();
+        ensure!(desk.pending().is_none(), "请先处理配对请求");
+        let db = state.db.lock();
+        let id = peer.to_string();
+        let blocked = change == DeviceChange::Unblock;
+        ensure!(
+            db.paired_device(&id)?
+                .is_some_and(|row| row.blocked == blocked && row.display_name == name),
+            "设备关系或名称已变化，请重新确认"
+        );
+        ensure!(db.unpair_device(&id)?, "设备记录已移除");
+        state.transfers.interrupt(Some(peer));
+        drop(db);
+        state.approval.discard_if(|request| request.peer == peer);
+        state.stop_pointer_if(|request| request.peer == peer);
+        state.report(if blocked {
+            Event::Unblocked
+        } else {
+            Event::Forgotten
+        });
         Ok(())
     }
 }

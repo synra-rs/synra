@@ -1,6 +1,6 @@
 //! Device management always refers to the session the user actually saw.
-use super::{MobileError, MobileHost};
-use synra_host::PairingAction;
+use super::{Device, MobileError, MobileHost};
+use synra_host::{DeviceChange, PairingAction};
 
 #[derive(uniffi::Enum)]
 pub enum DeviceAction {
@@ -9,8 +9,6 @@ pub enum DeviceAction {
     Decline,
     Cancel,
     Block,
-    Forget,
-    Unblock,
 }
 
 impl MobileHost {
@@ -58,6 +56,20 @@ impl MobileHost {
         self.host.cancel_scan(id).map_err(|_| MobileError::Stale)
     }
 
+    /// The relationship comes from the confirmed row, never from a later refresh.
+    pub fn remove_relationship(&self, epoch: String, device: Device) -> Result<(), MobileError> {
+        self.require_session(&epoch)?;
+        let peer = device.id.parse().map_err(|_| MobileError::InvalidId)?;
+        let change = match (device.paired, device.blocked) {
+            (true, false) => DeviceChange::Forget,
+            (false, true) => DeviceChange::Unblock,
+            _ => return Err(MobileError::Stale),
+        };
+        self.host
+            .remove_relationship(peer, &device.name, change)
+            .map_err(|_| MobileError::Unavailable)
+    }
+
     /// An incoming decision uses the local request ID. A device ID alone
     /// cannot acknowledge a new prompt from the same peer.
     pub fn device_action(
@@ -75,8 +87,6 @@ impl MobileHost {
             DeviceAction::Decline => PairingAction::Decline(request()?),
             DeviceAction::Cancel => PairingAction::Cancel(request()?),
             DeviceAction::Block => PairingAction::Block(request()?),
-            DeviceAction::Forget => PairingAction::Forget(device()?),
-            DeviceAction::Unblock => PairingAction::Unblock(device()?),
         };
         self.host
             .pairing(command)
