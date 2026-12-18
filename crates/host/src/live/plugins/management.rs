@@ -24,6 +24,8 @@ impl Manager {
             Discard(token) => self.resolve(token, false),
             Install(token) => self.resolve(token, true),
             Refresh => Ok(()),
+            Sources(baseline, next) => self.sources(&baseline, &next),
+            Policy(value) => self.policy(value),
             Publisher(request, signer, decision) => {
                 let current = state.library.lock().clone();
                 ensure!(

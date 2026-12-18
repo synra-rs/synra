@@ -3,6 +3,8 @@ mod admission;
 mod publishers;
 mod recovery;
 mod roundtrip;
+#[cfg(feature = "registry")]
+mod updates;
 use std::path::Path;
 
 use super::*;

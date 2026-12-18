@@ -34,8 +34,8 @@ pub(super) fn capture(main: Main, name: &str, cx: &mut AsyncApp) -> Result<()> {
 pub(super) async fn keyboard(main: Main, cx: &mut AsyncApp) -> Result<()> {
     applied(main, Locale::System, cx).await?;
     main.update(cx, |v, w, cx| v.focus_page(w, cx))?;
-    // Walk past Windows integration and publisher keys, then the theme and language choices.
-    for _ in 0..8 {
+    // Walk past the three section buttons, then the theme and language choices.
+    for _ in 0..9 {
         key(main, "tab", cx)?;
     }
     key(main, "enter", cx)?;
@@ -52,6 +52,7 @@ pub(super) async fn keyboard(main: Main, cx: &mut AsyncApp) -> Result<()> {
     capture(main, "settings-en.png", cx)?;
     super::system::exercise(main, cx).await?;
     super::publishers::exercise(main, cx).await?;
+    super::updates::exercise(main, cx).await?;
     main.update(cx, |v, w, cx| v.open_diagnostics(w, cx))?;
     capture(main, "diagnostics-en.png", cx)?;
     main.update(cx, |_, w, _| w.resize(original))?;

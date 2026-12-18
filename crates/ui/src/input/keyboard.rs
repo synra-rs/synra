@@ -63,7 +63,7 @@ impl TextField {
                     self.buffer.replace(None, "", false, None);
                     self.changed(window, cx);
                 }
-                "escape" if !self.buffer.text.is_empty() => {
+                "escape" if self.clear_on_escape && !self.buffer.text.is_empty() => {
                     self.remember();
                     self.buffer = Buffer::default();
                     self.changed(window, cx);

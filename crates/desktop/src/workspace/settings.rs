@@ -9,6 +9,7 @@ use synra_ui::TextField;
 pub(crate) struct Settings {
     #[cfg(windows)]
     pub system: bool,
+    pub updates: Option<super::updates::Updates>,
     pub publishers: Option<usize>,
     pub diagnostics: Option<Entity<Diagnostics>>,
     pub editor: Option<NameEditor>,
@@ -49,9 +50,12 @@ impl NameEditor {
 
 impl Settings {
     pub fn composing(&self, cx: &App) -> bool {
-        self.diagnostics
-            .as_ref()
-            .is_some_and(|log| log.read(cx).composing(cx))
+        self.source_edit()
+            .is_some_and(|e| e.field.read(cx).composing())
+            || self
+                .diagnostics
+                .as_ref()
+                .is_some_and(|log| log.read(cx).composing(cx))
             || self
                 .editor
                 .as_ref()
@@ -147,7 +151,9 @@ impl Workspace {
         if self.settings.saving.is_some() {
             return false;
         }
-        if self.settings.editor.as_ref().is_some_and(|e| e.dirty(cx)) {
+        if self.settings.editor.as_ref().is_some_and(|e| e.dirty(cx))
+            || self.settings.source_edit().is_some_and(|e| e.dirty(cx))
+        {
             self.settings.destination = Some(page);
             cx.notify();
             return false;
@@ -158,19 +164,22 @@ impl Workspace {
 
     pub(crate) fn continue_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settings.destination = None;
+        if let Some(edit) = self.settings.source_edit() {
+            edit.field.focus_handle(cx).focus(window, cx);
+        }
         if let Some(edit) = &self.settings.editor {
             edit.field.focus_handle(cx).focus(window, cx);
         }
         cx.notify();
     }
 
-    pub(crate) fn discard_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn discard_setting(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings.saving.is_some() {
             return;
         }
         let destination = self.settings.destination;
         self.settings = Settings::default();
-        if let Some(page) = destination {
+        if let Some(page) = destination.filter(|page| *page != self.page) {
             self.navigate(page, window, cx);
         } else {
             self.focus_page(window, cx);
@@ -202,15 +211,24 @@ impl Workspace {
         let baseline = editor.baseline.clone();
         let name = name.to_owned();
         let slot = slot.clone();
-        let handle = window.window_handle();
-        self.settings.error = None;
-        self.focus_page(window, cx);
         let job = cx.background_executor().spawn(async move {
             let host = slot.get().ok_or_else(|| {
                 anyhow::anyhow!(lang.text("宿主尚未启动", "Host has not started"))
             })?;
-            host.rename(&baseline, &name)
+            host.rename(&baseline, &name).map(|_| ())
         });
+        self.save_setting(job, window, cx);
+    }
+
+    pub(super) fn save_setting(
+        &mut self,
+        job: Task<anyhow::Result<()>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let handle = window.window_handle();
+        self.settings.error = None;
+        self.focus_page(window, cx);
         self.settings.saving = Some(cx.spawn(async move |weak, cx| {
             let result = job.await;
             let destination = weak.update(cx, |this, cx| {
@@ -221,7 +239,14 @@ impl Workspace {
                     return None;
                 }
                 let next = this.settings.destination;
-                this.settings = Settings::default();
+                if next.is_none()
+                    && let Some(updates) = &mut this.settings.updates
+                {
+                    updates.editor = None;
+                    this.settings.saving = None;
+                } else {
+                    this.settings = Settings::default();
+                }
                 next
             });
             if let Ok(Some(page)) = destination {

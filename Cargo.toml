@@ -12,6 +12,8 @@ uniffi = { version = "=0.33.0", default-features = false }
 anyhow = "1"
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
+synra-registry = { path = "../synra-core/crates/synra-registry" }
+synra-fetch = { path = "../synra-core/crates/synra-fetch" }
 synra-platform = { path = "../synra-core/crates/synra-platform" }
 synra-core = { path = "../synra-core/crates/synra-core" }
 synra-capability = { path = "../synra-core/crates/synra-capability" }

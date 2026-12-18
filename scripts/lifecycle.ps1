@@ -65,7 +65,7 @@ function Invoke-SynraWindowCheck([string]$Scenario, [string[]]$Expected) {
 
 try {
     Invoke-SynraWindowCheck 'exit' @('keyboard acknowledgement, safe=true', 'OK: OS close', 'OK: foreground responsive', 'OK: host stopped')
-    Invoke-SynraWindowCheck 'lifecycle' @('keyboard acknowledgement, safe=false', 'OK: sign-in settings', 'OK: publisher keys', 'OK: language', 'OK: theme', 'OK: diagnostics', 'OK: settings', 'OK: package opens', 'OK: second launch', 'OK: pairing and attachment requests', 'OK: muted approval')
+    Invoke-SynraWindowCheck 'lifecycle' @('keyboard acknowledgement, safe=false', 'OK: sign-in settings', 'OK: publisher keys', 'OK: update sources', 'OK: language', 'OK: theme', 'OK: diagnostics', 'OK: settings', 'OK: package opens', 'OK: second launch', 'OK: pairing and attachment requests', 'OK: muted approval')
 } finally {
     $env:SYNRA_SMOKE_DIR = $previous
 }

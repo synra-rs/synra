@@ -12,7 +12,7 @@ pub use live::diagnostics;
 pub use live::fixture::{plugin_fixture, signed_fixture, storage_fixture, view_fixture};
 pub use live::plugins::{
     Capability, KeyDecision, PackageReview, PluginAction, PluginCard, PluginKey, PluginLibrary,
-    SendDecision, SendReport, SigningKey,
+    SendDecision, SendReport, SigningKey, UpdatePolicy, UpdateSources, UpdateStatus,
 };
 pub use live::plugins::{CapabilityKind, GestureConnection, GestureOffer, GesturePad};
 pub use live::plugins::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
@@ -31,3 +31,4 @@ pub use synra_plugin_ui::view;
 pub use synra_protocol::DeviceId;
 pub use synra_protocol::RequestId;
 pub use synra_protocol::ids::SessionId;
+pub use synra_registry::{ConfigError as SourceError, ConfigReason as SourceIssue};

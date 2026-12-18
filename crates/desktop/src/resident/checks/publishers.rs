@@ -67,7 +67,7 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     Ok(())
 }
 
-async fn install(main: Main, id: String, cx: &mut AsyncApp) -> Result<()> {
+pub(super) async fn install(main: Main, id: String, cx: &mut AsyncApp) -> Result<()> {
     let package = cx
         .background_executor()
         .spawn(async move {
@@ -96,7 +96,7 @@ async fn install(main: Main, id: String, cx: &mut AsyncApp) -> Result<()> {
     Ok(())
 }
 
-async fn remove(main: Main, cx: &mut AsyncApp) -> Result<()> {
+pub(super) async fn remove(main: Main, cx: &mut AsyncApp) -> Result<()> {
     main.update(cx, |v, _, cx| {
         let card = &v.live.snapshot.as_ref().unwrap().plugins.installed[0];
         ensure!(!card.approved && !card.enabled && !card.active);

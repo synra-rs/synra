@@ -8,6 +8,7 @@ mod recovery;
 mod settings;
 mod system;
 mod theme;
+mod updates;
 mod visibility;
 
 use std::time::{Duration, Instant};

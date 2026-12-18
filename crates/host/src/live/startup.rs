@@ -131,6 +131,8 @@ impl Host {
         })?;
         Ok(Self {
             running: Mutex::new(Some(running)),
+            #[cfg(feature = "registry")]
+            checking: Mutex::new(()),
             hub,
             appearance,
             journal,

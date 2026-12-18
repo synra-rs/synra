@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
+registry = ["dep:synra-fetch"]
 test-peer = ["dep:synra-testkit", "dep:base64", "dep:ed25519-dalek"]
 
 [dependencies]
@@ -15,6 +16,8 @@ async-channel.workspace = true
 async-io = "2"
 futures-lite = "2"
 parking_lot.workspace = true
+synra-registry.workspace = true
+synra-fetch = { workspace = true, optional = true }
 synra-core.workspace = true
 synra-platform.workspace = true
 synra-capability.workspace = true

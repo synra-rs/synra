@@ -93,7 +93,7 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
         v.settings.saving.is_none()
             && v.settings.editor.as_ref().unwrap().field.read(cx).draft() == Some("保留草稿")
     })?);
-    main.update(cx, |v, window, cx| v.discard_name(window, cx))?;
+    main.update(cx, |v, window, cx| v.discard_setting(window, cx))?;
     ensure!(main.read_with(cx, |v, _| v.page == Page::Devices)?);
 
     key(main, "ctrl-4", cx)?;

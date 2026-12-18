@@ -71,6 +71,8 @@ pub struct Host {
     appearance: Arc<Appearance>,
     journal: Journal,
     running: Mutex<Option<Running>>,
+    #[cfg(feature = "registry")]
+    checking: Mutex<()>,
     hub: Arc<Mutex<Hub>>,
 }
 

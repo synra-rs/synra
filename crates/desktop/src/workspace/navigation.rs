@@ -65,6 +65,7 @@ impl Workspace {
         match key.key.as_str() {
             #[cfg(windows)]
             "escape" if self.settings.system => self.show_system(false, window, cx),
+            "escape" if self.settings.updates.is_some() => self.back_from_updates(window, cx),
             "escape" if self.settings.publishers.is_some() => self.back_from_publishers(window, cx),
             "escape" if self.settings.diagnostics.is_some() => self.close_diagnostics(window, cx),
             "f" if self.settings.diagnostics.is_some() && key.modifiers.secondary(cx) => {
@@ -104,7 +105,11 @@ impl Workspace {
             "3" if key.modifiers.secondary(cx) => self.navigate(Page::Plugins, window, cx),
             "4" if key.modifiers.secondary(cx) => self.navigate(Page::Settings, window, cx),
             "s" if self.page == Page::Settings && key.modifiers.secondary(cx) => {
-                self.save_name(window, cx)
+                if self.settings.updates.is_some() {
+                    self.save_sources(window, cx)
+                } else {
+                    self.save_name(window, cx)
+                }
             }
             "down" | "up"
                 if devices

@@ -16,7 +16,7 @@ sys-locale = "0.3"
 tempfile = "3"
 gpui.workspace = true
 gpui_platform.workspace = true
-synra-host.workspace = true
+synra-host = { workspace = true, features = ["registry"] }
 synra-ui.workspace = true
 
 [target.'cfg(windows)'.dependencies]

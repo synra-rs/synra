@@ -29,6 +29,7 @@ pub struct TextField {
     undo: VecDeque<Buffer>,
     redo: Vec<Buffer>,
     dragging: bool,
+    clear_on_escape: bool,
     limit: Option<usize>,
     error: Option<usize>,
 }
@@ -98,9 +99,16 @@ impl TextField {
             undo: VecDeque::new(),
             redo: Vec::new(),
             dragging: false,
+            clear_on_escape: true,
             limit,
             error: None,
         }
+    }
+
+    /// Let the enclosing editor handle Escape without erasing a settings draft.
+    pub fn preserve_on_escape(mut self) -> Self {
+        self.clear_on_escape = false;
+        self
     }
 
     pub fn composing(&self) -> bool {
@@ -109,8 +117,12 @@ impl TextField {
 
     /// Only a committed, nonempty draft may be submitted. The guest never observes edits.
     pub fn draft(&self) -> Option<&str> {
-        (!self.composing() && self.error.is_none() && !self.buffer.text.trim().is_empty())
-            .then_some(self.buffer.text.as_str())
+        self.valid_text().filter(|value| !value.trim().is_empty())
+    }
+
+    /// Settings may use an explicit empty value to remove an override.
+    pub fn valid_text(&self) -> Option<&str> {
+        (!self.composing() && self.error.is_none()).then_some(self.buffer.text.as_str())
     }
 
     fn accept_edit(

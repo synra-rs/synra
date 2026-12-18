@@ -5,6 +5,7 @@ mod publishers;
 #[cfg(windows)]
 mod system;
 mod theme;
+mod updates;
 use super::*;
 use synra_host::{Host, Snapshot, diagnostics::CAPACITY};
 
@@ -78,6 +79,9 @@ impl Workspace {
         if self.settings.system {
             return self.system_page(cx);
         }
+        if self.settings.updates.is_some() {
+            return self.updates_page(&snapshot.plugins, cx);
+        }
         if let Some(page) = self.settings.publishers {
             return self.publisher_settings(&snapshot.plugins, page, cx);
         }
@@ -140,6 +144,14 @@ impl Workspace {
                     ButtonStyle::Quiet,
                 )
                 .on_click(cx.listener(|this, _, w, cx| this.publisher_page(Some(0), w, cx))),
+            )
+            .child(
+                ui.button(
+                    "open-updates",
+                    lang.text("插件更新", "Plugin updates"),
+                    ButtonStyle::Quiet,
+                )
+                .on_click(cx.listener(|this, _, w, cx| this.open_updates(w, cx))),
             )
         });
         let page = column()

@@ -6,6 +6,7 @@ mod receipts;
 mod settings;
 #[cfg(windows)]
 mod system;
+mod updates;
 
 pub(crate) use navigation::Page;
 

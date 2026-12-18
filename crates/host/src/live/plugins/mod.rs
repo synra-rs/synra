@@ -3,6 +3,8 @@
 //! compile or invoke a guest under the profile, discovery or projection locks.
 mod access;
 mod catalog;
+#[cfg(feature = "registry")]
+mod check;
 mod events;
 mod invoke;
 mod management;
@@ -10,6 +12,9 @@ mod packages;
 mod publishers;
 mod runtime;
 mod status;
+mod updates;
+pub use synra_plugin_api::update::UpdatePolicy;
+pub use updates::{UpdateSources, UpdateStatus};
 mod views;
 
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
@@ -55,6 +60,8 @@ pub enum PluginAction {
     Remove(PluginKey),
     /// Bind the decision to the entire list of plugins affected by this key.
     Publisher(RequestId, SigningKey, KeyDecision),
+    Sources(UpdateSources, UpdateSources),
+    Policy(Option<UpdatePolicy>),
     Refresh,
 }
 
@@ -62,6 +69,12 @@ pub(crate) enum Command {
     View(views::Request),
     Samples(views::Delivery),
     Sweep,
+    #[cfg(feature = "registry")]
+    Checked(
+        PluginKey,
+        Box<synra_store::PluginUpdateCheck>,
+        Sender<Result<()>>,
+    ),
     Manage(PluginAction, Sender<Result<()>>),
     Invoke(
         PluginKey,
@@ -119,6 +132,12 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
             Command::View(request) => manager.handle_view(request, state),
             Command::Samples(delivery) => delivery.run(&manager),
             Command::Sweep => {}
+            #[cfg(feature = "registry")]
+            Command::Checked(key, check, reply) => {
+                let result = manager.record_check(key, &check);
+                publish(state, manager.catalog());
+                let _ = reply.try_send(result);
+            }
             Command::Manage(action, reply) => {
                 let changed = !matches!(
                     action,

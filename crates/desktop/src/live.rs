@@ -106,6 +106,7 @@ impl Workspace {
                         {
                             this.plugins.confirm = None;
                         }
+                        this.follow_sources(&snapshot, cx);
                         this.follow_name(&snapshot, cx);
                         this.live.snapshot = Some(snapshot);
                         cx.notify();

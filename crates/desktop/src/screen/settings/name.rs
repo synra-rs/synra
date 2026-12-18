@@ -127,7 +127,7 @@ impl Workspace {
                         },
                         ButtonStyle::Quiet,
                     )
-                    .on_click(cx.listener(|this, _, w, cx| this.discard_name(w, cx))),
+                    .on_click(cx.listener(|this, _, w, cx| this.discard_setting(w, cx))),
                 )
                 .child(save),
         )
