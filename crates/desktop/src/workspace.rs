@@ -1,5 +1,7 @@
 mod appearance;
 pub(crate) mod device;
+#[cfg(all(test, feature = "smoke"))]
+mod gpui_regression;
 mod home;
 mod installed;
 mod navigation;
@@ -166,6 +168,15 @@ impl Workspace {
         let worker = cx
             .background_executor()
             .spawn(async move { source.load(&token) });
+        self.await_devices(cancel, worker, cx);
+    }
+
+    fn await_devices(
+        &mut self,
+        cancel: Arc<AtomicBool>,
+        worker: Task<anyhow::Result<Vec<synra_host::DeviceCard>>>,
+        cx: &mut Context<Self>,
+    ) {
         let ticket = cancel.clone();
         let wait = cx.spawn(async move |weak, cx| {
             let result = worker.await;

@@ -126,6 +126,19 @@ pub(super) struct Hub {
     closed: bool,
 }
 
+#[cfg(feature = "test-peer")]
+impl super::Host {
+    /// Count live consumers even before the next publication prunes closed senders.
+    pub fn active_snapshot_subscriptions(&self) -> usize {
+        self.hub
+            .lock()
+            .subscribers
+            .iter()
+            .filter(|tx| !tx.is_closed())
+            .count()
+    }
+}
+
 impl Hub {
     pub(super) fn new(state: &State) -> Result<Self> {
         Ok(Self {

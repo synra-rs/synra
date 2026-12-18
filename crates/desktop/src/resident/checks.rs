@@ -77,22 +77,36 @@ async fn run(
         first.read_with(cx, |v, _| v.live.snapshot.is_some())
     })
     .await?;
-    let epoch = slot.get().unwrap().snapshot().epoch;
+    let host = slot.get().unwrap();
+    let epoch = host.snapshot().epoch;
+    ensure!(host.active_snapshot_subscriptions() == 1);
+    let original = first.update(cx, |_, _, cx| cx.weak_entity())?;
     packages::exercise(first, config.directory.clone(), &slot, cx).await?;
     settings::exercise(first, &slot, cx).await?;
     system::shortcut(desktop, first, cx)?;
     visibility::exercise(desktop, first, config.directory, &slot, cx).await?;
-    incoming::exercise(first, slot, cx).await?;
+    ensure!(original.upgrade().is_some());
+    ensure!(host.active_snapshot_subscriptions() == 1);
+    incoming::exercise(first, slot.clone(), cx).await?;
     if tray {
         desktop.entries.rebuild()?;
     } else {
         cx.update(|cx| cx.set_quit_mode(QuitMode::Explicit));
     }
-    first.update(cx, |_, window, _| window.remove_window())?;
-    until(cx, "last window destroyed", |cx| {
-        Ok(cx.update(|cx| cx.windows().is_empty()))
+    host.scan()?;
+    until(cx, "host scan started", |_| {
+        Ok(host.snapshot().scan.is_some())
     })
     .await?;
+    let scan = host.snapshot().scan;
+    first.update(cx, |_, window, _| window.remove_window())?;
+    until(cx, "last window destroyed", |cx| {
+        Ok(cx.update(|cx| cx.windows().is_empty())
+            && original.upgrade().is_none()
+            && host.active_snapshot_subscriptions() == 0)
+    })
+    .await?;
+    ensure!(scan.is_some() && host.snapshot().scan == scan);
     desktop.signals.show();
     until(cx, "main recreated", |cx| {
         Ok(current.get().window_id() != first.window_id()
@@ -100,7 +114,14 @@ async fn run(
     })
     .await?;
     let restored = current.get();
-    ensure!(restored.read_with(cx, |v, _| v.live.snapshot.as_ref().unwrap().epoch)? == epoch);
+    until(cx, "new workspace attached", |cx| {
+        restored.read_with(cx, |v, _| {
+            v.live.snapshot.as_ref().is_some_and(|s| s.epoch == epoch)
+        })
+    })
+    .await?;
+    ensure!(host.active_snapshot_subscriptions() == 1);
+    println!("OK: destroyed workspace released, subscriptions 1/0/1, scan and host retained");
     desktop.signals.show();
     until(cx, "restored", |cx| {
         restored.update(cx, |_, w, _| native::visible(w))?

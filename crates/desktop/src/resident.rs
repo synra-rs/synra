@@ -109,8 +109,7 @@ impl Resident {
         _smoke: bool,
         cx: &mut AsyncApp,
     ) -> Result<()> {
-        let first = desktop.open(None, source.clone(), cx).await?;
-        let workspace = first.update(cx, |_, _, cx| cx.entity())?;
+        let first = desktop.open(source.clone(), cx).await?;
         let current = Rc::new(Cell::new(first));
         #[cfg(feature = "smoke")]
         let check = _smoke.then(|| checks::start(desktop, &current, &source, cx));
@@ -130,15 +129,11 @@ impl Resident {
             match result {
                 Ok(shown) => shown?,
                 Err(_) => {
-                    let window = desktop
-                        .open(Some(workspace.clone()), source.clone(), cx)
-                        .await?;
-                    current.set(window);
-                    workspace.update(cx, |view, cx| view.refresh_open(cx));
+                    current.set(desktop.open(source.clone(), cx).await?);
                 }
             }
         }
-        workspace.update(cx, |_, cx| cx.notify());
+        let _ = current.get().update(cx, |_, _, cx| cx.notify());
         #[cfg(feature = "smoke")]
         if let Some(check) = check {
             check.await?;

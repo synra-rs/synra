@@ -1,5 +1,5 @@
 //! Single main-window lifecycle, independent of the host's lifetime.
-use gpui::{App, Entity, QuitMode, Window};
+use gpui::{App, QuitMode, Window};
 
 use super::*;
 
@@ -106,12 +106,7 @@ impl Desktop {
         }
     }
 
-    pub(super) async fn open(
-        self: &Rc<Self>,
-        workspace: Option<Entity<Workspace>>,
-        source: Source,
-        cx: &mut AsyncApp,
-    ) -> Result<Main> {
+    pub(super) async fn open(self: &Rc<Self>, source: Source, cx: &mut AsyncApp) -> Result<Main> {
         let options = cx.update(|cx| crate::settings(!self.focus, cx));
         let weak = Rc::downgrade(self);
         let controls = self.controls();
@@ -123,23 +118,11 @@ impl Desktop {
                     }
                     false
                 });
-                if let Some(workspace) = workspace {
-                    workspace.update(cx, |view, cx| {
-                        view.controls = Some(controls);
-                        view.suspend_surface(cx);
-                        view.show_diagnostics(true, cx);
-                        view.resume_surface(cx);
-                        view.observe_appearance(window, cx);
-                        view.focus_page(window, cx);
-                    });
-                    workspace
-                } else {
-                    cx.new(|cx| {
-                        let mut view = Workspace::new(source, window, cx);
-                        view.controls = Some(controls);
-                        view
-                    })
-                }
+                cx.new(|cx| {
+                    let mut view = Workspace::new(source, window, cx);
+                    view.controls = Some(controls);
+                    view
+                })
             })
             .await?;
         if self.focus {

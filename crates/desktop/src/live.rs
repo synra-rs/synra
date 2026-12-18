@@ -34,7 +34,7 @@ impl Workspace {
         if self.live.starting {
             return;
         }
-        if slot.get().is_some() {
+        if self.live.subscription.is_some() && slot.get().is_some() {
             let lang = crate::language::language(cx);
             self.host_command(
                 move |host| {

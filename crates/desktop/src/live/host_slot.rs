@@ -30,6 +30,11 @@ impl HostSlot {
         let mut gate = self.gate.lock();
         let profile = gate.as_mut().context("宿主正在退出")?;
         let recovery = profile.begin_desktop();
+        // A destroyed window drops its subscription. Reopening only needs
+        // a fresh snapshot stream from the same running host.
+        if let Some(host) = self.host.get() {
+            return Ok((host.subscribe(), recovery));
+        }
         let host = profile.start_with_preferences(startup)?;
         let subscription = host.subscribe();
         self.host
