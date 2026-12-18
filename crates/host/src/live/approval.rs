@@ -1,37 +1,42 @@
-//! One profile-local clipboard review. Only explicit review exposes the text.
+//! One profile-local request. Only explicit review exposes the content.
 use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
 
 use parking_lot::Mutex;
-use synra_core::plugin_events::ClipboardApproval;
+use synra_core::plugin_events::ActionApproval;
 use synra_plugin_host::CallError;
 use synra_protocol::{DeviceId, PluginId, RequestId};
 
 use super::{Network, State, plugins::PluginKey};
 
+mod content;
 mod decision;
+mod native;
+use crate::ReviewAction;
 
-type Writer = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+type Handler = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// Metadata may appear in a snapshot. Text stays off the activity stream.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ClipboardPrompt {
+pub struct ActionPrompt {
     pub id: RequestId,
+    pub action: ReviewAction,
     pub peer: DeviceId,
     pub device: String,
     pub plugin: PluginKey,
 }
 
-pub struct ClipboardReview {
-    pub prompt: ClipboardPrompt,
+pub struct ActionReview {
+    pub prompt: ActionPrompt,
     pub text: Arc<str>,
+    pub origin: Option<Arc<str>>,
 }
 
 struct Incoming {
-    approval: ClipboardApproval,
-    review: ClipboardReview,
+    approval: ActionApproval,
+    review: ActionReview,
 }
 
 #[derive(Default)]
@@ -42,23 +47,22 @@ struct Slot {
 
 pub(super) struct Desk {
     slot: Mutex<Slot>,
-    writer: Mutex<Option<Writer>>,
+    handlers: Mutex<native::Handlers>,
 }
 
 impl Desk {
     pub(super) fn new(network: Network) -> Self {
-        let writer = native_writer(network);
         Self {
             slot: Mutex::default(),
-            writer: Mutex::new(writer),
+            handlers: Mutex::new(native::Handlers::new(network)),
         }
     }
 
-    pub(super) fn available(&self) -> bool {
-        self.writer.lock().is_some()
+    pub(super) fn available(&self, action: ReviewAction) -> bool {
+        self.handlers.lock().get(action).is_some()
     }
 
-    pub(super) fn prompt(&self) -> Option<ClipboardPrompt> {
+    pub(super) fn prompt(&self) -> Option<ActionPrompt> {
         self.slot
             .lock()
             .pending
@@ -66,7 +70,7 @@ impl Desk {
             .map(|entry| entry.review.prompt.clone())
     }
 
-    pub(super) fn discard_if(&self, predicate: impl FnOnce(&ClipboardPrompt) -> bool) {
+    pub(super) fn discard_if(&self, predicate: impl FnOnce(&ActionPrompt) -> bool) {
         let mut slot = self.slot.lock();
         if slot
             .pending
@@ -95,59 +99,28 @@ impl Desk {
             slot.pending.take()
         };
         if let Some(pending) = pending {
-            let _ = pending.approval.resolve(false, || false);
+            let _ = pending.approval.resolve(false, |_| false);
         }
         true
     }
 }
 
-fn native_writer(network: Network) -> Option<Writer> {
-    if network == Network::Loopback {
-        return None;
-    }
-    #[cfg(windows)]
-    return Some(Arc::new(|text| {
-        clipboard_win::set_clipboard_string(text).is_ok()
-    }));
-    #[cfg(not(windows))]
-    None
-}
-
-// One visible line. Reject hidden direction overrides, controls and ambiguous
-// boundaries instead of displaying a different string from the one written.
-fn reviewable(text: &str) -> bool {
-    !text.is_empty()
-        && text.len() <= 1024
-        && text.trim() == text
-        && !text.chars().any(|c| {
-            c.is_control() || matches!(c, '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
-        })
-}
-
 impl State {
-    pub(super) fn request_clipboard(
+    pub(super) fn request_approval(
         &self,
         plugin: &PluginId,
+        action: ReviewAction,
         text: &str,
     ) -> Result<String, CallError> {
-        let denied = || {
-            CallError::new(
-                CallError::CAPABILITY_DENIED,
-                "clipboard approval unavailable",
-            )
-        };
-        if !self.clipboard.available() {
+        let denied = || CallError::new(CallError::CAPABILITY_DENIED, "action approval unavailable");
+        if !self.approval.available(action) {
             return Err(denied());
         }
-        if !reviewable(text) {
-            return Err(CallError::new(
-                CallError::BAD_ARGUMENT,
-                "expected short single-line text",
-            ));
-        }
+        let (text, origin) = content::validate(action, text)
+            .ok_or_else(|| CallError::new(CallError::BAD_ARGUMENT, "invalid action content"))?;
         let approval = self
             .events
-            .prepare_clipboard(plugin)
+            .prepare_action(plugin, action)
             .map_err(|_| denied())?;
         let peer = approval.peer();
         let device = self
@@ -159,8 +132,9 @@ impl State {
             .filter(|row| !row.blocked)
             .ok_or_else(denied)?;
         let id = approval.id();
-        let prompt = ClipboardPrompt {
+        let prompt = ActionPrompt {
             id,
+            action,
             peer,
             device: device.display_name,
             plugin: PluginKey {
@@ -168,47 +142,22 @@ impl State {
                 revision: approval.revision(),
             },
         };
-        let mut slot = self.clipboard.slot.lock();
+        let mut slot = self.approval.slot.lock();
         let now = Instant::now();
         if slot.pending.is_some() || slot.next.is_some_and(|due| due > now) {
-            return Err(CallError::new("busy", "clipboard approval busy"));
+            return Err(CallError::new("busy", "action approval busy"));
         }
         slot.next = Some(now + Duration::from_secs(2));
         slot.pending = Some(Incoming {
             approval,
-            review: ClipboardReview {
+            review: ActionReview {
                 prompt,
-                text: Arc::from(text),
+                text,
+                origin,
             },
         });
         drop(slot);
         let _ = self.dirty.try_send(());
         Ok(serde_json::json!({"approval":id}).to_string())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_visible_bounded_single_line_text_can_be_reviewed() {
-        assert!(reviewable("hello 你好 ☃"));
-        assert!(reviewable(&"a".repeat(1024)));
-        for hidden in [
-            "",
-            " ",
-            "a\tb",
-            "a\0b",
-            "a\nb",
-            "a\u{202e}b",
-            "a\u{200b}b",
-            " tail",
-            "tail ",
-        ] {
-            assert!(!reviewable(hidden));
-        }
-        assert!(!reviewable(&"中".repeat(342)));
-        assert!(!Desk::new(Network::Loopback).available());
     }
 }

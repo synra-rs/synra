@@ -96,7 +96,7 @@ impl DeviceNotices {
     /// re-read SQLite, bump a snapshot revision or wake any UI subscriber.
     pub(super) fn wait(&mut self, state: &State, changes: &Receiver<()>) -> bool {
         loop {
-            if state.clipboard.expire() {
+            if state.approval.expire() {
                 return true;
             }
             let deadline = self
@@ -104,7 +104,7 @@ impl DeviceNotices {
                 .as_ref()
                 .map(|r| r.due)
                 .into_iter()
-                .chain(state.clipboard.deadline())
+                .chain(state.approval.deadline())
                 .min();
             let Some(deadline) = deadline else {
                 return changes.recv_blocking().is_ok();

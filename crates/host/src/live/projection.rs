@@ -33,7 +33,7 @@ pub struct Snapshot {
     pub plugins: Arc<super::plugins::PluginLibrary>,
     pub pairing: Option<Pairing>,
     pub pointer: Option<crate::PointerSession>,
-    pub clipboard: Option<super::ClipboardPrompt>,
+    pub approval: Option<super::ActionPrompt>,
     pub notice: Option<Event>,
 }
 
@@ -46,7 +46,7 @@ impl Snapshot {
             && self.profile_revision == old.profile_revision
             && Arc::ptr_eq(&self.plugins, &old.plugins)
             && self.pointer == old.pointer
-            && self.clipboard == old.clipboard
+            && self.approval == old.approval
             && self.alerts == old.alerts
             && self.transfers.len() == old.transfers.len()
             && self
@@ -136,10 +136,10 @@ impl Snapshot {
             plugins: state.library.lock().clone(),
             pairing: if unavailable { None } else { desk.pending() },
             pointer: state.pointer_snapshot(),
-            clipboard: if unavailable {
+            approval: if unavailable {
                 None
             } else {
-                state.clipboard.prompt()
+                state.approval.prompt()
             },
             notice,
         }
@@ -235,7 +235,7 @@ impl Hub {
             scan: None,
             pairing: None,
             pointer: None,
-            clipboard: None,
+            approval: None,
             transfers,
             plugins: Arc::default(),
             nearby: Arc::default(),
@@ -257,12 +257,12 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             // Progress never requires a full SQLite query or device-list rebuild.
             let (transfers, alerts) = state.transfers.view();
             let pointer = state.pointer_snapshot();
-            let clipboard = (!previous.devices_unavailable())
-                .then(|| state.clipboard.prompt())
+            let approval = (!previous.devices_unavailable())
+                .then(|| state.approval.prompt())
                 .flatten();
             hub.lock().publish(Snapshot {
                 pointer,
-                clipboard,
+                approval,
                 revision,
                 transfers,
                 alerts,

@@ -57,6 +57,7 @@ pub enum Event {
     PluginFailed,
     PluginReply,
     ClipboardWritten,
+    UrlDispatched,
     DeviceEvent,
     Received,
     TransferStopped,
@@ -163,6 +164,11 @@ impl Event {
                 "请到插件页核对来源、权限和运行状态。",
             ),
             Self::PluginReply => (Warning, "插件消息答复失败", "检查设备连接后重试。"),
+            Self::UrlDispatched => (
+                Info,
+                "链接已交给系统处理",
+                "请在默认浏览器中查看页面是否成功打开。",
+            ),
             Self::ClipboardWritten => (
                 Info,
                 "已写入本机剪贴板",

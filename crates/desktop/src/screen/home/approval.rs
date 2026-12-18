@@ -1,0 +1,149 @@
+//! Host-owned approval. Never place the commit action under the reveal button.
+use super::*;
+use synra_host::{ActionPrompt, PointerPhase, ReviewAction};
+
+impl Workspace {
+    pub(super) fn approval_panel(
+        &self,
+        prompt: &ActionPrompt,
+        snapshot: &Snapshot,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let ui = current(cx);
+        let lang = crate::language::language(cx);
+        let id = prompt.id;
+        let link = prompt.action == ReviewAction::OpenUrl;
+        let (heading, reveal, confirm, warning) = if link {
+            (
+                lang.text("打开网页请求", "Open a link"),
+                lang.text("核对网址", "Review URL"),
+                lang.text("打开一次", "Open once"),
+                lang.text(
+                    "请核对目标网站。打开后浏览器会连接该网站。",
+                    "Verify the destination. Opening connects your browser to this site.",
+                ),
+            )
+        } else {
+            (
+                lang.text("剪贴板请求", "Clipboard request"),
+                lang.text("查看内容", "Review text"),
+                lang.text("写入一次", "Write once"),
+                lang.text("写入会覆盖本机剪贴板。", "Writing replaces your clipboard."),
+            )
+        };
+        let review = self
+            .live
+            .approval
+            .text
+            .as_ref()
+            .filter(|r| &r.prompt == prompt);
+        let blocked = snapshot
+            .pointer
+            .as_ref()
+            .is_some_and(|p| p.phase != PointerPhase::Ended);
+        let busy = self.command_pending();
+        let disabled = blocked || busy || self.live.approval.busy();
+        let mut body = column()
+            .id(format!("approval-body-{id}"))
+            .min_h_0()
+            .flex_1()
+            .gap(px(9.))
+            .overflow_y_scroll()
+            .child(ui.text(prompt.device.clone()).truncate().flex_none())
+            .child(ui.caption(prompt.peer.to_string()).flex_none())
+            .child(ui.caption(prompt.plugin.id.to_string()).flex_none())
+            .child(ui.caption(lang.text(
+                "连接未加密，设备 ID 无法证明身份。请与发送人核对。",
+                "Unencrypted connection. Device IDs do not prove identity. Verify with the sender.",
+            )).flex_none())
+            .child(ui.caption(warning).text_color(rgb(ui.warn)).flex_none());
+        if blocked {
+            body = body.child(ui.text(lang.text(
+                "请先结束远程指针会话。",
+                "End remote pointer control first.",
+            )));
+        } else if let Some(review) = review {
+            let bytes = review.text.len();
+            let label = if let Some(origin) = &review.origin {
+                body = body
+                    .child(ui.caption(lang.text("目标网站", "Destination")))
+                    .child(
+                        ui.text(origin.to_string())
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .w_full()
+                            .whitespace_normal()
+                            .flex_none(),
+                    );
+                crate::localized!(lang, "完整网址 · {bytes} 字节", "Full URL · {bytes} bytes")
+            } else {
+                crate::localized!(lang, "写入内容 · {bytes} 字节", "Text · {bytes} bytes")
+            };
+            body = body.child(ui.caption(label).flex_none()).child(
+                ui.text(review.text.to_string())
+                    .w_full()
+                    .flex_none()
+                    .whitespace_normal()
+                    .bg(rgb(ui.raised))
+                    .rounded(px(8.))
+                    .p(px(10.)),
+            );
+        } else {
+            body = body.child(ui.caption(lang.text(
+                "请求在 30 秒后失效。查看内容不会执行操作。",
+                "Expires after 30 seconds. Reviewing takes no action.",
+            )));
+        }
+
+        let decline = ui
+            .button(
+                format!("approval-decline-{id}"),
+                lang.text("拒绝", "Decline"),
+                if busy {
+                    ButtonStyle::Disabled
+                } else {
+                    ButtonStyle::Quiet
+                },
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.command_pending() {
+                    this.live.approval.clear();
+                    this.host_command(move |host| host.decline_action(id), cx);
+                }
+            }));
+        let style = if disabled {
+            ButtonStyle::Disabled
+        } else {
+            ButtonStyle::Primary
+        };
+        let actions = if review.is_some() && !blocked {
+            column()
+                .gap(px(8.))
+                .child(
+                    row().justify_end().child(
+                        ui.button(format!("approval-approve-{id}"), confirm, style)
+                            .on_click(cx.listener(move |this, _, w, cx| {
+                                if w.is_window_active() && w.visibility().is_visible() {
+                                    this.accept_approval(id, cx);
+                                }
+                            })),
+                    ),
+                )
+                .child(row().child(decline))
+        } else {
+            row().justify_between().child(decline).child(
+                ui.button(format!("approval-review-{id}"), reveal, style)
+                    .on_click(cx.listener(move |this, _, w, cx| {
+                        if w.is_window_active() && w.visibility().is_visible() {
+                            this.open_approval(id, cx);
+                        }
+                    })),
+            )
+        };
+        panel(ui)
+            .p(px(20.))
+            .gap(px(14.))
+            .child(title(ui, heading))
+            .child(body)
+            .child(actions.flex_none())
+    }
+}

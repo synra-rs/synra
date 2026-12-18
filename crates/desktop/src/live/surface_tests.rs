@@ -1,6 +1,6 @@
 //! Delayed clicks from an old detail pane must not replace a live guest.
 #[cfg(windows)]
-mod clipboard;
+mod approval;
 mod lifecycle;
 mod updates;
 

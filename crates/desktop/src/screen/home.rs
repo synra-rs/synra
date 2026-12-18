@@ -1,5 +1,5 @@
 //! Host activity uses authoritative pending work and this run's retained results.
-mod clipboard;
+mod approval;
 mod favorites;
 mod guide;
 use crate::model::home::Guide;
@@ -35,8 +35,8 @@ impl Workspace {
         };
         let side = if let Some(pairing) = &snapshot.pairing {
             self.pairing_prompt(panel(ui).p(px(22.)).gap(px(14.)), pairing, cx)
-        } else if let Some(prompt) = &snapshot.clipboard {
-            self.clipboard_panel(prompt, snapshot, cx)
+        } else if let Some(prompt) = &snapshot.approval {
+            self.approval_panel(prompt, snapshot, cx)
         } else {
             let pinned = self.home_model.favorite_count() > 0;
             if pinned {

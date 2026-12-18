@@ -16,6 +16,7 @@ pub enum CapabilityKind {
     ReadLocal,
     WriteLocal,
     WriteClipboard,
+    OpenUrl,
     LocalStorage,
     Devices,
     WatchDevices,
@@ -33,6 +34,7 @@ pub enum CapabilityKind {
 impl CapabilityKind {
     pub(super) fn for_name(name: &str) -> Self {
         match name {
+            "platform:open-url" if cfg!(windows) => Self::OpenUrl,
             "platform:write-clipboard" if cfg!(windows) => Self::WriteClipboard,
             "file:transfer:send" => Self::SendFile,
             "platform:control-pointer" if synra_platform::pointer::supported() => {

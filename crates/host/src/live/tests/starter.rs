@@ -4,18 +4,18 @@ use super::{
     plugins::{card, install},
     *,
 };
-use crate::{PluginAction::*, PluginKey, PluginPage};
+use crate::{PluginAction::*, PluginKey, PluginPage, ReviewAction};
 use serde_json::json;
 use smol::block_on;
 
-mod clipboard;
+mod approval;
 mod timeout;
 
 fn start(host: &Host, network: bool) -> Result<PluginKey> {
-    start_with(host, network, false)
+    start_with(host, network, &[])
 }
 
-fn start_with(host: &Host, network: bool, clipboard: bool) -> Result<PluginKey> {
+fn start_with(host: &Host, network: bool, actions: &[ReviewAction]) -> Result<PluginKey> {
     let path = std::env::var_os("SYNRA_STARTER_PACKAGE")
         .ok_or_else(|| anyhow::anyhow!("run scripts/starter.ps1 with a real built package"))?;
     let installed = install(host, std::path::Path::new(&path))?;
@@ -26,7 +26,7 @@ fn start_with(host: &Host, network: bool, clipboard: bool) -> Result<PluginKey> 
         .iter()
         .filter(|c| {
             (network && !c.name.starts_with("platform:"))
-                || (clipboard && c.name == "platform:write-clipboard")
+                || actions.iter().any(|action| action.capability() == c.name)
         })
         .map(|c| c.name.clone())
         .collect();

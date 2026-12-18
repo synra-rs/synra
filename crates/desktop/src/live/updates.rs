@@ -29,7 +29,7 @@ impl Workspace {
         if visible {
             cx.notify();
         } else {
-            self.live.clipboard.clear();
+            self.live.approval.clear();
             self.stop_remote_pointer(cx);
         }
     }
@@ -74,7 +74,7 @@ impl Workspace {
         }) {
             self.live.pointer_review = None;
         }
-        self.live.clipboard.reconcile(&snapshot);
+        self.live.approval.reconcile(&snapshot);
         self.follow_devices(&snapshot);
         if self.settings.publishers.is_none()
             && matches!(self.plugins.confirm, Some(synra_host::PluginAction::Publisher(request, ..))

@@ -20,7 +20,7 @@ pub use live::plugins::{CapabilityKind, GestureConnection, GestureOffer, Gesture
 #[cfg(feature = "registry")]
 pub use live::plugins::{Discovery, DownloadTicket, Listing};
 pub use live::plugins::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
-pub use live::{ApprovedFile, ClipboardPrompt, ClipboardReview};
+pub use live::{ActionPrompt, ActionReview, ApprovedFile};
 pub use live::{
     Host, HostConfig, Language, Locale, Network, PairingAction, PluginSyncPlan, Profile, Recovery,
     SavedFile, Snapshot, StartupPreferences, Subscription, Theme, Transfer, TransferAction,
@@ -31,6 +31,7 @@ pub use live::{PointerEvent, PointerProbe};
 pub use session::{Activation, PublicationError, ReadTicket, ViewSession};
 pub use synra_core::input::{Phase as PointerPhase, Snapshot as PointerSession};
 pub use synra_core::pairing::Pending as Pairing;
+pub use synra_core::plugin_events::ReviewAction;
 pub use synra_ipc::DeviceCard;
 pub use synra_plugin_ui::view;
 pub use synra_protocol::DeviceId;

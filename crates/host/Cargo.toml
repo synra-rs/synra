@@ -5,11 +5,11 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-registry = ["dep:synra-fetch", "dep:url"]
+registry = ["dep:synra-fetch"]
 test-peer = ["dep:synra-testkit", "dep:base64", "dep:ed25519-dalek", "dep:flate2", "dep:tar"]
 
 [dependencies]
-url = { version = "2", optional = true }
+url = "2"
 flate2 = { version = "1", optional = true }
 tar = { version = "0.4", optional = true }
 base64 = { version = "0.22", optional = true }
@@ -40,6 +40,7 @@ time = {version = "0.3", features = ["local-offset"]}
 
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "5.5"
+winsafe = { version = "0.0.29", features = ["advapi", "shell"] }
 
 [dev-dependencies]
 flate2 = "1"

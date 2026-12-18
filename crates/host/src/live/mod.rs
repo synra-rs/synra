@@ -1,7 +1,7 @@
 //! One profile, one kernel and one set of workers per application.
 mod actions;
+mod approval;
 mod attachments;
-mod clipboard;
 pub mod diagnostics;
 use diagnostics::{Event, Journal};
 #[cfg(any(test, feature = "test-peer"))]
@@ -45,8 +45,8 @@ use synra_core::{DiscoveryService, SharedHost, supervisor::Cancellation};
 use synra_store::SynraDb;
 
 pub use actions::PairingAction;
+pub use approval::{ActionPrompt, ActionReview};
 pub use attachments::ApprovedFile;
-pub use clipboard::{ClipboardPrompt, ClipboardReview};
 pub use pointer::PointerAction;
 pub use profile::Profile;
 use projection::Hub;
@@ -103,7 +103,7 @@ struct State {
     send_report: Mutex<plugins::SendReport>,
     outbound_workers: Mutex<Workers>,
     attachments: Mutex<attachments::Ledger>,
-    clipboard: clipboard::Desk,
+    approval: approval::Desk,
     views: Arc<plugins::ViewSignals>,
     syncing: AtomicBool,
     directory: PathBuf,

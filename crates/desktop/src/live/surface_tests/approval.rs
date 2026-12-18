@@ -3,11 +3,21 @@ use super::*;
 use parking_lot::Mutex;
 use serde_json::json;
 use std::sync::Arc;
-use synra_host::{Pairing, PairingAction, RequestId};
+use synra_host::{Pairing, PairingAction, RequestId, ReviewAction};
 
 #[gpui::test]
 #[ignore = "requires scripts/starter.ps1"]
 fn only_a_current_visible_review_can_commit(cx: &mut TestAppContext) {
+    exercise(cx, ReviewAction::WriteClipboard);
+}
+
+#[gpui::test]
+#[ignore = "requires scripts/starter.ps1"]
+fn review_canonical_browser_address_before_dispatch(cx: &mut TestAppContext) {
+    exercise(cx, ReviewAction::OpenUrl);
+}
+
+fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
     let package = PathBuf::from(std::env::var_os("SYNRA_STARTER_PACKAGE").unwrap());
     let sender = Session::open(cx, Page::Plugins);
     let receiver = Session::open(cx, Page::Plugins);
@@ -15,15 +25,18 @@ fn only_a_current_visible_review_can_commit(cx: &mut TestAppContext) {
     let b = receiver.slot.get().unwrap();
     let writes = Arc::new(Mutex::new(Vec::new()));
     let recorded = writes.clone();
-    b.record_clipboard(Arc::new(move |text| {
-        recorded.lock().push(text.to_owned());
-        true
-    }))
+    b.record_action(
+        action,
+        Arc::new(move |text| {
+            recorded.lock().push(text.to_owned());
+            true
+        }),
+    )
     .unwrap();
     let network = |name: &str| !name.starts_with("platform:");
     let key = install_with(&sender, package.clone(), cx, network);
     install_with(&receiver, package, cx, |name| {
-        network(name) || name == "platform:write-clipboard"
+        network(name) || name == action.capability()
     });
     let target = b.snapshot().local_id;
     a.discover_local(b).unwrap();
@@ -41,47 +54,61 @@ fn only_a_current_visible_review_can_commit(cx: &mut TestAppContext) {
             .any(|d| d.paired && d.device_id == target)
             .then_some(())
     });
-    let text = "a".repeat(1024);
-    let args = json!({"target":target,"requestId":"gpui","text":text});
-    let sent = a
-        .invoke_plugin(key, "starter.clipboard-write", args)
-        .unwrap();
+    let (name, mut args, text) = match action {
+        ReviewAction::WriteClipboard => (
+            "starter.clipboard-write",
+            json!({"text":"a".repeat(1024)}),
+            "a".repeat(1024),
+        ),
+        ReviewAction::OpenUrl => (
+            "starter.open-url",
+            json!({"url":"https://EXAMPLE.org/中文"}),
+            "https://example.org/%E4%B8%AD%E6%96%87".into(),
+        ),
+    };
+    args["target"] = json!(target);
+    args["requestId"] = json!("gpui");
+    let sent = a.invoke_plugin(key, name, args).unwrap();
     assert_eq!(sent["status"], "queued");
-    let prompt = poll(|| b.snapshot().clipboard.clone());
+    let prompt = poll(|| b.snapshot().approval.clone());
     let id = prompt.id;
     let window = receiver.window;
     window
         .update(cx, |view, w, cx| {
             view.navigate(Page::Home, w, cx);
             view.live.snapshot = Some(b.snapshot());
-            view.accept_clipboard(id, cx);
+            view.accept_approval(id, cx);
             assert!(!view.command_pending());
-            view.open_clipboard(id, cx);
+            view.open_approval(id, cx);
         })
         .unwrap();
     cx.run_until_parked();
     window
         .update(cx, |view, w, cx| {
-            let review = view.live.clipboard.text.as_ref().unwrap();
+            let review = view.live.approval.text.as_ref().unwrap();
             assert_eq!(review.text.as_ref(), text);
+            assert_eq!(
+                review.origin.as_deref(),
+                (action == ReviewAction::OpenUrl).then_some("https://example.org")
+            );
             view.navigate(Page::Devices, w, cx);
-            assert!(view.live.clipboard.text.is_none());
+            assert!(view.live.approval.text.is_none());
             view.navigate(Page::Home, w, cx);
-            view.accept_clipboard(id, cx);
+            view.accept_approval(id, cx);
             assert!(!view.command_pending());
-            view.open_clipboard(id, cx);
+            view.open_approval(id, cx);
         })
         .unwrap();
     cx.run_until_parked();
     window
         .update(cx, |view, _, cx| {
-            view.accept_clipboard(RequestId::new(), cx);
+            view.accept_approval(RequestId::new(), cx);
             assert!(!view.command_pending());
             assert!(writes.lock().is_empty());
-            view.accept_clipboard(id, cx);
-            view.accept_clipboard(id, cx);
+            view.accept_approval(id, cx);
+            view.accept_approval(id, cx);
             assert!(view.command_pending());
-            assert!(view.live.clipboard.text.is_none());
+            assert!(view.live.approval.text.is_none());
         })
         .unwrap();
     cx.run_until_parked();

@@ -79,7 +79,7 @@ impl Workspace {
                 .iter()
                 .filter(|row| row.status == synra_host::TransferState::Pending)
                 .count()
-                + usize::from(s.clipboard.is_some())
+                + usize::from(s.approval.is_some())
         });
         let sample = matches!(self.source, crate::Source::Local(Catalog::Sample(_)));
         row()

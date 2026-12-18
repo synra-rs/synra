@@ -6151,6 +6151,7 @@ dependencies = [
  "time",
  "tracing",
  "url",
+ "winsafe",
 ]
 
 [[package]]

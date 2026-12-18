@@ -24,7 +24,7 @@ fn category(event: Event, lang: Language) -> &'static str {
         Paired | Cancelled | Declined | Refused | PairTimeout | PairStore | PairConnect
         | PairInvalid | PairReply => lang.text("配对", "Pairing"),
         AuditLost | PluginRead | PluginChanged | PluginFailed | PluginReply | ClipboardWritten
-        | DeviceEvent => lang.text("插件", "Plugins"),
+        | UrlDispatched | DeviceEvent => lang.text("插件", "Plugins"),
         Received | TransferStopped | TransferExpired | TransferFailed => {
             lang.text("文件接收", "File reception")
         }

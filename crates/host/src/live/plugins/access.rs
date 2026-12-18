@@ -9,6 +9,7 @@ use synra_protocol::{PluginId, RequestId, TransferId};
 use synra_store::{SynraDb, sqlite::now_ms};
 
 use super::State;
+use crate::ReviewAction;
 
 pub(super) struct NativeAccess(pub(super) Weak<State>);
 type Reply<T> = Result<T, CallError>;
@@ -38,8 +39,10 @@ impl State {
         {
             return true;
         }
-        if name == "platform:write-clipboard" {
-            return self.clipboard.available();
+        for action in [ReviewAction::WriteClipboard, ReviewAction::OpenUrl] {
+            if name == action.capability() {
+                return self.approval.available(action);
+            }
         }
         if name == "device:input" {
             return self.mobile_input();
@@ -118,7 +121,8 @@ impl Host for NativeAccess {
         [
             "platform:control-pointer",
             "platform:simulate-keys",
-            "platform:write-clipboard",
+            ReviewAction::WriteClipboard.capability(),
+            ReviewAction::OpenUrl.capability(),
         ]
         .into_iter()
         .filter(|name| state.supports_plugin_capability(name))
@@ -202,8 +206,13 @@ impl Host for NativeAccess {
         action: PlatformAction,
         argument: &str,
     ) -> Reply<Option<String>> {
-        if action == PlatformAction::WriteClipboard {
-            return self.state()?.request_clipboard(id, argument).map(Some);
+        let review = match action {
+            PlatformAction::WriteClipboard => Some(ReviewAction::WriteClipboard),
+            PlatformAction::OpenUrl => Some(ReviewAction::OpenUrl),
+            _ => None,
+        };
+        if let Some(kind) = review {
+            return self.state()?.request_approval(id, kind, argument).map(Some);
         }
         #[cfg(any(test, feature = "test-peer"))]
         if action == PlatformAction::SimulateKeys
