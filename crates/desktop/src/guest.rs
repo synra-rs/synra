@@ -2,6 +2,8 @@
 //! starts the host, schedules maintenance or consumes the main window's prompts.
 mod registry;
 #[cfg(feature = "smoke")]
+mod timing;
+#[cfg(feature = "smoke")]
 pub(crate) use registry::only_guest;
 pub(crate) use registry::{Reservation, track_closures};
 
@@ -16,6 +18,13 @@ pub(crate) struct Guest {
     pub active: bool,
     pub picking: bool,
     pub scroll: gpui::ScrollHandle,
+}
+
+#[cfg(feature = "smoke")]
+impl Guest {
+    pub(crate) fn timeline(&self) -> &Rc<timing::Timeline> {
+        &self.ticket.timeline
+    }
 }
 
 fn capturing() -> bool {

@@ -35,6 +35,12 @@ impl Workspace {
                 });
             },
         );
+        #[cfg(feature = "smoke")]
+        let guest = if session.view().is_some() && self.plugins.error.is_none() {
+            guest_window.timeline().observe(guest)
+        } else {
+            guest
+        };
         column()
             .flex_1()
             .min_h_0()

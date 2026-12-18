@@ -3,6 +3,20 @@ use super::{external::has_text, *};
 use std::path::PathBuf;
 use synra_host::Host;
 
+async fn select(
+    view: WindowHandle<Workspace>,
+    cx: &mut AsyncApp,
+    click: &impl Fn(&mut AsyncApp, usize) -> Result<()>,
+    scenario: &'static str,
+) -> Result<()> {
+    click(cx, 3)?;
+    ready(view, cx, "Hotkey selection", |_| true).await?;
+    ensure!(view.read_with(cx, |v, _| has_text(v, 4, "Pocket"))?);
+    view.read_with(cx, |v, _| {
+        v.guest.as_ref().unwrap().timeline().report(scenario)
+    })?
+}
+
 pub(super) async fn run(
     view: WindowHandle<Workspace>,
     package: PathBuf,
@@ -19,11 +33,18 @@ pub(super) async fn run(
     peer.record_simulated_keys()?;
     external::open(view, package, peer, true, cx, &draw, &click).await?;
     let main = view;
+    let first = prepare_guest(cx).await?;
+    select(first, cx, &click, "hotkey-first").await?;
+    ensure!(peer.simulated_keys()?.is_empty());
+    first.update(cx, |v, w, cx| v.close_guest(w, cx))?;
+    ensure!(guest(cx).is_err());
+    click(cx, 1)?;
+    ready(main, cx, "reopen Hotkey", |_| true).await?;
     let view = prepare_guest(cx).await?;
+    ensure!(first.window_id() != view.window_id());
     draw(cx, "hotkey-computers.png")?;
-    click(cx, 3)?;
-    ready(view, cx, "Hotkey selection", |_| true).await?;
-    ensure!(view.read_with(cx, |v, _| has_text(v, 4, "Pocket"))?);
+    select(view, cx, &click, "hotkey-reopened").await?;
+    ensure!(peer.simulated_keys()?.is_empty());
     draw(cx, "hotkey-board.png")?;
     click(cx, 5)?;
     until(view, cx, "Hotkey result", |v| {

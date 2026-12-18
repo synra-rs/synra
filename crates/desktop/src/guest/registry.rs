@@ -16,6 +16,8 @@ impl Global for Windows {}
 
 pub(crate) struct Reservation {
     pub epoch: RequestId,
+    #[cfg(feature = "smoke")]
+    pub timeline: Rc<super::timing::Timeline>,
     pub key: PluginKey,
     handle: Cell<Option<WindowHandle<Workspace>>>,
 }
@@ -57,12 +59,16 @@ impl Reservation {
             epoch,
             key: key.clone(),
             handle: Cell::new(None),
+            #[cfg(feature = "smoke")]
+            timeline: super::timing::Timeline::start(),
         });
         cx.global_mut::<Windows>().0.push(Rc::downgrade(&ticket));
         Some(ticket)
     }
 
     pub fn bind(self: &Rc<Self>, window: &Window) {
+        #[cfg(feature = "smoke")]
+        self.timeline.created();
         self.handle
             .set(window.window_handle().downcast::<Workspace>());
     }

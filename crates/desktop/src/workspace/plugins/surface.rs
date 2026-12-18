@@ -67,6 +67,8 @@ impl Workspace {
                 }
                 match result {
                     Ok(page) if page.session().is_some() => {
+                        #[cfg(feature = "smoke")]
+                        ticket.timeline.verified();
                         let source = this.source.clone();
                         let options = crate::guest::options(&key, cx);
                         Some(cx.open_window(options, move |w, cx| {
@@ -141,7 +143,20 @@ impl Workspace {
             match page.begin_file(event) {
                 Ok(Some(request)) => self.choose_attachment(request, cx),
                 Ok(None) => {
+                    #[cfg(feature = "smoke")]
+                    let start = std::time::Instant::now();
                     let request = page.activate(event);
+                    #[cfg(feature = "smoke")]
+                    let request = request.map(|pending| {
+                        let times = self.guest.as_ref().map(|g| g.timeline().clone());
+                        async move {
+                            let update = pending.await;
+                            if let Some(times) = times {
+                                times.button_reply(start);
+                            }
+                            update
+                        }
+                    });
                     self.await_surface(request, cx);
                 }
                 Err(error) => {
