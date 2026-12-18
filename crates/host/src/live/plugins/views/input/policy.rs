@@ -121,7 +121,14 @@ impl Policy for SenderPolicy {
             return Err("expected loopback".into());
         }
         flags.timeout = Some(Duration::from_secs(2));
-        let link = dial_peer(&config, flags, address, peer, reading_millis(now_ms()))
+        // An isolated test can stall only the input socket, leaving discovery intact.
+        let endpoint = address;
+        #[cfg(test)]
+        let endpoint = match state.simulation.as_ref().and_then(|s| *s.input_port.lock()) {
+            Some(port) => std::net::SocketAddr::new(address.ip(), port),
+            None => endpoint,
+        };
+        let link = dial_peer(&config, flags, endpoint, peer, reading_millis(now_ms()))
             .map_err(|_| "connection failed")?
             .into_link();
         if state.kernel.lock().recent_address(peer, now_ms()) != Some(address) {

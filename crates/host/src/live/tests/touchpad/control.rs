@@ -1,3 +1,7 @@
+mod load;
+mod stalled;
+mod traffic;
+
 use super::*;
 use crate::{
     GestureConnection, GesturePad, PluginPage, PointerAction, PointerEvent, PointerPhase,
@@ -65,11 +69,11 @@ fn connect(page: &PluginPage, b: &Host) -> Result<(GestureConnection, SessionId)
     Ok((link, id))
 }
 
-fn accepted(
+fn activate(
     page: &PluginPage,
     b: &Host,
     events: &Receiver<PointerEvent>,
-) -> Result<(GestureConnection, GesturePad)> {
+) -> Result<GestureConnection> {
     let (link, id) = connect(page, b)?;
     b.pointer(PointerAction::Accept(id))?;
     assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Created);
@@ -78,6 +82,15 @@ fn accepted(
         assert!(Instant::now() < end, "not active");
         std::thread::sleep(Duration::from_millis(8));
     }
+    Ok(link)
+}
+
+fn accepted(
+    page: &PluginPage,
+    b: &Host,
+    events: &Receiver<PointerEvent>,
+) -> Result<(GestureConnection, GesturePad)> {
+    let link = activate(page, b, events)?;
     let pad = link.capture(AREA)?;
     assert!(link.capture(AREA).is_err());
     Ok((link, pad))

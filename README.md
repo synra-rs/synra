@@ -170,11 +170,13 @@ Windows 局域网模式支持接收远端指针请求。对端须已配对且未
 
 手机和电脑安装同一个包。手机授权 `device:list`、`device:input` 和 `device:send:*`，电脑只需 `platform:control-pointer`。手机选择电脑并点“请求控制”，在宿主确认页核对完整设备 ID。发送后等待电脑逐次允许。失焦、切后台或点击“停止控制”都会断开。需要再次操作时，点“停止并返回”，重新选择设备。见[模拟器复验方法](./android/peer.md#触控板前台控制)。
 
-将插件检出至相邻的 `../synra-plugin-touchpad`。运行 `.\scripts\touchpad.ps1 -HostOnly` 构建、校验和打包，回放合成轨迹并验证回环停止、两端独立授权和旧动作拒绝。测试记录器不会移动真实系统指针。已有组件时也可单独回放。
+将插件检出至相邻的 `../synra-plugin-touchpad`。运行 `.\scripts\touchpad.ps1 -HostOnly` 构建、校验和打包，回放合成轨迹并验证回环停止、两端独立授权和旧动作拒绝。还会在真实附件传输期间拖拽，并让输入连接保持打开但停止传递数据，检查接收端能否独立释放按键。测试记录器不会移动真实系统指针。已有组件和包时可单独复测。
 
 ```powershell
 $env:SYNRA_TOUCHPAD_WASM = (Resolve-Path ../synra-plugin-touchpad/dist/plugin.wasm).Path
 cargo test --locked -p synra-host --lib -- surface:: live::tests::pointer:: --include-ignored --test-threads=1
+$env:SYNRA_TOUCHPAD_PACKAGE = (Resolve-Path ../synra-plugin-touchpad/dist/touchpad.synra).Path
+cargo test --locked --release -p synra-host --all-features --lib live::tests::touchpad:: -- --ignored --nocapture --test-threads=1
 ```
 
 `--smoke-pair` 还会在 GPUI 实窗验证拒绝、逐次确认、切页后按 Esc 停止。该模式只安装回环记录器。

@@ -18,6 +18,8 @@ pub(super) struct Simulation {
     pub messages: Mutex<Option<Vec<Option<HeldEvent>>>>,
     #[cfg(test)]
     pub duplicate_next: AtomicBool,
+    #[cfg(test)]
+    pub input_port: Mutex<Option<u16>>,
 }
 
 impl Simulation {
