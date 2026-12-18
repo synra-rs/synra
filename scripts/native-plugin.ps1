@@ -28,7 +28,8 @@ try {
     $env:SYNRA_TOUCHPAD_PACKAGE = $null
     [Environment]::SetEnvironmentVariable("SYNRA_$($Name.ToUpperInvariant())_PACKAGE", $package)
     $core = (Resolve-Path '../synra-core').Path
-    $hostRevision = '5c8688f63334c32fd4e0d24b382e875b75351b0b'
+    $hostRevision = '9dbaa07e53434adb4b739a6371748c7e43248054'
+    $sdkRevision = '5c8688f63334c32fd4e0d24b382e875b75351b0b'
     $rev = git -C $core rev-parse HEAD
     Assert-PluginStep 'Identify Core'
     if ($rev -ne $hostRevision) { throw "Use the pinned sibling Core checkout $hostRevision" }
@@ -37,8 +38,8 @@ try {
         $meta = cargo metadata --locked --no-deps --format-version 1
         Assert-PluginStep 'Read SDK version'
         $sdk = (($meta | ConvertFrom-Json).packages.dependencies | Where-Object name -eq 'synra-plugin-sdk').source
-        if ($sdk -ne "git+https://github.com/synra-rs/synra-core.git?rev=$hostRevision") {
-            throw "Expected plugin SDK revision $hostRevision, got $sdk"
+        if ($sdk -ne "git+https://github.com/synra-rs/synra-core.git?rev=$sdkRevision") {
+            throw "Expected plugin SDK revision $sdkRevision, got $sdk"
         }
     } finally {
         Pop-Location

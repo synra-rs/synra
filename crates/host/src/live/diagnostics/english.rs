@@ -38,6 +38,10 @@ impl Event {
                 "Background discovery continues. Existing devices are kept.",
             ),
             Self::ScanFinished => ("Scan finished", "Background discovery continues."),
+            Self::ScanFailed => (
+                "Could not broadcast the scan. Check the network and retry.",
+                "All broadcast attempts failed. Background discovery and pairings are unchanged.",
+            ),
             Self::Rename => (
                 "Device renamed",
                 "Discovery and pairing will use the new name.",

@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。将 [Core 5c8688f](https://github.com/synra-rs/synra-core/commit/5c8688f63334c32fd4e0d24b382e875b75351b0b) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用同一修订的 SDK 和 CLI。三个插件均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core 9dbaa07](https://github.com/synra-rs/synra-core/commit/9dbaa07e53434adb4b739a6371748c7e43248054) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用 [SDK 5c8688f](https://github.com/synra-rs/synra-core/commit/5c8688f63334c32fd4e0d24b382e875b75351b0b)，打包使用宿主对应的 Core CLI。三个插件均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 

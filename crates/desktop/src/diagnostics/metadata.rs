@@ -16,8 +16,8 @@ fn category(event: Event, lang: Language) -> &'static str {
     match event {
         Started | HomeReady | Interrupted | SafeMode | RecoveryUnavailable | Stopped | Listener
         | WorkerStart | WorkerExit => lang.text("宿主", "Host"),
-        Scan | ScanCancelled | ScanFinished | DiscoveryStore | DeviceRead | Blocked | Unblocked
-        | Forgotten => lang.text("设备", "Devices"),
+        Scan | ScanCancelled | ScanFinished | ScanFailed | DiscoveryStore | DeviceRead
+        | Blocked | Unblocked | Forgotten => lang.text("设备", "Devices"),
         Rename | RenameFailed | LocaleChanged | LocaleFailed | ThemeChanged | ThemeFailed => {
             lang.text("设置", "Settings")
         }

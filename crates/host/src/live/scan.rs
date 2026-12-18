@@ -42,7 +42,7 @@ impl Host {
         let state = &running.as_ref().context("宿主已停止")?.state;
         ensure!(!state.stop.is_cancelled(), "宿主正在停止");
         let mut active = state.scan.active.lock();
-        *active = Some((RequestId::new(), Instant::now() + SCAN_PASSIVE));
+        *active = Some((RequestId::new(), Instant::now()));
         state.scan.deadline.store(
             now_ms().saturating_add(SCAN_PASSIVE.as_millis() as i64),
             Ordering::Relaxed,
@@ -75,20 +75,35 @@ impl State {
         if self.scan.deadline.load(Ordering::Relaxed) == 0 {
             return now;
         }
-        let mut active = self.scan.active.lock();
-        if active.is_some_and(|(_, end)| {
-            Instant::now() >= end || now >= self.scan.deadline.load(Ordering::Relaxed)
-        }) {
-            *active = None;
-            self.scan.deadline.store(0, Ordering::Relaxed);
-            self.journal.record(Event::ScanFinished);
-            // Do not replace a more recent notice such as a pairing outcome.
-            let mut notice = self.notice.lock();
-            if *notice == Some(Event::Scan) {
-                *notice = Some(Event::ScanFinished);
-            }
-            self.invalidate();
+        let Some((id, started)) = *self.scan.active.lock() else {
+            return now;
+        };
+        if started.elapsed() >= SCAN_PASSIVE || now >= self.scan.deadline.load(Ordering::Relaxed) {
+            let failed = self.discovery.lock().broadcasts_failed_since(started);
+            self.finish_scan(id, failed);
         }
         now
+    }
+
+    // A cancel or replacement may race with reading the discovery worker's result.
+    pub(super) fn finish_scan(&self, id: RequestId, failed: bool) {
+        let mut active = self.scan.active.lock();
+        if active.is_none_or(|(current, _)| current != id) {
+            return;
+        }
+        *active = None;
+        self.scan.deadline.store(0, Ordering::Relaxed);
+        let outcome = if failed {
+            Event::ScanFailed
+        } else {
+            Event::ScanFinished
+        };
+        self.journal.record(outcome);
+        // Do not replace a more recent notice such as a pairing outcome.
+        let mut notice = self.notice.lock();
+        if *notice == Some(Event::Scan) {
+            *notice = Some(outcome);
+        }
+        self.invalidate();
     }
 }

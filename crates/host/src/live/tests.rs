@@ -172,6 +172,39 @@ fn rejection_and_blocking_do_not_grant_trust() -> Result<()> {
 }
 
 #[test]
+fn failed_broadcasts_only_finish_the_matching_scan_and_allow_retry() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let host = Host::start(profile(&root, "scan-failure"))?;
+    let state = host.running.lock().as_ref().unwrap().state.clone();
+    host.scan()?;
+    let first = state.scan.current().unwrap();
+    host.scan()?;
+    let second = state.scan.current().unwrap();
+    state.finish_scan(first, true);
+    assert_eq!(state.scan.current(), Some(second));
+    state.finish_scan(second, true);
+    wait(&host, |s| {
+        s.scan.is_none() && s.notice == Some(Event::ScanFailed)
+    });
+
+    host.scan()?;
+    let retry = state.scan.current().unwrap();
+    state.finish_scan(retry, false);
+    wait(&host, |s| {
+        s.scan.is_none() && s.notice == Some(Event::ScanFinished)
+    });
+
+    host.scan()?;
+    let last = state.scan.current().unwrap();
+    state.report(Event::Paired);
+    state.finish_scan(last, true);
+    wait(&host, |s| {
+        s.scan.is_none() && s.notice == Some(Event::Paired)
+    });
+    Ok(())
+}
+
+#[test]
 fn only_the_visible_scan_can_be_cancelled_and_quiet_scans_finish() -> Result<()> {
     let root = tempfile::tempdir()?;
     let host = Host::start(profile(&root, "scan"))?;

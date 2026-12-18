@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-core
-          ref: 5c8688f63334c32fd4e0d24b382e875b75351b0b
+          ref: 9dbaa07e53434adb4b739a6371748c7e43248054
           path: synra-core
           persist-credentials: false
       - name: Prepare Rust and local build cache
