@@ -1,4 +1,5 @@
 mod attachments;
+mod audit;
 mod hotkey;
 mod packages;
 mod peers;

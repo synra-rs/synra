@@ -48,6 +48,7 @@ pub struct Review {
 
 #[derive(uniffi::Record)]
 pub struct PluginCatalog {
+    pub audit_days: Option<u32>,
     pub revision: u64,
     pub ready: bool,
     pub failed: bool,
@@ -99,6 +100,7 @@ impl MobileHost {
         let state = self.host.snapshot();
         let lib = &state.plugins;
         PluginCatalog {
+            audit_days: lib.audit_days,
             revision: lib.revision,
             ready: lib.ready,
             failed: lib.error.is_some(),

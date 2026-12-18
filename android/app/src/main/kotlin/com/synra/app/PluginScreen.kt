@@ -25,6 +25,20 @@ internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state:
     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     state.progress?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    state.audit?.let { view ->
+        val plugin = catalog.installed.find { it.key == view.key }
+        if (plugin == null || catalog.failed || !catalog.ready || catalog.review != null) {
+            LaunchedEffect(view.key) {
+                model.audit.close("插件状态已变化，请重新选择。", view.key)
+            }
+        } else {
+            PluginAudit(plugin, view, catalog.auditDays, state.busy, model.audit)
+        }
+        return
+    }
+    state.retention?.let { edit ->
+        RetentionDialog(home.epoch, catalog, edit, state.busy, model.audit)
+    }
     if (state.opened != null) {
         val plugin = catalog.installed.find { it.key == state.opened && it.active }
         if (plugin != null) {
@@ -42,7 +56,7 @@ internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state:
         it.status == TransferStatus.PENDING || it.status == TransferStatus.RECEIVING ||
             it.status == TransferStatus.CANCELLING
     }
-    val ready = !state.busy && state.offer == null
+    val ready = state.canManage
     when {
         catalog.failed -> Text("无法读取插件目录。")
         !catalog.ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -72,6 +86,11 @@ internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state:
                     items(history, key = { it.token }) { row ->
                         TransferRow(row, ready, packageOffer = true) { model.receive(home.epoch, row, it) }
                     }
+                }
+            }
+            item(key = "audit-retention") {
+                TextButton({ model.audit.edit(home.epoch, catalog.auditDays) }, enabled = ready) {
+                    Text(catalog.auditDays?.let { "审计保留期 · $it 天" } ?: "审计保留期 · 需要修复")
                 }
             }
             if (catalog.installed.isEmpty()) {
@@ -119,6 +138,7 @@ private fun PluginCard(plugin: Extension, devices: List<Device>, ready: Boolean,
             if (plugin.active) {
                 OutlinedButton({ picking = true }, enabled = ready) { Text("同步到其他设备") }
             }
+            OutlinedButton({ model.audit.open(plugin.key) }, enabled = ready) { Text("额度与审计") }
             Row {
                 if (plugin.approved) {
                     TextButton({ confirm = ExtensionAction.Revoke }, enabled = ready) { Text("撤销授权") }
@@ -146,7 +166,11 @@ private fun PluginCard(plugin: Extension, devices: List<Device>, ready: Boolean,
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text("确认$verb？") },
-            text = { Text(plugin.key.id) },
+            text = {
+                Text(if (action == ExtensionAction.Remove) {
+                    "${plugin.key.id}\n插件文件、权限和本地数据将删除。宿主审计记录按保留期清理。"
+                } else plugin.key.id)
+            },
             confirmButton = {
                 TextButton({
                     confirm = null

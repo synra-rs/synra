@@ -22,7 +22,11 @@ data class PluginState(
     val attachment: FileOffer? = null,
     val opened: ExtensionKey? = null,
     val tree: PanelTree? = null,
-)
+    val audit: AuditView? = null,
+    val retention: RetentionEdit? = null,
+) {
+    val canManage get() = !busy && offer == null && opened == null && audit == null && retention == null
+}
 
 class PluginViewModel(app: Application) : AndroidViewModel(app) {
     private val owner = getApplication<SynraApplication>()
@@ -30,6 +34,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
     val screen = state.asStateFlow()
     private var page: PanelSession? = null
     private var foreground = false
+    internal val audit = AuditController(owner, viewModelScope, state) { foreground && page == null }
     private val sync = PackageSender(owner, viewModelScope, state)
 
     fun importPackage(uri: Uri) = command("正在读取并校验插件包…") {
@@ -50,7 +55,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun prepare(key: ExtensionKey, device: Device) {
-        if (foreground && page == null) sync.prepare(key, device.id)
+        if (foreground && page == null && state.value.canManage) sync.prepare(key, device.id)
     }
 
     fun resolve(offer: SyncOffer, send: Boolean) {
@@ -64,7 +69,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun command(message: String? = null, run: suspend MobileHost.() -> Unit) {
-        if (state.value.busy || state.value.offer != null || page != null) return
+        if (!state.value.canManage || page != null) return
         state.value = PluginState(busy = true, progress = message)
         viewModelScope.launch {
             try {
@@ -86,7 +91,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(plugin: Extension) {
-        if (!foreground || state.value.busy || state.value.offer != null || page != null) return
+        if (!foreground || !state.value.canManage || page != null) return
         val session = PanelSession(viewModelScope, plugin.key, state, ::closePanel)
         page = session
         session.open { owner.host().openPanel(plugin.key) }
@@ -108,6 +113,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
 
     fun hide() {
         foreground = false
+        audit.cancelConfirmation()
         sync.leave()
         page?.hide()
     }

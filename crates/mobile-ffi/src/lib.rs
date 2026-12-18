@@ -1,4 +1,5 @@
 //! Mobile adapters for the shared native Host. No platform UI objects cross this boundary.
+mod audit;
 mod inbox;
 mod library;
 mod package;
@@ -10,6 +11,7 @@ mod sync;
 mod tests;
 mod updates;
 
+pub use audit::*;
 pub use inbox::*;
 pub use library::*;
 pub use panel::*;

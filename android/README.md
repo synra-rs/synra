@@ -44,13 +44,15 @@ adb -s $serial logcat -d -s SynraStartup
 
 Hotkey 的移动端控制页需要设备列表、设备发送和两项事件订阅。布局保存另需本地存储。手机不开放模拟按键。打开插件后先选择已配对的在线电脑，返回键退出面板。切至后台会使旧控件失效。
 
-在仓库根目录使用 PowerShell 7.2 以上版本。将匹配 Core 的独立 Hotkey 仓库放到 `../synra-plugin-hotkey`。下面的脚本用一次性测试密钥签名独立副本，仅加入测试 APK。每次重签都会改变摘要与指纹。测试签名不能作为发布者身份证明。
+在仓库根目录使用 PowerShell 7.2 以上版本。将匹配 Core 的独立 Hotkey 与 Touchpad 仓库分别放到 `../synra-plugin-hotkey` 与 `../synra-plugin-touchpad`。下面的脚本用一次性测试密钥签名独立副本，仅加入测试 APK。每次重签都会改变摘要与指纹。测试签名不能作为发布者身份证明。
 
 ```powershell
 rustup target add --toolchain 1.99.1 wasm32-unknown-unknown
 .\scripts\roundtrip.ps1 -GuestOnly
 $env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path fixtures/roundtrip/dist/plugin.wasm).Path
 .\scripts\hotkey.ps1 -HostOnly
+.\scripts\touchpad.ps1 -HostOnly
+$env:SYNRA_TOUCHPAD_PACKAGE = (Resolve-Path ../synra-plugin-touchpad/dist/touchpad.synra).Path
 .\scripts\android-fixture.ps1
 $env:SYNRA_HOTKEY_PACKAGE = (Resolve-Path android/app/build/generated/synra/fixtures/hotkey.synra).Path
 cargo test --locked -p synra-mobile -- --include-ignored --test-threads=1
@@ -62,7 +64,15 @@ adb -s $serial install -r -t "$apk/androidTest/debug/app-debug-androidTest.apk"
 adb -s $serial shell am instrument -w -e requireHotkey true com.synra.app.nativepreview.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-未生成测试包时常规仪器测试跳过 `signedController`。传入 `requireHotkey true` 会在缺包时报错。该测试创建独立资料，检查损坏包、签名、安装、权限、启用、移动端视图、隐藏与恢复、带订阅退出、撤权和卸载。Rust 回环测试另验网格、一次性操作和模拟按键回执。执行 Gradle clean 后需重新生成测试包和绑定。
+未生成测试包时常规仪器测试跳过 `signedController` 和 `AuditTest`。传入 `requireHotkey true` 会在缺包时报错。`signedController` 创建独立资料，检查损坏包、签名、安装、权限、启用、移动端视图、隐藏与恢复、带订阅退出、撤权和卸载。Rust 回环测试另验网格、一次性操作和模拟按键回执。执行 Gradle clean 后需重新生成测试包和绑定。
+
+## 额度与审计
+
+在插件卡片打开「额度与审计」。运行中的插件会显示本次额度。审计记录按 UTC 倒序展示，每页最多 12 条。点「刷新」回到第一页。「清空记录」需要再次确认，删除这个插件在本资料中的全部审计历史。停用后仍可查看历史，卸载后记录按保留期清理。
+
+插件列表的「审计保留期」对当前资料中的所有插件生效。默认 14 天，可填 1 到 3650 天。缩短期限会触发过期清理，之后调长也无法恢复删除的记录。若另一处修改了期限，请核对后选择「载入当前设置」再编辑。
+
+`AuditTest` 在 API 33 及以上使用独立缓存资料和测试包操作 Compose 控件。覆盖翻页、确认框失效、取消、清空、无效输入、保留期冲突与保存。使用已解锁的专用模拟器执行，建议 API 35。
 
 ## 普通附件
 
