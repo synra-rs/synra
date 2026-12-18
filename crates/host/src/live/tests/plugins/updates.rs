@@ -6,6 +6,8 @@ use std::{
     thread,
 };
 
+mod download;
+
 fn configure(host: &Host, urls: &str) -> Result<UpdateSources> {
     let baseline = wait(host, |s| s.plugins.ready).plugins.sources.clone();
     host.manage_plugin(Sources(baseline, UpdateSources::from_draft(urls)?))?;
@@ -65,7 +67,7 @@ fn respond(
     listener: &TcpListener,
     path: &str,
     status: u16,
-    body: &str,
+    body: impl AsRef<[u8]>,
     received: impl FnOnce(),
 ) -> Result<()> {
     listener.set_nonblocking(true)?;
@@ -92,11 +94,13 @@ fn respond(
         }
     }
     received();
+    let body = body.as_ref();
     write!(
         socket,
-        "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     )?;
+    socket.write_all(body)?;
     Ok(())
 }
 
@@ -178,12 +182,12 @@ fn npm_permissions_are_advisory_and_a_mismatched_package_cannot_replace_the_last
         "versions":{"1.1.0":{"name":ID,"version":"1.1.0","dist":{"tarball":"ignored"},"synra":manifest}}
     });
     let worker = thread::spawn(move || {
-        respond(&listener, "/@acme%2Fnote", 200, &data.to_string(), || {})?;
+        respond(&listener, "/@acme%2Fnote", 200, data.to_string(), || {})?;
         data["versions"]["1.1.0"]["name"] = serde_json::json!("@acme/other");
-        respond(&listener, "/@acme%2Fnote", 200, &data.to_string(), || {})?;
+        respond(&listener, "/@acme%2Fnote", 200, data.to_string(), || {})?;
         data["versions"]["1.1.0"]["name"] = serde_json::json!(ID);
         data["versions"]["1.1.0"]["synra"]["id"] = serde_json::json!("@acme/other");
-        respond(&listener, "/@acme%2Fnote", 200, &data.to_string(), || {})
+        respond(&listener, "/@acme%2Fnote", 200, data.to_string(), || {})
     });
     host.check_plugin_update(card.key.clone(), &sources)?;
     let first = wait(&host, |s| !s.plugins.checks.is_empty());

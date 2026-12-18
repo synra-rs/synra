@@ -16,7 +16,7 @@ impl Workspace {
             .and_then(|u| u.checking.as_ref());
         let hint = lang.text(
             "检查会将所选插件 ID 发送至已配置来源。结果来自来源声明，安装前仍须核验。",
-            "Checks share this plugin ID with configured sources. Results are unverified.",
+            "Checks send the plugin ID to configured sources. Review the signed package before installing.",
         );
         let mut body = column()
             .gap(px(10.))
@@ -42,6 +42,7 @@ impl Workspace {
                 .flex_1()
                 .gap(px(6.))
                 .child(ui.text(format!("{id}  ·  {}", plugin.version)).truncate());
+            let mut actions = row().gap(px(8.));
             if let Some(check) = checks.get(id) {
                 let result = match &check.available {
                     Some(version) => crate::localized!(
@@ -54,6 +55,44 @@ impl Workspace {
                         .to_owned(),
                 };
                 detail = detail.child(ui.caption(result).truncate());
+                if let Some(version) = check.available.as_ref() {
+                    let blocked = match &plugin.signer {
+                        None => Some(
+                            lang.text("未签名，请用本地包升级。", "Unsigned. Use a local package."),
+                        ),
+                        Some(signer) if library.fingerprint_revoked(&signer.fingerprint) => {
+                            Some(lang.text("密钥已吊销", "Signing key revoked"))
+                        }
+                        _ if plugin.enabled || plugin.active => {
+                            Some(lang.text("请先在插件页停用。", "Disable in Plugins first."))
+                        }
+                        _ if library.review.is_some() => Some(
+                            lang.text("请先处理已有审核。", "Finish the pending review first."),
+                        ),
+                        _ => None,
+                    };
+                    if let Some(reason) = blocked {
+                        detail = detail.child(ui.caption(reason).text_color(rgb(ui.warn)));
+                    } else {
+                        let status = (*check).clone();
+                        let target = key.clone();
+                        let style = if enabled {
+                            ButtonStyle::Selected
+                        } else {
+                            ButtonStyle::Disabled
+                        };
+                        let label = lang.text("下载并审核", "Download & review");
+                        let button = ui
+                            .button(format!("download-{id}"), label, style)
+                            .aria_label(format!("{label} · {id} {version}"))
+                            .when(enabled, |b| {
+                                b.on_click(cx.listener(move |this, _, w, cx| {
+                                    this.review_update(target.clone(), status.clone(), w, cx);
+                                }))
+                            });
+                        actions = actions.child(button);
+                    }
+                }
                 if !check.added.is_empty() {
                     let names = check.added.join(", ");
                     detail = detail.child(
@@ -88,7 +127,12 @@ impl Workspace {
                         this.check_update(key.clone(), sources.clone(), cx)
                     }))
                 });
-            body = body.child(row().gap(px(12.)).child(detail).child(button));
+            body = body.child(
+                row()
+                    .gap(px(12.))
+                    .child(detail)
+                    .child(actions.child(button)),
+            );
         }
         body
     }

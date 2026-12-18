@@ -62,6 +62,11 @@ impl Workspace {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let updating = review.previous.is_some();
+        let current = self
+            .live
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| s.plugins.review_is_current(review.request));
         let subtitle = match &review.previous {
             Some(version) => crate::localized!(
                 lang,
@@ -84,7 +89,7 @@ impl Workspace {
             ))
             .child(path(
                 ui,
-                &crate::localized!(lang, "来源 · {}", "Source · {}", review.source.display()),
+                &crate::localized!(lang, "来源 · {}", "Source · {}", review.source),
             ))
             .child(
                 ui.text(lang.text("请求的能力", "Requested capabilities"))
@@ -120,6 +125,15 @@ impl Workspace {
                 &review.version,
             ))
             .child(body)
+            .when(!current, |el| {
+                el.child(
+                    ui.text(lang.text(
+                        "审核已失效。请取消后重新检查来源、版本和签名。",
+                        "Review expired. Cancel and check the source, version and key again.",
+                    ))
+                    .text_color(rgb(ui.warn)),
+                )
+            })
             .when(!self.plugins.busy(), |el| {
                 el.child(
                     row()
@@ -132,17 +146,19 @@ impl Workspace {
                             Act::Discard(review.request),
                             cx,
                         ))
-                        .child(command(
-                            "install-package",
-                            if updating {
-                                lang.text("确认升级", "Upgrade")
-                            } else {
-                                lang.text("确认安装", "Install")
-                            },
-                            ButtonStyle::Primary,
-                            Act::Install(review.request),
-                            cx,
-                        )),
+                        .when(current, |el| {
+                            el.child(command(
+                                "install-package",
+                                if updating {
+                                    lang.text("确认升级", "Upgrade")
+                                } else {
+                                    lang.text("确认安装", "Install")
+                                },
+                                ButtonStyle::Primary,
+                                Act::Install(review.request),
+                                cx,
+                            ))
+                        }),
                 )
             })
     }

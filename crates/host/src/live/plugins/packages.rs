@@ -8,7 +8,16 @@ use synra_plugin_host::verify::HostFacts;
 use synra_protocol::{PluginId, RequestId};
 use synra_store::sqlite::now_ms;
 
-fn refusal(reason: install::InstallRefusal) -> anyhow::Error {
+pub(super) fn facts() -> HostFacts {
+    HostFacts {
+        wit: synra_plugin_host::host_world(),
+        platform: super::HOST_KIND.into(),
+        has_network: false,
+        actions: Vec::new(),
+    }
+}
+
+pub(super) fn refusal(reason: install::InstallRefusal) -> anyhow::Error {
     if reason.stage == "runtime" {
         return anyhow::anyhow!("仅支持纯 Wasm 组件，请移除旧版 Web 界面后重新打包");
     }
@@ -77,15 +86,19 @@ impl Manager {
         let scratch = tempfile::Builder::new()
             .prefix(".review-")
             .tempdir_in(&state.directory)?;
-        let facts = HostFacts {
-            wit: synra_plugin_host::host_world(),
-            platform: super::HOST_KIND.into(),
-            has_network: false,
-            actions: Vec::new(),
-        };
         let package =
-            install::review_package(&self.db, &backend, &path, scratch.path(), now_ms(), facts)
+            install::review_package(&self.db, &backend, &path, scratch.path(), now_ms(), facts())
                 .map_err(refusal)?;
+        self.present(package, path.display().to_string(), incoming, None)
+    }
+
+    pub(super) fn present(
+        &mut self,
+        package: install::ReviewedPackage,
+        source: String,
+        incoming: Option<IncomingBundle>,
+        update_order: Option<synra_store::PluginUpdateOrder>,
+    ) -> Result<()> {
         let manifest = package.manifest();
         if let Some(offer) = &incoming {
             ensure!(
@@ -105,7 +118,8 @@ impl Manager {
         let card = PackageReview {
             request: RequestId::new(),
             incoming,
-            source: path,
+            source,
+            update_order,
             id: manifest.id.clone(),
             title: manifest.title.clone(),
             version: manifest.version.clone(),
@@ -127,6 +141,15 @@ impl Manager {
         if install {
             if let Some(offer) = &card.incoming {
                 offer.validate(&self.db)?;
+            }
+            if let Some(order) = card.update_order {
+                ensure!(
+                    self.db
+                        .plugin_update_check(card.id.as_str())?
+                        .is_some_and(|row| row.request_order == order
+                            && row.available_version.as_deref() == Some(&card.version)),
+                    "来源或检查结果已变化，请重新检查"
+                );
             }
             package
                 .install(&mut self.db, &self.root, now_ms())

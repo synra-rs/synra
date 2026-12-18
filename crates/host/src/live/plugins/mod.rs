@@ -5,6 +5,8 @@ mod access;
 mod catalog;
 #[cfg(feature = "registry")]
 mod check;
+#[cfg(feature = "registry")]
+mod download;
 mod events;
 mod invoke;
 mod management;
@@ -70,6 +72,8 @@ pub(crate) enum Command {
     Samples(views::Delivery),
     Sweep,
     #[cfg(feature = "registry")]
+    Downloaded(Box<download::Download>, Sender<Result<()>>),
+    #[cfg(feature = "registry")]
     Checked(
         PluginKey,
         Box<synra_store::PluginUpdateCheck>,
@@ -132,6 +136,15 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
             Command::View(request) => manager.handle_view(request, state),
             Command::Samples(delivery) => delivery.run(&manager),
             Command::Sweep => {}
+            #[cfg(feature = "registry")]
+            Command::Downloaded(download, reply) => {
+                let result = manager.review_download(state, *download);
+                if result.is_err() {
+                    state.journal.record(super::Event::PluginFailed);
+                }
+                publish(state, manager.catalog());
+                let _ = reply.try_send(result);
+            }
             #[cfg(feature = "registry")]
             Command::Checked(key, check, reply) => {
                 let result = manager.record_check(key, &check);

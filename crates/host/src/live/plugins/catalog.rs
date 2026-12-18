@@ -22,6 +22,27 @@ pub struct PluginLibrary {
 }
 
 impl PluginLibrary {
+    /// A stale review remains visible for cancellation but cannot be confirmed.
+    pub fn review_is_current(&self, request: RequestId) -> bool {
+        let Some(review) = self.review.as_ref().filter(|r| r.request == request) else {
+            return false;
+        };
+        if review
+            .fingerprint
+            .as_deref()
+            .is_some_and(|value| self.fingerprint_revoked(value))
+        {
+            return false;
+        }
+        review.update_order.is_none_or(|order| {
+            self.checks.iter().any(|check| {
+                check.order == order
+                    && check.plugin_id == review.id.as_str()
+                    && check.available.as_deref() == Some(&review.version)
+            })
+        })
+    }
+
     pub fn fingerprint_revoked(&self, fingerprint: &str) -> bool {
         self.publishers.iter().any(|key| {
             key.fingerprint == fingerprint && key.decision == super::KeyDecision::Revoked
@@ -107,7 +128,8 @@ pub struct PluginCard {
 pub struct PackageReview {
     pub request: RequestId,
     pub(super) incoming: Option<super::super::transfers::IncomingBundle>,
-    pub source: PathBuf,
+    pub source: String,
+    pub(super) update_order: Option<synra_store::PluginUpdateOrder>,
     pub id: PluginId,
     pub title: String,
     pub version: String,
@@ -135,6 +157,13 @@ pub(super) fn requested(manifest: &Manifest) -> Vec<Capability> {
 fn source(path: &Path) -> Option<String> {
     let note = std::fs::read(path.join("source.json")).ok()?;
     let value: serde_json::Value = serde_json::from_slice(&note).ok()?;
+    if let Some(url) = value.get("registry").and_then(|v| v.as_str()) {
+        return Some(if value.get("kind")?.as_str()? == "static" {
+            format!("static:{url}")
+        } else {
+            url.to_owned()
+        });
+    }
     value.get("path")?.as_str().map(str::to_owned)
 }
 

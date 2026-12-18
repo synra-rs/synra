@@ -27,7 +27,7 @@ impl Host {
         let order = state.db.lock().begin_plugin_update_check()?;
         // A stalled socket must not keep the profile lease alive after shutdown.
         drop(state);
-        let document = read(self, sources, &key)?;
+        let (_, document) = read(self, sources, &key)?;
         let latest = document.latest_upgrade(&plugin.version)?;
         let mut added = Vec::new();
         if let Some(entry) = latest
@@ -72,7 +72,11 @@ impl Manager {
     }
 }
 
-fn read(host: &Host, sources: &UpdateSources, key: &PluginKey) -> Result<Packument> {
+pub(super) fn read(
+    host: &Host,
+    sources: &UpdateSources,
+    key: &PluginKey,
+) -> Result<(RegistrySource, Packument)> {
     let config = sources.parse()?;
     ensure!(!config.sources().is_empty(), "请先配置插件来源");
     let package = key.id.as_str();
@@ -97,7 +101,12 @@ fn read(host: &Host, sources: &UpdateSources, key: &PluginKey) -> Result<Packume
                 "来源已变化"
             );
         }
-        let Ok(response) = fetch(base, package) else {
+        let path = match base.kind() {
+            RegistryKind::Static => format!("{package}.json"),
+            RegistryKind::Npm => package.replace('/', "%2F"),
+        };
+        let url = format!("{}/{path}", base.url());
+        let Ok(response) = fetch(base, url, 8 * 1024 * 1024) else {
             continue;
         };
         match response.status {
@@ -123,16 +132,16 @@ fn read(host: &Host, sources: &UpdateSources, key: &PluginKey) -> Result<Packume
                     .all(|entry| entry.name == package),
             "来源返回了其他插件"
         );
-        return Ok(document);
+        return Ok((base.clone(), document));
     }
     bail!("未找到插件或来源不可用")
 }
 
-fn fetch(base: &RegistrySource, package: &str) -> Result<synra_fetch::BinaryResponse> {
-    let path = match base.kind() {
-        RegistryKind::Static => format!("{package}.json"),
-        RegistryKind::Npm => package.replace('/', "%2F"),
-    };
+pub(super) fn fetch(
+    base: &RegistrySource,
+    url: String,
+    max_response_bytes: u64,
+) -> Result<synra_fetch::BinaryResponse> {
     let guard = NetworkGuard::for_hosts(&[base.host().to_owned()])
         .allowing_insecure(base.loopback())
         .with_policy(IpPolicy {
@@ -142,7 +151,7 @@ fn fetch(base: &RegistrySource, package: &str) -> Result<synra_fetch::BinaryResp
     let client = synra_fetch::Client::new(
         guard,
         synra_fetch::Limits {
-            max_response_bytes: 8 * 1024 * 1024,
+            max_response_bytes,
             max_redirects: 0,
             ..Default::default()
         },
@@ -150,7 +159,7 @@ fn fetch(base: &RegistrySource, package: &str) -> Result<synra_fetch::BinaryResp
     client
         .fetch_bytes(&synra_fetch::Request {
             method: "GET".into(),
-            url: format!("{}/{path}", base.url()),
+            url,
             headers: Default::default(),
             body: None,
         })

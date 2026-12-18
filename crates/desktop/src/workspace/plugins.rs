@@ -118,10 +118,6 @@ impl Workspace {
     }
 
     pub(crate) fn plugin_command(&mut self, action: PluginAction, cx: &mut Context<Self>) {
-        let lang = crate::language::language(cx);
-        let Source::Live(_, slot) = &self.source else {
-            return;
-        };
         if self.plugins.busy() {
             return;
         }
@@ -135,6 +131,50 @@ impl Workspace {
         {
             self.plugins.selected = Some(review.id.to_string());
         }
+        self.plugin_job(move |host| host.manage_plugin(action), cx);
+    }
+
+    pub(crate) fn review_update(
+        &mut self,
+        key: PluginKey,
+        status: synra_host::UpdateStatus,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.plugins.busy()
+            || self.settings.source_edit().is_some()
+            || self.live.recovery.plugins_paused()
+        {
+            return;
+        }
+        self.navigate(super::Page::Plugins, window, cx);
+        if self.page != super::Page::Plugins {
+            return;
+        }
+        self.plugins.selected = Some(key.id.to_string());
+        let lang = crate::language::language(cx);
+        let message = lang.text(
+            "下载或校验失败。请核对来源、签名与版本，再重新检查更新。",
+            "Download or verification failed. Check the source, signature and version.",
+        );
+        self.plugin_job(
+            move |host| {
+                host.review_plugin_update(key, &status)
+                    .map_err(|_| anyhow::anyhow!(message))
+            },
+            cx,
+        );
+    }
+
+    fn plugin_job(
+        &mut self,
+        run: impl FnOnce(&synra_host::Host) -> anyhow::Result<()> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let Source::Live(_, slot) = &self.source else {
+            return;
+        };
+        let lang = crate::language::language(cx);
         self.plugins.clear_draft();
         self.plugins.error = None;
         let slot = slot.clone();
@@ -143,7 +183,7 @@ impl Workspace {
             let host = slot.get().ok_or_else(|| {
                 anyhow::anyhow!(lang.text("宿主尚未启动", "Host has not started"))
             })?;
-            host.manage_plugin(action)
+            run(host)
         });
         self.plugins.command = Some(cx.spawn(async move |weak, cx| {
             let result = job.await;

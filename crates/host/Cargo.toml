@@ -5,10 +5,13 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-registry = ["dep:synra-fetch"]
-test-peer = ["dep:synra-testkit", "dep:base64", "dep:ed25519-dalek"]
+registry = ["dep:synra-fetch", "dep:url"]
+test-peer = ["dep:synra-testkit", "dep:base64", "dep:ed25519-dalek", "dep:flate2", "dep:tar"]
 
 [dependencies]
+url = { version = "2", optional = true }
+flate2 = { version = "1", optional = true }
+tar = { version = "0.4", optional = true }
 base64 = { version = "0.22", optional = true }
 ed25519-dalek = { version = "2", optional = true }
 anyhow.workspace = true
@@ -36,6 +39,8 @@ tempfile = "3"
 time = {version = "0.3", features = ["local-offset"]}
 
 [dev-dependencies]
+flate2 = "1"
+tar = "0.4"
 base64 = "0.22"
 ed25519-dalek = "2"
 smol = "2"

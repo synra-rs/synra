@@ -6108,6 +6108,7 @@ dependencies = [
  "async-io",
  "base64 0.22.1",
  "ed25519-dalek",
+ "flate2",
  "futures-lite",
  "parking_lot",
  "serde",
@@ -6126,9 +6127,11 @@ dependencies = [
  "synra-registry",
  "synra-store",
  "synra-testkit",
+ "tar",
  "tempfile",
  "time",
  "tracing",
+ "url",
 ]
 
 [[package]]

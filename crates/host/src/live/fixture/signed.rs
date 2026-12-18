@@ -12,14 +12,45 @@ use synra_core::{install::package_directory, transfer::ObjectDigest};
 use synra_plugin_api::publisher::{ALGORITHM, Digests, SIGNATURE_VERSION, SigningSubject};
 
 pub fn signed_fixture(root: &Path, id: &str, caps: &[&str], corrupt: bool) -> Result<PathBuf> {
+    let source = tempfile::tempdir_in(root)?;
+    sign(source.path(), id, "1.0.0", caps, corrupt)?;
+    let path = root.join(format!("{}.synra", RequestId::new()));
+    package_directory(source.path(), &path).map_err(|e| anyhow::anyhow!(e.reason))?;
+    Ok(path)
+}
+
+/// A real signed npm-format tarball with a digest over the compressed bytes.
+pub fn published_fixture(
+    id: &str,
+    version: &str,
+    caps: &[&str],
+    corrupt: bool,
+) -> Result<(Vec<u8>, String)> {
+    let source = tempfile::tempdir()?;
+    sign(source.path(), id, version, caps, corrupt)?;
+    let encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut archive = tar::Builder::new(encoder);
+    for name in ["manifest.json", "plugin.wasm", "signature.json"] {
+        let bytes = fs::read(source.path().join(name))?;
+        let mut header = tar::Header::new_gnu();
+        header.set_mode(0o644);
+        header.set_size(bytes.len() as u64);
+        header.set_cksum();
+        archive.append_data(&mut header, format!("package/{name}"), &bytes[..])?;
+    }
+    let bytes = archive.into_inner()?.finish()?;
+    let digest = ObjectDigest::of(&bytes).as_sri().to_string();
+    Ok((bytes, digest))
+}
+
+fn sign(directory: &Path, id: &str, version: &str, caps: &[&str], corrupt: bool) -> Result<()> {
     let publisher = id.split_once('/').expect("scoped fixture id").0;
     let capabilities = caps
         .iter()
         .map(|name| serde_json::json!({"cap": name}))
         .collect::<Vec<_>>();
-    let source = tempfile::tempdir_in(root)?;
     let manifest = serde_json::json!({
-        "id":id,"version":"1.0.0","title":"Notes","publisher":{"id":publisher},
+        "id":id,"version":version,"title":"Notes","publisher":{"id":publisher},
         "sdk":{"min":"0.1.0"},"wit":synra_plugin_host::host_world(),"capabilities":capabilities,
         "runtime":{"headless":{"artifact":"plugin.wasm","stateful":false}}
     })
@@ -41,10 +72,8 @@ pub fn signed_fixture(root: &Path, id: &str, caps: &[&str], corrupt: bool) -> Re
         "signedAt":"2026-12-17T09:00:00Z","pubkey":STANDARD.encode(test_key.verifying_key().as_bytes()),
         "subject":subject,"signature":STANDARD.encode(signature)
     });
-    fs::write(source.path().join("manifest.json"), manifest)?;
-    fs::write(source.path().join("plugin.wasm"), wasm)?;
-    fs::write(source.path().join("signature.json"), document.to_string())?;
-    let path = root.join(format!("{}.synra", RequestId::new()));
-    package_directory(source.path(), &path).map_err(|e| anyhow::anyhow!(e.reason))?;
-    Ok(path)
+    fs::write(directory.join("manifest.json"), manifest)?;
+    fs::write(directory.join("plugin.wasm"), wasm)?;
+    fs::write(directory.join("signature.json"), document.to_string())?;
+    Ok(())
 }

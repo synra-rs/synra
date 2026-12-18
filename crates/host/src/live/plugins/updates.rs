@@ -81,6 +81,7 @@ impl UpdateSources {
 #[derive(Debug, Clone)]
 pub struct UpdateStatus {
     pub plugin_id: String,
+    pub(super) order: synra_store::PluginUpdateOrder,
     pub checked_at_ms: i64,
     pub available: Option<String>,
     pub added: Vec<String>,
@@ -93,6 +94,7 @@ impl UpdateStatus {
             .into_iter()
             .map(|row| Self {
                 plugin_id: row.plugin_id,
+                order: row.request_order,
                 checked_at_ms: row.checked_at_ms,
                 available: row.available_version,
                 added: row.added_capabilities,

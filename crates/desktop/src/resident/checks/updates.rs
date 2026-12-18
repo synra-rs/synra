@@ -3,10 +3,9 @@ use super::*;
 use gpui::{EntityInputHandler, Focusable};
 use language::capture;
 use settings::{activate, key};
-use std::{
-    io::{BufRead, BufReader, Write},
-    net::TcpListener,
-};
+mod server;
+use server::serve;
+use std::net::TcpListener;
 use synra_host::{PluginAction, UpdatePolicy, UpdateSources};
 
 fn replace(main: Main, text: &str, cx: &mut AsyncApp) -> Result<()> {
@@ -19,42 +18,6 @@ fn replace(main: Main, text: &str, cx: &mut AsyncApp) -> Result<()> {
         });
         Ok::<_, anyhow::Error>(())
     })?
-}
-
-fn serve(listener: TcpListener) -> Result<()> {
-    listener.set_nonblocking(true)?;
-    let start = Instant::now();
-    let mut socket = loop {
-        match listener.accept() {
-            Ok((stream, _)) => break stream,
-            Err(e)
-                if e.kind() == std::io::ErrorKind::WouldBlock
-                    && start.elapsed() < Duration::from_secs(6) =>
-            {
-                std::thread::sleep(Duration::from_millis(15))
-            }
-            Err(e) => return Err(e.into()),
-        }
-    };
-    socket.set_nonblocking(false)?;
-    socket.set_read_timeout(Some(Duration::from_secs(2)))?;
-    let mut reader = BufReader::new(&socket);
-    let mut line = String::new();
-    reader.read_line(&mut line)?;
-    ensure!(line.starts_with("GET /plugins/@acme/note.json "));
-    loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 || line == "\r\n" {
-            break;
-        }
-    }
-    let body = r#"{"name":"@acme/note","versions":[{"version":"1.2.0","tarball":"note.tgz"}]}"#;
-    write!(
-        socket,
-        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )?;
-    Ok(())
 }
 
 async fn conflict(main: Main, cx: &mut AsyncApp) -> Result<()> {
@@ -166,7 +129,6 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
         .background_executor()
         .spawn(async move { serve(listener) });
     activate(main, 7, cx)?;
-    server.await?;
     until(cx, "manual update", |cx| {
         main.read_with(cx, |v, _| {
             let plugins = &v.live.snapshot.as_ref().unwrap().plugins;
@@ -177,7 +139,82 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     })
     .await?;
     capture(main, "updates-en.png", cx)?;
+    activate(main, 7, cx)?;
+    until(cx, "signed update review", |cx| {
+        main.read_with(cx, |v, _| {
+            let library = &v.live.snapshot.as_ref().unwrap().plugins;
+            v.page == crate::workspace::Page::Plugins
+                && !v.plugins.busy()
+                && library.installed[0].version == "1.0.0"
+                && library.review.as_ref().is_some_and(|r| {
+                    r.version == "1.2.0"
+                        && r.fingerprint.is_some()
+                        && r.source == urls
+                        && r.capabilities[0].name == "device:list"
+                })
+        })
+    })
+    .await?;
+    capture(main, "upgrade-en.png", cx)?;
+    key(main, "ctrl-4", cx)?;
+    activate(main, 3, cx)?;
+    // While a review is open the only registry action is a fresh check.
+    activate(main, 7, cx)?;
+    until(cx, "previous review invalidated", |cx| {
+        main.read_with(cx, |v, _| {
+            let library = &v.live.snapshot.as_ref().unwrap().plugins;
+            v.settings
+                .updates
+                .as_ref()
+                .is_some_and(|u| u.checking.is_none())
+                && library
+                    .review
+                    .as_ref()
+                    .is_some_and(|r| !library.review_is_current(r.request))
+        })
+    })
+    .await?;
+    key(main, "ctrl-3", cx)?;
+    capture(main, "upgrade-stale.png", cx)?;
+    activate(main, 2, cx)?;
+    until(cx, "cancel leaves installed version intact", |cx| {
+        main.read_with(cx, |v, _| {
+            let library = &v.live.snapshot.as_ref().unwrap().plugins;
+            !v.plugins.busy() && library.review.is_none() && library.installed[0].version == "1.0.0"
+        })
+    })
+    .await?;
+    key(main, "ctrl-4", cx)?;
+    activate(main, 3, cx)?;
+    activate(main, 7, cx)?;
+    server.await?;
+    until(cx, "second review", |cx| {
+        main.read_with(cx, |v, _| {
+            !v.plugins.busy() && v.live.snapshot.as_ref().unwrap().plugins.review.is_some()
+        })
+    })
+    .await?;
+    // From the Plugins tab, move through Settings and Cancel to Upgrade.
+    activate(main, 3, cx)?;
+    until(cx, "upgrade requires consent", |cx| {
+        main.read_with(cx, |v, _| {
+            let library = &v.live.snapshot.as_ref().unwrap().plugins;
+            let plugin = &library.installed[0];
+            !v.plugins.busy()
+                && library.review.is_none()
+                && library.checks.is_empty()
+                && plugin.version == "1.2.0"
+                && !plugin.approved
+                && !plugin.enabled
+                && !plugin.active
+                && !plugin.capabilities[0].granted
+        })
+    })
+    .await?;
+    capture(main, "upgraded-en.png", cx)?;
     publishers::remove(main, cx).await?;
+    key(main, "ctrl-4", cx)?;
+    activate(main, 3, cx)?;
     activate(main, 4, cx)?;
     until(cx, "notify only", |cx| {
         main.read_with(cx, |v, _| {
@@ -198,6 +235,6 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
         })
     })
     .await?;
-    println!("OK: update sources, conflicts, policy, manual check and clear");
+    println!("OK: update sources, conflicts, policy, manual check, signed upgrade and clear");
     Ok(())
 }

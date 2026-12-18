@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。将 [Core f2c668b](https://github.com/synra-rs/synra-core/commit/f2c668ba7b9a692ade93b3db45b9be57b267b501) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和独立构建 CLI 固定到 e439ca2。本地联调用相邻 Core 构建 CLI，f2c668b 仅更新设备发现，不改变插件契约。新模板使用 [SDK 4c78971](https://github.com/synra-rs/synra-core/commit/4c789713712fbea48620a9683648316a35c4ec9f)，两者包含相同的手势契约。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core ecd22c4](https://github.com/synra-rs/synra-core/commit/ecd22c4ba69975d45d710bfa33ed9d84364bacd6) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和独立构建 CLI 固定到 e439ca2。本地联调用相邻 Core 构建 CLI，ecd22c4 加入签名注册表包审核，插件契约保持不变。新模板使用 [SDK 4c78971](https://github.com/synra-rs/synra-core/commit/4c789713712fbea48620a9683648316a35c4ec9f)，两者包含相同的手势契约。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -55,8 +55,9 @@ cargo build --locked --release -p synra-desktop
 2. 点击“审核权限”，逐项选择能力，点击“保存并允许运行”。即使不请求能力也需明确同意。再点“启用”，只有组件激活成功才会显示运行状态。下次启动时宿主会尝试重新加载已启用的插件。
 3. 宿主提供插件私有存储、已配对且未屏蔽的设备列表、日志元数据、本机事件和定向设备消息。没有接入的能力显示“暂不支持”。插件还不能广播或调用系统动作。
 4. 停用后可调整授权、卸载或选择更高版本的包升级。升级须保持发布者 ID 和签名指纹一致，未签名包也必须重新审核。升级后清空旧授权。撤销权限会停止运行，卸载还会删除插件文件及该插件的本地数据。
-5. Ctrl+4 → 发布者密钥可查看当前资料记录的发布者、签名指纹、决定和使用该密钥的插件。与发布者核对后可选择信任、吊销或重置。Esc 取消确认，再按一次返回设置。安全模式下只读。
-6. 信任密钥不授予插件权限。吊销会停用所有使用该指纹的插件，并结束相关的远程指针会话。卸载插件保留密钥决定，重置不会自动启用插件。首版每个发布者 ID 记录一把密钥，暂不支持换钥。
+5. Ctrl+4 → 插件更新，可配置按空格分隔的 npm 站点和 `static:` 静态目录。检查时会向这些来源发送所选插件 ID。已停用且签名有效的插件可选择「下载并审核」。桌面端只接受与元数据同源的包，核对摘要、签名和版本后再展示实际权限。取消会保留原安装。后台策略保存在资料中，桌面端暂不自动安装。
+6. Ctrl+4 → 发布者密钥可查看当前资料记录的发布者、签名指纹、决定和使用该密钥的插件。与发布者核对后可选择信任、吊销或重置。Esc 取消确认，再按一次返回设置。安全模式下只读。
+7. 信任密钥不授予插件权限。吊销会停用所有使用该指纹的插件，并结束相关的远程指针会话。卸载插件保留密钥决定，重置不会自动启用插件。首版每个发布者 ID 记录一把密钥，暂不支持换钥。
 
 ### 填写插件表单
 
