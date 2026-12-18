@@ -6054,6 +6054,7 @@ dependencies = [
  "synra-protocol",
  "synra-registry",
  "synra-store",
+ "tempfile",
  "thiserror 2.0.21",
  "time",
  "zip",
