@@ -5,6 +5,7 @@ mod plugins;
 mod pointer;
 mod saved;
 mod starter;
+mod touchpad;
 mod transfers;
 
 use super::*;

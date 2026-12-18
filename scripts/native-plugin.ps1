@@ -1,6 +1,6 @@
 # Use a locally built, unsigned package in two disposable profiles.
 param(
-    [ValidateSet('starter','hotkey')][string]$Name,
+    [ValidateSet('starter','hotkey','touchpad')][string]$Name,
     [string]$Plugin,
     [switch]$HostOnly
 )
@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $saved = @{}
-foreach ($var in 'CARGO_TARGET_DIR','SYNRA_SMOKE_DIR','SYNRA_STARTER_PACKAGE','SYNRA_HOTKEY_PACKAGE','TMP','TEMP') {
+foreach ($var in 'CARGO_TARGET_DIR','SYNRA_SMOKE_DIR','SYNRA_STARTER_PACKAGE','SYNRA_HOTKEY_PACKAGE','SYNRA_TOUCHPAD_PACKAGE','SYNRA_TOUCHPAD_WASM','TMP','TEMP') {
     $saved[$var] = [Environment]::GetEnvironmentVariable($var)
 }
 function Assert-PluginStep([string]$Step) {
@@ -25,6 +25,7 @@ try {
     $package = Join-Path $source "dist/$Name.synra"
     $env:SYNRA_STARTER_PACKAGE = $null
     $env:SYNRA_HOTKEY_PACKAGE = $null
+    $env:SYNRA_TOUCHPAD_PACKAGE = $null
     [Environment]::SetEnvironmentVariable("SYNRA_$($Name.ToUpperInvariant())_PACKAGE", $package)
     $core = (Resolve-Path '../synra-core').Path
     $rev = git -C $core rev-parse HEAD
@@ -68,6 +69,11 @@ try {
         $env:CARGO_TARGET_DIR = $saved['CARGO_TARGET_DIR']
         Pop-Location
     }
+    if ($Name -eq 'touchpad') {
+        $env:SYNRA_TOUCHPAD_WASM = (Resolve-Path "$source/dist/plugin.wasm").Path
+        cargo test --locked -p synra-host --lib -- surface:: live::tests::pointer:: --include-ignored --test-threads=1
+        Assert-PluginStep 'Gesture replay and TCP cancellation'
+    }
     cargo test --locked -p synra-host --all-features "live::tests::${Name}::" -- --ignored --nocapture --test-threads=1
     Assert-PluginStep 'Two loopback hosts'
     if (!$HostOnly) {
@@ -77,6 +83,10 @@ try {
 } finally {
     Pop-Location
     foreach ($var in $saved.Keys) {
-        [Environment]::SetEnvironmentVariable($var, $saved[$var])
+        if ($null -eq $saved[$var]) {
+            Remove-Item -LiteralPath "Env:$var" -ErrorAction SilentlyContinue
+        } else {
+            [Environment]::SetEnvironmentVariable($var, $saved[$var])
+        }
     }
 }

@@ -28,6 +28,7 @@ pub enum ControlKind {
     Button { label: String, enabled: bool },
     Field { label: String, max_bytes: u32 },
     File,
+    GestureSurface { limit: u8 },
 }
 
 impl PanelTree {
@@ -78,6 +79,7 @@ fn visit(view: &View, id: u32, nodes: &mut Vec<Control>) -> Result<(), MobileErr
             max_bytes: *max_bytes,
         },
         Component::SelectFile { .. } => ControlKind::File,
+        Component::GestureSurface { limit, .. } => ControlKind::GestureSurface { limit: *limit },
     };
     nodes.push(Control { id, kind });
     if let Component::Column(children) | Component::Grid { children, .. } = component {

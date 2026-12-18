@@ -6,7 +6,7 @@
 
 ## 在 Windows 上运行
 
-仓库根目录是 Cargo workspace。将 [Core 78e297c](https://github.com/synra-rs/synra-core/commit/78e297c81d9d0cf17ed649c0ec23d37d20e35f7b) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到 11616b6，本次更新仅改变宿主监听入口。新模板使用 [SDK 075a3c4](https://github.com/synra-rs/synra-core/commit/075a3c4a33451b6ae39491726d2109d62fd9447f)，这些版本的 WIT 相同。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core e439ca2](https://github.com/synra-rs/synra-core/commit/e439ca239a906ad3efef90c8dafd65ed5f5db4e6) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 均固定到 e439ca2。新模板使用 [SDK 4c78971](https://github.com/synra-rs/synra-core/commit/4c789713712fbea48620a9683648316a35c4ec9f)，两者包含相同的手势契约。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -162,7 +162,9 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 
 Windows 局域网模式支持接收远端指针请求。对端须已配对且未被屏蔽，本机同名插件须已获信任、启用并获授 `platform:control-pointer`。每次都要在宿主顶部点“核对请求”，核对设备、插件和风险提示后点“仅允许本次”。连接未加密，设备 ID 无法证明对方身份，仅限可信网络。可随时在窗口内按 Esc 或点“停止控制”。撤权、停用插件、解除配对或退出也会结束控制。
 
-Touchpad 的 Android 发送页面尚未接入。开发测试使用合成轨迹、真实 Wasm 组件和回环记录器，既不会读取真实手势，也不会移动系统指针。以下命令使用 [Touchpad 517bfe3](https://github.com/synra-rs/synra-plugin-touchpad/commit/517bfe3) 构建的组件。
+[Touchpad ce04a36](https://github.com/synra-rs/synra-plugin-touchpad/commit/ce04a368e90bd4b08e617929cdf1554b35cb13ea) 已使用原生页面。插件选择电脑、发起请求并识别手势。宿主通过 `gestures.sample` 提交最多 8 个样本，每个样本内联最多两个触点。Android 当前仅展示未连接状态，前台采集及发送会话仍待接入。
+
+将插件检出至相邻的 `../synra-plugin-touchpad`。运行 `.\scripts\touchpad.ps1 -HostOnly` 构建、校验和打包，回放合成轨迹并验证回环停止、两端独立授权和旧动作拒绝。测试记录器不会移动真实系统指针。已有组件时也可单独回放。
 
 ```powershell
 $env:SYNRA_TOUCHPAD_WASM = (Resolve-Path ../synra-plugin-touchpad/dist/plugin.wasm).Path
@@ -180,7 +182,7 @@ cargo test --locked -p synra-host --lib -- surface:: live::tests::pointer:: --in
 | `synra-ui` | 统一主题、文本、按钮、状态标签、原生单行搜索框和插件输入框 |
 | `synra-desktop` | 窗口与 Windows 系统入口、键盘导航、首页、设备页与插件管理、可取消的后台读取、插件节点到自建组件的映射 |
 
-视图开放 Column、Grid、Text、Status、Button、EditText 和 SelectFile。Core 校验树结构、嵌套深度、可见文本和本地事件绑定。网格限 2 到 5 列，仅允许按钮作为直接子节点。桌面渲染器按子节点顺序映射到同一套 `synra-ui` 控件。插件无法提交脚本、样式、绘制回调或任意宿主命令。可信确认面板由宿主独立绘制。
+视图开放 Column、Grid、Text、Status、Button、EditText、SelectFile 和 GestureSurface。每页至多一个触摸区域，声明区域不会授予控制权限。Core 校验树结构、嵌套深度、可见文本和本地事件绑定。网格限 2 到 5 列，仅允许按钮作为直接子节点。桌面渲染器按子节点顺序映射到同一套 `synra-ui` 控件。插件无法提交脚本、样式、绘制回调或任意宿主命令。可信确认面板由宿主独立绘制。
 
 `preview.rs` 和真实的 Wasm 页面共用渲染器。每次读取都冻结旧按钮，只有最新结果可发布。刷新失败保留只读画面，撤销会话则清空内容。事件句柄只在宿主进程内使用。打开真实插件时由工作线程调用 WIT，GPUI 只读取已校验的快照。
 

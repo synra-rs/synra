@@ -36,15 +36,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-core
-          ref: 78e297c81d9d0cf17ed649c0ec23d37d20e35f7b
+          ref: e439ca239a906ad3efef90c8dafd65ed5f5db4e6
           path: synra-core
           persist-credentials: false
       - uses: actions/checkout@v4
         if: github.event_name == 'workflow_dispatch'
         with:
           repository: synra-rs/synra-plugin-hotkey
-          ref: 045cb162678f4e50bc1b946bf5ba7283228653a2
+          ref: f1c50e53178d8275b3d30ffa0abb219d6b34fe50
           path: synra-plugin-hotkey
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          repository: synra-rs/synra-plugin-touchpad
+          ref: ce04a368e90bd4b08e617929cdf1554b35cb13ea
+          path: synra-plugin-touchpad
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -62,7 +69,7 @@ jobs:
           cargo fmt -p synra-host -p synra-mobile -p synra-bindings --check
           if ($LASTEXITCODE) { throw 'format' }
           cargo test --locked -p synra-mobile -- --test-threads=1
-      - name: Exercise signed Hotkey and SDK guest sync in isolated hosts
+      - name: Exercise Touchpad, signed Hotkey and SDK guest sync in isolated hosts
         if: github.event_name == 'workflow_dispatch'
         run: |
           rustup target add --toolchain 1.99.1 wasm32-unknown-unknown
@@ -71,6 +78,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Wasm toolchain' }
           .\scripts\roundtrip.ps1 -GuestOnly
           .\scripts\hotkey.ps1 -HostOnly
+          .\scripts\touchpad.ps1 -HostOnly
           .\scripts\android-fixture.ps1
           $env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path fixtures/roundtrip/dist/plugin.wasm).Path
           $env:SYNRA_HOTKEY_PACKAGE = (Resolve-Path android/app/build/generated/synra/fixtures/hotkey.synra).Path

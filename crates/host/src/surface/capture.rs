@@ -1,4 +1,6 @@
-use super::{Change, Contact, Geometry, Kind, MAX_CONTACTS, Reader, Reason, Sample, Stop};
+use super::{
+    Change, Contact, Contacts, Geometry, Kind, MAX_CONTACTS, Reader, Reason, Sample, Stop,
+};
 
 const PERIOD_US: u64 = 16_667;
 const VSYNC_SLOP_US: u64 = 500;
@@ -31,7 +33,7 @@ impl Capture {
         if !(1..=MAX_CONTACTS).contains(&limit) {
             return Err(Reason::InvalidContacts);
         }
-        let (stop, reader) = Reader::new(Box::new(cleanup));
+        let (stop, reader) = Reader::new(geometry, Box::new(cleanup));
         let capture = Self {
             geometry,
             limit,
@@ -188,12 +190,18 @@ impl Capture {
             self.time_us
         };
         self.published = Some((self.sequence, time_us));
+        let points = match self.contacts.as_slice() {
+            [] => Contacts::Empty,
+            [one] => Contacts::One(*one),
+            [a, b] => Contacts::Two([*a, *b]),
+            _ => return self.fail(Reason::InvalidContacts),
+        };
         self.stop.send(Sample {
             first_id,
             id: self.sequence,
             time_us,
             kind,
-            contacts: self.contacts.clone(),
+            points,
         })
     }
 }

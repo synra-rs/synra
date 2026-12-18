@@ -30,17 +30,13 @@ fn final_position_precedes_release_even_before_a_display_tick() {
     let batch = read(&mut reader);
     assert_eq!(batch.len(), 3);
     assert_eq!(batch[1].kind, Kind::FinalPosition);
-    assert_eq!(
-        batch[1].contacts,
-        [Contact {
-            id: 1,
-            x: 16.,
-            y: 10.
-        }]
-    );
+    let [point] = batch[1].points.as_slice() else {
+        panic!("missing final point")
+    };
+    assert_eq!((point.id, point.x, point.y), (1, 16., 10.));
     assert_eq!((batch[1].first_id, batch[1].id), (2, 4));
     assert_eq!(batch[2].kind, Kind::Up);
-    assert!(batch[2].contacts.is_empty());
+    assert!(batch[2].points.as_slice().is_empty());
     assert!(!cap.needs_frame());
     cap.tick(90000).unwrap();
     assert!(reader.try_batch().is_none());
@@ -58,9 +54,9 @@ fn pending_motion_cannot_merge_across_a_new_contact() {
     let rows = read(&mut reader);
     assert_eq!(rows[1].kind, Kind::Move);
     assert_eq!(rows[1].time_us, 1);
-    assert_eq!(rows[1].contacts.len(), 1);
-    assert_eq!(rows[2].contacts.len(), 2);
-    assert_eq!(rows[4].contacts[0].id, 2);
+    assert_eq!(rows[1].points.as_slice().len(), 1);
+    assert_eq!(rows[2].points.as_slice().len(), 2);
+    assert_eq!(rows[4].points.as_slice()[0].id, 2);
 }
 
 #[test]
@@ -216,4 +212,42 @@ fn malformed_events_and_geometry_changes_are_terminal() {
         assert!(reader.try_batch().is_none());
         assert_eq!(cap.tick(20), Err(Reason::Closed));
     }
+}
+
+#[test]
+fn release_across_a_batch_boundary_keeps_the_same_capture() {
+    let (mut cap, mut reader) = start();
+    cap.input(0, AREA, Change::Down(1), &[p(1, 0.)]).unwrap();
+    for i in 1..=6 {
+        let time = i * 20_000;
+        cap.input(time, AREA, Change::Move, &[p(1, i as f64)])
+            .unwrap();
+        cap.tick(time).unwrap();
+    }
+    cap.input(121_000, AREA, Change::Up(1), &[p(1, 7.)])
+        .unwrap();
+    let first = reader.try_batch().unwrap().into_guest(7, 4, 1).unwrap();
+    let second = reader.try_batch().unwrap().into_guest(7, 4, 1).unwrap();
+    assert_eq!(first.samples().len(), MAX_BATCH);
+    let final_point = first.samples().last().unwrap();
+    assert_eq!(final_point.kind, Kind::FinalPosition);
+    assert_eq!(first.surface().width, 540.);
+    assert_eq!(first.surface().height, 960.);
+    assert!(first.surface() == second.surface());
+    let [up] = second.samples() else {
+        panic!("expected one up")
+    };
+    assert_eq!(up.kind, Kind::Up);
+    assert_eq!(up.id, final_point.id + 1);
+    assert_eq!(up.time_us, final_point.time_us);
+    assert!(up.points.as_slice().is_empty());
+}
+
+#[test]
+fn a_withdrawn_batch_cannot_be_prepared_for_wasm() {
+    let (mut cap, mut reader) = start();
+    cap.input(0, AREA, Change::Down(1), &[p(1, 0.)]).unwrap();
+    let batch = reader.try_batch().unwrap();
+    cap.handle().stop(Reason::Cancelled);
+    assert_eq!(batch.into_guest(1, 2, 3), Err(Reason::Closed));
 }

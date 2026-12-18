@@ -58,6 +58,7 @@ private fun RenderNode(
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
         ) { Text(node.label) }
         is ControlKind.Field -> Editor(node, enabled) { submit(id, it) }
+        is ControlKind.GestureSurface -> Text("触摸区域尚未连接")
         ControlKind.File -> OutlinedButton(
             onClick = { submit(id, null) },
             enabled = enabled,

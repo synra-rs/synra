@@ -1,9 +1,12 @@
-//! Differential tests against the SDK-built Touchpad component. The JSON action
-//! adapter is test-only. Keep the reference snapshots independent of Capture.
+//! Differential tests against actual typed SDK exports.
 mod recorder;
+mod reference;
+use synra_plugin_api::gestures::Batch as GuestBatch;
+use synra_plugin_api::view::{Component, ViewCall, ViewEffect, ViewInput};
+const TARGET: &str = "00000000-0000-4000-8000-000000000234";
 use super::*;
 use recorder::Recorder;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::sync::Arc;
 use synra_capability::CapabilitySet;
 use synra_plugin_host::{
@@ -40,7 +43,7 @@ impl Guest {
         let host = Arc::new(Recorder::default());
         let mut grants = CapabilitySet::new();
         grants.insert_str("device:input").unwrap();
-        grants.insert_str("action:declare:touchpad").unwrap();
+        grants.insert_str("device:list").unwrap();
         instance.set_session(LinkerSession::new(
             PluginId::parse(PLUGIN).unwrap(),
             grants,
@@ -48,53 +51,76 @@ impl Guest {
             host.clone(),
         ));
         let mut guest = Self { instance, host };
-        guest.call(Work::Activate {
-            config_json: "{}".into(),
-        });
+        assert!(
+            guest
+                .call(Work::Activate {
+                    config_json: "{}".into(),
+                })
+                .is_ok()
+        );
         guest
     }
 
-    fn call(&mut self, work: Work) -> String {
-        let result = self
-            .instance
+    fn call(&mut self, work: Work) -> CallOutcome {
+        self.instance
             .call(&work, CallBudget::from_quota(&Quota::default()))
-            .unwrap();
-        match result {
-            CallOutcome::Ok(body) => body,
-            other => panic!("guest call failed: {other:?}"),
-        }
+            .unwrap()
     }
 
-    fn invoke(&mut self, args: Value) -> Value {
-        let body = self.call(Work::InvokeAction {
-            name: "touchpad".into(),
-            args_json: args.to_string(),
-        });
-        serde_json::from_str(&body).unwrap()
+    fn press(&mut self, node: u32, binding: &str, request: u64) {
+        assert_eq!(
+            self.call(Work::View(ViewCall::Interact {
+                id: 1,
+                node,
+                binding: binding.into(),
+                request,
+                input: ViewInput::Press,
+            })),
+            CallOutcome::Effect(ViewEffect::Refresh)
+        );
     }
 
     fn connect(&mut self) {
-        let status = self.invoke(json!({"op":"connect","target":"test-computer"}));
-        assert_eq!(status["phase"], "active");
+        let opened = self.call(Work::View(ViewCall::Open {
+            id: 1,
+            entry: "touchpad".into(),
+            language: "zh-CN".into(),
+            dark: true,
+        }));
+        assert!(matches!(opened, CallOutcome::View { .. }), "{opened:?}");
+        self.press(10, "select", 1);
+        assert!(self.host.closed());
+        self.press(21, "connect", 2);
+        assert!(!self.host.closed());
+        let CallOutcome::View { nodes, root } = self.call(Work::View(ViewCall::Read(1))) else {
+            panic!("missing touchpad")
+        };
+        let view = crate::view::Tree { nodes, root }
+            .validate(&["stop"])
+            .unwrap();
+        assert!(
+            matches!(view.component(4),Some(Component::GestureSurface {target,limit:2}) if target.to_string()==TARGET)
+        );
     }
 
     fn finish(&mut self) -> Value {
-        let status = self.invoke(json!({"op":"disconnect"}));
-        assert_eq!(status["phase"], "idle");
+        self.press(22, "stop", 3);
         assert!(self.host.closed());
+        assert!(self.call(Work::View(ViewCall::Close(1))).is_ok());
         Value::Array(std::mem::take(&mut self.host.commands.lock()))
+    }
+
+    fn send(&mut self, batch: GuestBatch) -> Option<u64> {
+        match self.call(Work::Gestures(batch)) {
+            CallOutcome::HoldUntil(deadline) => deadline,
+            other => panic!("gesture call failed: {other:?}"),
+        }
     }
 
     fn baseline(&mut self, trace: &Value) -> Value {
         self.connect();
-        for frame in trace["reference"].as_array().unwrap() {
-            let contacts = frame[1]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|p| json!({"id":p[0],"x":p[1],"y":p[2]}))
-                .collect::<Vec<_>>();
-            self.invoke(json!({"op":"frames","frames":[{"nowMs":frame[0],"contacts":contacts}]}));
+        for batch in reference::batches(trace) {
+            self.send(batch);
         }
         self.finish()
     }
@@ -102,23 +128,11 @@ impl Guest {
     fn dispatch(&mut self, cap: &mut Capture, reader: &mut Reader) -> usize {
         let mut count = 0;
         while let Some(batch) = reader.try_batch() {
-            let rows = batch.current().unwrap();
-            count += rows.len();
-            let frames = rows
-                .iter()
-                .map(|sample| {
-                    let contacts = sample
-                        .contacts
-                        .iter()
-                        .map(|p| json!({"id":p.id,"x":p.x,"y":p.y}))
-                        .collect::<Vec<_>>();
-                    json!({"nowMs":sample.time_us/1000,"sampleId":sample.id,"contacts":contacts})
-                })
-                .collect::<Vec<_>>();
-            let status = self.invoke(json!({"op":"frames","frames":frames}));
-            assert_eq!(status["phase"], "active");
-            let last = batch.current().unwrap().last().unwrap();
-            cap.arm(last.id, status["holdUntilMs"].as_u64().map(|ms| ms * 1000));
+            let guest = batch.into_guest(1, 7, 4).unwrap();
+            count += guest.samples().len();
+            let last = guest.samples().last().unwrap().id;
+            let deadline = self.send(guest);
+            cap.arm(last, deadline);
         }
         count
     }

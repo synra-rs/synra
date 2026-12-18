@@ -29,13 +29,7 @@ impl Geometry {
     }
 }
 
-/// Surface-relative position. Physical pixels on input, logical units on output.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Contact {
-    pub id: u32,
-    pub x: f64,
-    pub y: f64,
-}
+pub use synra_plugin_api::gestures::{Contact, Contacts, Kind, MAX_BATCH, MAX_CONTACTS, Sample};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
@@ -43,25 +37,6 @@ pub enum Change {
     Move,
     /// The platform snapshot still includes the lifting contact.
     Up(u32),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Down,
-    Move,
-    FinalPosition,
-    Up,
-    Hold,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Sample {
-    /// IDs include moves superseded before the next display frame.
-    pub first_id: u64,
-    pub id: u64,
-    pub time_us: u64,
-    pub kind: Kind,
-    pub contacts: Vec<Contact>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +50,4 @@ pub enum Reason {
     Closed,
 }
 
-pub const MAX_CONTACTS: usize = 2;
-pub const MAX_BATCH: usize = 8;
 pub const CAPACITY: usize = 32;

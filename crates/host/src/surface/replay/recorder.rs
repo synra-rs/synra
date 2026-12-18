@@ -27,7 +27,7 @@ impl Host for Recorder {
         let mut open = self.open.lock();
         if msg["op"] == "open" {
             assert!(!*open);
-            assert_eq!(msg["target"], "test-computer");
+            assert_eq!(msg["target"], super::TARGET);
             *open = true;
         } else {
             assert!(*open);
@@ -52,17 +52,16 @@ impl Host for Recorder {
             }
         }
         Ok(
-            json!({"session":"test-session","phase":if *open {"active"} else {"ended"}})
+            json!({"session":"test-session","target":super::TARGET,"phase":if *open {"active"} else {"ended"}})
                 .to_string(),
         )
     }
 
     fn action_declare(&self, _: &PluginId, name: &str, _: &str) -> Reply<()> {
-        assert_eq!(name, "touchpad");
-        Ok(())
+        Err(CallError::unknown(name))
     }
     fn can(&self, _: &PluginId, cap: &str) -> bool {
-        matches!(cap, "device:input" | "action:declare:touchpad")
+        matches!(cap, "device:input" | "device:list")
     }
     fn host_kind(&self) -> String {
         "mobile".into()
@@ -86,7 +85,12 @@ impl Host for Recorder {
         Err(CallError::unknown("event-emit"))
     }
     fn devices(&self, _: &PluginId) -> Reply<Vec<synra_plugin_api::DeviceTarget>> {
-        Err(CallError::unknown("devices"))
+        Ok(vec![synra_plugin_api::DeviceTarget::new(
+            super::TARGET.into(),
+            "Desktop".into(),
+            synra_plugin_api::DevicePlatform::Windows,
+            true,
+        )])
     }
     fn device_send(&self, _: &PluginId, _: &str, _: &str, _: &str) -> Reply<()> {
         Err(CallError::unknown("device-send"))

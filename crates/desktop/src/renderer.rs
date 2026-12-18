@@ -59,6 +59,9 @@ fn render_node(
         Component::Status(label) => status(label.clone(), Tone::Neutral)
             .id(id)
             .into_any_element(),
+        Component::GestureSurface { .. } => status("请在手机上使用触摸区域", Tone::Neutral)
+            .id(id)
+            .into_any_element(),
         Component::EditText { label, .. } => {
             let field = editors.get(node)?.clone();
             let mut form = column()
