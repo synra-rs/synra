@@ -7,6 +7,58 @@ fn sample() -> Vec<DeviceCard> {
 }
 
 #[test]
+fn a_late_device_result_cannot_replace_the_current_failure_or_retry() {
+    let mut list = Devices::default();
+    let rows = sample();
+    let a = rows[0].device_id;
+    let b = rows[1].device_id;
+    list.replace(rows.clone());
+    let first = list.begin_action(a).unwrap();
+    list.step(1);
+    assert!(list.begin_action(a).is_none());
+    list.finish_action(first, Some("A".into()));
+    assert_eq!(list.action_error(), None);
+
+    let second = list.begin_action(b).unwrap();
+    list.finish_action(second, Some("B".into()));
+    list.finish_action(first, None);
+    assert_eq!(list.action_error(), Some("B"));
+    let retry = list.begin_action(b).unwrap();
+    assert_eq!(list.action_error(), None);
+    list.finish_action(second, Some("stale B".into()));
+    assert_eq!(list.action_error(), None);
+    list.finish_action(retry, None);
+    assert_eq!(list.action_error(), None);
+}
+
+#[test]
+fn feedback_survives_reorder_but_never_an_intervening_selection_or_removal() {
+    let mut list = Devices::default();
+    let mut rows = sample();
+    let a = rows[0].device_id;
+    let b = rows[1].device_id;
+    list.replace(rows.clone());
+    let request = list.begin_action(a).unwrap();
+    rows.reverse();
+    list.replace(rows.clone());
+    list.finish_action(request, Some("failure".into()));
+    assert_eq!(list.action_error(), Some("failure"));
+    list.select(b);
+    assert_eq!(list.action_error(), None);
+    let request = list.begin_action(b).unwrap();
+    list.select(a);
+    list.select(b);
+    list.finish_action(request, Some("stale".into()));
+    assert_eq!(list.action_error(), None);
+    let request = list.begin_action(b).unwrap();
+    list.replace(Vec::new());
+    list.replace(rows);
+    list.select(b);
+    list.finish_action(request, Some("removed".into()));
+    assert_eq!(list.action_error(), None);
+}
+
+#[test]
 fn refresh_tracks_id_and_does_not_retarget_after_deletion() {
     let mut rows = sample();
     let mut list = Devices::default();

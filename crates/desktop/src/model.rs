@@ -2,7 +2,7 @@ pub(crate) mod home;
 pub(crate) mod installed;
 pub(crate) mod search;
 use std::{collections::HashSet, sync::Arc};
-use synra_host::{DeviceCard, DeviceId};
+use synra_host::{DeviceCard, DeviceId, RequestId};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Filter {
@@ -29,7 +29,16 @@ impl Filter {
 }
 
 #[derive(Default)]
+enum Feedback {
+    #[default]
+    Idle,
+    Pending(RequestId),
+    Failed(String),
+}
+
+#[derive(Default)]
 pub struct Devices {
+    feedback: Feedback,
     rows: Arc<[DeviceCard]>,
     nearby: Arc<HashSet<DeviceId>>,
     populated: bool,
@@ -116,6 +125,9 @@ impl Devices {
         if allow_initial && self.selected.is_none() && !self.visible.is_empty() {
             self.selected = Some(0);
         }
+        if self.selected_id() != selected {
+            self.feedback = Feedback::Idle;
+        }
     }
 
     #[cfg(feature = "smoke")]
@@ -181,7 +193,30 @@ impl Devices {
 
     pub fn select(&mut self, id: DeviceId) {
         if let Some(index) = self.index_of(id) {
-            self.selected = Some(index);
+            self.select_index(index);
+        }
+    }
+
+    /// Returning to the same ID after visiting another device starts a new selection.
+    pub fn begin_action(&mut self, id: DeviceId) -> Option<RequestId> {
+        if !self.is_selected(id) {
+            return None;
+        }
+        let request = RequestId::new();
+        self.feedback = Feedback::Pending(request);
+        Some(request)
+    }
+
+    pub fn finish_action(&mut self, request: RequestId, error: Option<String>) {
+        if matches!(self.feedback, Feedback::Pending(active) if active == request) {
+            self.feedback = error.map_or(Feedback::Idle, Feedback::Failed);
+        }
+    }
+
+    pub fn action_error(&self) -> Option<&str> {
+        match &self.feedback {
+            Feedback::Failed(error) => Some(error),
+            _ => None,
         }
     }
 
@@ -195,7 +230,11 @@ impl Devices {
 
     pub fn select_index(&mut self, index: usize) -> Option<usize> {
         let last = self.visible.len().checked_sub(1)?;
-        self.selected = Some(index.min(last));
+        let next = Some(index.min(last));
+        if next != self.selected {
+            self.feedback = Feedback::Idle;
+            self.selected = next;
+        }
         self.selected
     }
 }

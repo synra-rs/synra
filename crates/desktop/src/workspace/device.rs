@@ -168,7 +168,8 @@ impl Workspace {
             return;
         }
         let lang = crate::language::language(cx);
-        self.host_command(
+        self.device_command(
+            decision.id,
             move |host| {
                 anyhow::ensure!(
                     decision.matches(&host.snapshot()),

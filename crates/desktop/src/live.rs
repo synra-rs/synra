@@ -1,3 +1,4 @@
+mod command;
 mod host_slot;
 
 use gpui::{Context, Task, px};
@@ -148,34 +149,6 @@ impl Workspace {
                     break;
                 }
             }
-        }));
-        cx.notify();
-    }
-
-    pub(super) fn host_command(
-        &mut self,
-        action: impl FnOnce(&synra_host::Host) -> anyhow::Result<()> + Send + 'static,
-        cx: &mut Context<Self>,
-    ) {
-        let Source::Live(_, slot) = &self.source else {
-            return;
-        };
-        if self.live.command.is_some() {
-            return;
-        }
-        self.error = None;
-        let slot = slot.clone();
-        let worker = cx.background_executor().spawn(async move {
-            let host = slot.get().ok_or_else(|| anyhow::anyhow!("宿主尚未启动"))?;
-            action(host)
-        });
-        self.live.command = Some(cx.spawn(async move |weak, cx| {
-            let result = worker.await;
-            let _ = weak.update(cx, |this, cx| {
-                this.live.command = None;
-                this.error = result.err().map(|error| format!("{error:#}"));
-                cx.notify();
-            });
         }));
         cx.notify();
     }

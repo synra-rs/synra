@@ -29,7 +29,12 @@ impl Workspace {
                     return;
                 }
                 this.focus_page(window, cx);
-                this.host_command(move |host| host.pairing(action), cx);
+                let send = move |host: &synra_host::Host| host.pairing(action);
+                if let Start(id) = action {
+                    this.device_command(id, send, cx);
+                } else {
+                    this.host_command(send, cx);
+                }
             }))
     }
 

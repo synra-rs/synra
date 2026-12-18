@@ -179,9 +179,13 @@ impl Workspace {
                 .child(self.field.clone())
                 .child(self.filters(cx)),
         );
-        if let Some(error) = &self.error {
+        if let Some(error) = self
+            .error
+            .as_deref()
+            .or_else(|| self.devices.action_error())
+        {
             content = content.child(
-                ui.text(error.clone())
+                ui.text(error.to_owned())
                     .text_color(rgb(ui.danger))
                     .px(px(18.))
                     .truncate(),
