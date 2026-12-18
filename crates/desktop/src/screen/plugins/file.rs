@@ -4,7 +4,9 @@ use synra_host::FileChoice;
 
 pub(super) fn confirmation(
     card: &PluginCard,
+    request: synra_host::RequestId,
     file: &FileChoice,
+    online: bool,
     cx: &mut Context<Workspace>,
 ) -> Div {
     let lang = crate::language::language(cx);
@@ -12,8 +14,7 @@ pub(super) fn confirmation(
     let decide = |id: &'static str, label: &'static str, style, send| {
         ui.button(id, label, style)
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.focus_page(window, cx);
-                this.resolve_file(send, cx);
+                this.resolve_file(request, send, window, cx);
             }))
     };
     column()
@@ -61,6 +62,12 @@ pub(super) fn confirmation(
             "仅允许本次发送。对方确认接收后才会传输文件内容。",
             "Approve this transfer only. File data is sent after the other device accepts.",
         )))
+        .when(!online, |el| {
+            el.child(ui.caption(lang.text(
+                "暂时无法确认接收设备，请检查配对和连接。",
+                "Destination unavailable. Check pairing and connectivity.",
+            )))
+        })
         .child(
             row()
                 .gap(px(10.))
@@ -70,11 +77,13 @@ pub(super) fn confirmation(
                     ButtonStyle::Quiet,
                     false,
                 ))
-                .child(decide(
-                    "send-file",
-                    lang.text("确认发送", "Send"),
-                    ButtonStyle::Primary,
-                    true,
-                )),
+                .when(online, |el| {
+                    el.child(decide(
+                        "send-file",
+                        lang.text("确认发送", "Send"),
+                        ButtonStyle::Primary,
+                        true,
+                    ))
+                }),
         )
 }

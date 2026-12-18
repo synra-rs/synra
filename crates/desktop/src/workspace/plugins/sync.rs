@@ -1,17 +1,21 @@
 //! GPUI owns the choice and confirmation. Core owns the peer and package binding.
-use super::{Context, PluginKey, Source, Workspace};
-use synra_host::{DeviceId, PluginSyncPlan};
+use super::{Confirmation, Context, PluginKey, Source, Window, Workspace};
+use synra_host::{DeviceId, PluginSyncPlan, RequestId};
 
 impl Workspace {
     pub(super) fn review_sync(&mut self, plan: PluginSyncPlan, cx: &mut Context<Self>) {
         let lang = crate::language::language(cx);
-        let timeout = cx.background_executor().timer(plan.remaining());
+        let remaining = plan.remaining();
         self.plugins.notice = None;
         self.plugins.choosing = Some(plan.key().clone());
-        self.plugins.sync = Some(plan);
-        self.plugins.sync_expiry = Some(cx.spawn(async move |weak, cx| {
-            timeout.await;
-            let _ = weak.update(cx, |this, cx| {
+        self.plugins.sync = Some(Confirmation::new(
+            plan,
+            remaining,
+            cx,
+            move |this, id, cx| {
+                if Confirmation::claim(&mut this.plugins.sync, id).is_none() {
+                    return;
+                }
                 this.cancel_sync(cx);
                 this.plugins.notice = Some(
                     lang.text(
@@ -20,8 +24,8 @@ impl Workspace {
                     )
                     .into(),
                 );
-            });
-        }));
+            },
+        ));
     }
 
     pub(crate) fn cancel_sync(&mut self, cx: &mut Context<Self>) {
@@ -73,14 +77,26 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn confirm_sync(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn confirm_sync(
+        &mut self,
+        id: RequestId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let lang = crate::language::language(cx);
-        if self.plugins.busy() {
+        if self.plugins.busy()
+            || self
+                .plugins
+                .sync
+                .as_ref()
+                .is_none_or(|review| review.id != id || !self.can_send_to(review.value.target()))
+        {
             return;
         }
-        let Some(plan) = self.plugins.sync.take() else {
+        let Some(plan) = Confirmation::claim(&mut self.plugins.sync, id) else {
             return;
         };
+        self.focus_page(window, cx);
         self.plugins.clear_sync();
         self.plugins.error = None;
         self.plugins.notice = Some(

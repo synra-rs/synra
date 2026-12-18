@@ -1,8 +1,8 @@
 //! Only the system picker produces a path. File and permission checks run off the UI thread.
-use super::{Context, PathBuf, PathPromptOptions, Workspace};
+use super::{Confirmation, Context, PathBuf, PathPromptOptions, Window, Workspace};
 use anyhow::{Result, ensure};
 use gpui::AsyncApp;
-use synra_host::{FileChoice, FileRequest};
+use synra_host::{FileChoice, FileRequest, RequestId};
 
 async fn choose(
     cx: &mut AsyncApp,
@@ -75,12 +75,15 @@ impl Workspace {
 
     fn review_attachment(&mut self, file: FileChoice, cx: &mut Context<Self>) {
         let lang = crate::language::language(cx);
-        let timeout = cx.background_executor().timer(file.remaining());
-        self.plugins.file = Some(file);
-        self.plugins.file_expiry = Some(cx.spawn(async move |weak, cx| {
-            timeout.await;
-            let _ = weak.update(cx, |this, cx| {
-                this.plugins.file = None;
+        let remaining = file.remaining();
+        self.plugins.file = Some(Confirmation::new(
+            file,
+            remaining,
+            cx,
+            move |this, id, cx| {
+                if Confirmation::claim(&mut this.plugins.file, id).is_none() {
+                    return;
+                }
                 this.plugins.error = Some(
                     lang.text(
                         "文件选择已过期，请刷新页面后重试",
@@ -89,15 +92,30 @@ impl Workspace {
                     .into(),
                 );
                 cx.notify();
-            });
-        }));
+            },
+        ));
     }
 
-    pub(crate) fn resolve_file(&mut self, send: bool, cx: &mut Context<Self>) {
-        self.plugins.file_expiry = None;
-        let Some(file) = self.plugins.file.take() else {
+    pub(crate) fn resolve_file(
+        &mut self,
+        id: RequestId,
+        send: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if send
+            && self
+                .plugins
+                .file
+                .as_ref()
+                .is_none_or(|review| review.id != id || !self.can_send_to(review.value.peer()))
+        {
+            return;
+        }
+        let Some(file) = Confirmation::claim(&mut self.plugins.file, id) else {
             return;
         };
+        self.focus_page(window, cx);
         if send && let Some(page) = self.plugins.surface.as_mut() {
             let request = page.confirm_file(file);
             self.await_surface(request, cx);

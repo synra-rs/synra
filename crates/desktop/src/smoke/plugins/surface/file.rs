@@ -16,6 +16,7 @@ pub(super) async fn run(
     let contents = "车票、充电器、雨伞";
     std::fs::write(&path, contents)?;
     let target = peer.snapshot().local_id;
+    let mut cancelled = None;
     for send in [false, true] {
         view.update(cx, |v, w, cx| {
             v.focus_page(w, cx);
@@ -23,15 +24,29 @@ pub(super) async fn run(
         })?;
         click(cx, 4)?;
         ready(view, cx, "file dialog", |_| true).await?;
-        ensure!(
-            view.read_with(cx, |v, _| v
-                .plugins
-                .file
-                .as_ref()
-                .is_some_and(|file| file.file_name() == name && file.peer() == target))?,
-            "missing trusted confirmation"
-        );
+        let current = view
+            .read_with(cx, |v, _| {
+                v.plugins
+                    .file
+                    .as_ref()
+                    .filter(|review| {
+                        review.value.file_name() == name && review.value.peer() == target
+                    })
+                    .map(|review| review.id)
+            })?
+            .ok_or_else(|| anyhow::anyhow!("missing trusted confirmation"))?;
         draw(cx, "view-file.png")?;
+        if let Some(old) = cancelled {
+            ensure!(old != current);
+            view.update(cx, |v, w, cx| {
+                v.resolve_file(old, true, w, cx);
+                v.resolve_file(old, false, w, cx);
+            })?;
+            ensure!(view.read_with(cx, |v, _| {
+                v.plugins.file.as_ref().is_some_and(|c| c.id == current)
+            })?);
+        }
+        cancelled = Some(current);
         key(cx, "enter")?;
         ensure!(view.read_with(cx, |v, _| v.plugins.file.is_some())?);
         ensure!(

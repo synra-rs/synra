@@ -9,7 +9,6 @@ impl Workspace {
         self.plugins.editors.clear();
         self.plugins.clear_sync();
         self.plugins.page_request = None;
-        self.plugins.file_expiry = None;
         self.plugins.file = None;
         self.plugins.deferred_refresh = false;
         if let Some(page) = &mut self.plugins.surface {

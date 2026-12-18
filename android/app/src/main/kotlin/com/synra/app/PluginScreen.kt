@@ -25,8 +25,10 @@ internal fun ColumnScope.PluginScreen(
         if (uri != null) model.importPackage(uri)
     }
     state.picker?.let { picker -> key(picker.token) { SelectAttachment(picker, model::selected) } }
-    state.attachment?.let { ConfirmAttachment(it, model::decideFile) }
-    state.offer?.let { ConfirmSync(it, model::resolve) }
+    // A failed read has no authoritative list, even when the last list was empty.
+    val devices = home.devices.takeUnless { home.devicesUnavailable }
+    state.attachment?.let { ConfirmAttachment(it, destinationError(devices, it.peerId), model::decideFile) }
+    state.offer?.let { ConfirmSync(it, destinationError(devices, it.peerId), model::resolve) }
     state.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     if (state.busy && state.importPhase == null) LinearProgressIndicator(Modifier.fillMaxWidth())
     state.importPhase?.let { phase ->
@@ -127,7 +129,7 @@ internal fun ColumnScope.PluginScreen(
                 }
             }
             items(catalog.installed, key = { it.key.id }) { plugin ->
-                key(plugin.key) { PluginCard(plugin, home.devices, ready, plugin.fingerprint in revoked, model) }
+                key(plugin.key) { PluginCard(plugin, devices, ready, plugin.fingerprint in revoked, model) }
             }
         }
     }
@@ -136,7 +138,7 @@ internal fun ColumnScope.PluginScreen(
 @Composable
 private fun PluginCard(
     plugin: Extension,
-    devices: List<Device>,
+    devices: List<Device>?,
     ready: Boolean,
     blocked: Boolean,
     model: PluginViewModel,

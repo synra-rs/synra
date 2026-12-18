@@ -11,13 +11,20 @@ impl Workspace {
     ) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
+        let expected = self.plugins.sync.as_ref().map(|review| review.id);
+        let plugin = key.clone();
         let cancel = ui
             .button(
                 "cancel-sync",
                 lang.text("取消", "Cancel"),
                 ButtonStyle::Quiet,
             )
-            .on_click(cx.listener(|this, _, window, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if this.plugins.choosing.as_ref() != Some(&plugin)
+                    || this.plugins.sync.as_ref().map(|review| review.id) != expected
+                {
+                    return;
+                }
                 this.focus_page(window, cx);
                 this.cancel_sync(cx);
             }));
@@ -45,21 +52,26 @@ impl Workspace {
                 )))
                 .child(cancel);
         }
-        if let Some(plan) = &self.plugins.sync {
-            let online = snapshot.nearby.contains(&plan.target())
-                && snapshot
-                    .devices
-                    .iter()
-                    .any(|d| d.device_id == plan.target() && d.paired && !d.blocked);
+        if snapshot.devices_unavailable() {
+            return body
+                .child(ui.caption(lang.text(
+                    "暂时无法读取设备，请在设备页重试。",
+                    "Devices unavailable. Retry on the Devices page.",
+                )))
+                .child(cancel);
+        }
+        if let Some(review) = &self.plugins.sync {
+            let id = review.id;
+            let plan = &review.value;
+            let online = self.can_send_to(plan.target());
             let confirm = ui
                 .button(
                     "confirm-sync",
                     lang.text("确认发送", "Send"),
                     ButtonStyle::Primary,
                 )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.focus_page(window, cx);
-                    this.confirm_sync(cx);
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.confirm_sync(id, window, cx);
                 }));
             return body
                 .child(ui.caption(crate::localized!(lang, "版本 · {}", "Version · {}", plan.version())))

@@ -155,7 +155,13 @@ impl Workspace {
                 && let Some(session) = page.session()
             {
                 area = area.child(if let Some(choice) = &self.plugins.file {
-                    file::confirmation(card, choice, cx)
+                    file::confirmation(
+                        card,
+                        choice.id,
+                        &choice.value,
+                        self.can_send_to(choice.value.peer()),
+                        cx,
+                    )
                 } else {
                     self.surface(card, session, cx)
                 });

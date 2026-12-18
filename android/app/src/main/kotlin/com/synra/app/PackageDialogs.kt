@@ -14,14 +14,26 @@ import com.synra.app.bindings.Device
 import com.synra.app.bindings.SyncOffer
 import kotlinx.coroutines.delay
 
+private const val READ_ERROR = "暂时无法读取设备，请在设备页重试。"
+
+private fun Device.canReceive() = nearby && paired && !blocked
+
+internal fun destinationError(devices: List<Device>?, peer: String): String? = when {
+    devices == null -> READ_ERROR
+    devices.none { it.id == peer && it.canReceive() } -> "目标设备已离线或配对已变化，请检查设备连接。"
+    else -> null
+}
+
 @Composable
-internal fun ChoosePeer(devices: List<Device>, dismiss: () -> Unit, choose: (Device) -> Unit) {
-    val available = devices.filter { it.nearby && it.paired && !it.blocked }
+internal fun ChoosePeer(devices: List<Device>?, dismiss: () -> Unit, choose: (Device) -> Unit) {
+    val available = devices?.filter { it.canReceive() }
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text("同步到其他设备") },
         text = {
-            if (available.isEmpty()) {
+            if (available == null) {
+                Text(READ_ERROR)
+            } else if (available.isEmpty()) {
                 Text("暂无在线的已配对设备。请先在设备页完成配对。")
             } else {
                 LazyColumn(Modifier.fillMaxWidth()) {
@@ -41,7 +53,7 @@ internal fun ChoosePeer(devices: List<Device>, dismiss: () -> Unit, choose: (Dev
 }
 
 @Composable
-internal fun ConfirmSync(offer: SyncOffer, decide: (SyncOffer, Boolean) -> Unit) {
+internal fun ConfirmSync(offer: SyncOffer, error: String?, decide: (SyncOffer, Boolean) -> Unit) {
     LaunchedEffect(offer.token) {
         delay(offer.remainingMs.toLong())
         decide(offer, false)
@@ -56,10 +68,13 @@ internal fun ConfirmSync(offer: SyncOffer, decide: (SyncOffer, Boolean) -> Unit)
                 HorizontalDivider()
                 Text("目标设备  ${offer.peerName}")
                 Text(offer.peerId, style = MaterialTheme.typography.bodySmall)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Text("只发送插件包。对方需确认接收并独立审核，不会同步本机数据或授权。请在可信局域网内操作。")
             }
         },
-        confirmButton = { Button({ decide(offer, true) }) { Text("发送插件包") } },
+        confirmButton = {
+            Button({ decide(offer, true) }, enabled = error == null) { Text("发送插件包") }
+        },
         dismissButton = { TextButton({ decide(offer, false) }) { Text("取消") } },
     )
 }

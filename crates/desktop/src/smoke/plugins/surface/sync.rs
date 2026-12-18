@@ -36,7 +36,8 @@ pub(super) async fn run(
         ready(view, cx, "guest sync request", |_| true).await?;
         ensure!(view.read_with(cx, |v, _| {
             v.plugins.sync.as_ref().is_some_and(|plan| {
-                plan.key().id.to_string() == "@acme/roundtrip" && plan.target() == target
+                plan.value.key().id.to_string() == "@acme/roundtrip"
+                    && plan.value.target() == target
             })
         })?);
         draw(cx, "view-sync.png")?;

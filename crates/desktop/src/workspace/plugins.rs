@@ -6,6 +6,8 @@ use synra_host::{PluginAction, PluginKey};
 use super::{Source, Workspace};
 mod audit;
 pub(crate) use audit::{AuditAction, Inspection};
+mod confirmation;
+use confirmation::Confirmation;
 mod discovery;
 mod file;
 mod observe;
@@ -18,8 +20,7 @@ pub(crate) struct Panel {
     pub discover: Option<discovery::Browser>,
     pub editors: crate::renderer::Editors,
     pub surface: Option<synra_host::PluginPage>,
-    pub file: Option<synra_host::FileChoice>,
-    file_expiry: Option<Task<()>>,
+    pub file: Option<Confirmation<synra_host::FileChoice>>,
     #[cfg(feature = "smoke")]
     pub smoke_selection: Option<PathBuf>,
     page_request: Option<Task<()>>,
@@ -28,8 +29,7 @@ pub(crate) struct Panel {
     pub draft: Option<(PluginKey, BTreeSet<String>)>,
     pub confirm: Option<PluginAction>,
     pub choosing: Option<PluginKey>,
-    pub sync: Option<synra_host::PluginSyncPlan>,
-    sync_expiry: Option<Task<()>>,
+    pub sync: Option<Confirmation<synra_host::PluginSyncPlan>>,
     pub notice: Option<String>,
     planning: Option<Task<()>>,
     pub error: Option<String>,
@@ -56,7 +56,6 @@ impl Panel {
         self.deferred_refresh = false;
         self.page_request = None;
         self.file = None;
-        self.file_expiry = None;
         self.surface = None;
         self.draft = None;
         self.confirm = None;
@@ -64,7 +63,6 @@ impl Panel {
     }
 
     fn clear_sync(&mut self) {
-        self.sync_expiry = None;
         self.planning = None;
         self.sync = None;
         self.choosing = None;
@@ -79,6 +77,19 @@ impl Panel {
 }
 
 impl Workspace {
+    /// Screen and delayed click handlers consult the same live snapshot.
+    /// Host revalidates the pairing, route and grants before sending.
+    pub(crate) fn can_send_to(&self, peer: synra_host::DeviceId) -> bool {
+        self.live.snapshot.as_ref().is_some_and(|snapshot| {
+            !snapshot.devices_unavailable()
+                && snapshot.nearby.contains(&peer)
+                && snapshot
+                    .devices
+                    .iter()
+                    .any(|d| d.device_id == peer && d.paired && !d.blocked)
+        })
+    }
+
     pub(crate) fn choose_plugin(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let lang = crate::language::language(cx);
         if self.plugins.busy() {

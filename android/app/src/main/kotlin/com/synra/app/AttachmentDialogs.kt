@@ -32,7 +32,7 @@ internal fun SelectAttachment(picker: FilePicker, result: (FilePicker, android.n
 }
 
 @Composable
-internal fun ConfirmAttachment(offer: FileOffer, decide: (FileOffer, Boolean) -> Unit) {
+internal fun ConfirmAttachment(offer: FileOffer, error: String?, decide: (FileOffer, Boolean) -> Unit) {
     AlertDialog(
         onDismissRequest = { decide(offer, false) },
         title = { Text("允许插件发送此文件？") },
@@ -44,10 +44,13 @@ internal fun ConfirmAttachment(offer: FileOffer, decide: (FileOffer, Boolean) ->
                 HorizontalDivider()
                 Text("目标设备  ${offer.peerName}")
                 Text(offer.peerId, style = MaterialTheme.typography.bodySmall)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Text("仅允许此次发送，对方仍需确认接收。当前传输未加密，请仅在可信网络内发送非敏感文件。")
             }
         },
-        confirmButton = { Button({ decide(offer, true) }) { Text("发送文件") } },
+        confirmButton = {
+            Button({ decide(offer, true) }, enabled = error == null) { Text("发送文件") }
+        },
         dismissButton = { TextButton({ decide(offer, false) }) { Text("取消") } },
     )
 }

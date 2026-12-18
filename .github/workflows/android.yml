@@ -88,9 +88,9 @@ jobs:
           cargo test --locked -p synra-mobile -- --include-ignored --test-threads=1
       - name: Build both ABIs and verify APK contents
         run: .\scripts\android.ps1
-      - name: Android lint
+      - name: Android unit tests and lint
         working-directory: synra/android
-        run: .\gradlew.bat :app:lintDebug
+        run: .\gradlew.bat :app:testDebugUnitTest :app:lintDebug
       - name: Check unsigned release
         if: github.event_name == 'workflow_dispatch'
         run: .\scripts\android.ps1 -Release

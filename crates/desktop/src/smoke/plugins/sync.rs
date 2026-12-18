@@ -11,6 +11,7 @@ pub(super) async fn run(
     key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
     let target = peer.snapshot().local_id;
+    let mut cancelled = None;
     for send in [false, true] {
         click(cx, 1)?;
         ensure!(
@@ -20,15 +21,24 @@ pub(super) async fn run(
         draw(cx, "sync-picker.png")?;
         click(cx, 1)?;
         ready(view, cx, "status check", |_| true).await?;
-        ensure!(
-            view.read_with(cx, |v, _| v
-                .plugins
-                .sync
-                .as_ref()
-                .is_some_and(|plan| plan.target() == target))?,
-            "wrong confirmation target"
-        );
+        let current = view
+            .read_with(cx, |v, _| {
+                v.plugins
+                    .sync
+                    .as_ref()
+                    .filter(|plan| plan.value.target() == target)
+                    .map(|plan| plan.id)
+            })?
+            .ok_or_else(|| anyhow::anyhow!("wrong confirmation target"))?;
         draw(cx, "sync-confirm.png")?;
+        if let Some(old) = cancelled {
+            ensure!(old != current);
+            view.update(cx, |v, w, cx| v.confirm_sync(old, w, cx))?;
+            ensure!(view.read_with(cx, |v, _| {
+                v.plugins.sync.as_ref().is_some_and(|c| c.id == current)
+            })?);
+        }
+        cancelled = Some(current);
         key(cx, "enter")?;
         ensure!(!peer.snapshot().transfers.iter().any(|t| t.is_plugin()));
         if !send {
