@@ -2,6 +2,7 @@
 use super::*;
 use synra_host::{PluginAction, view::Component};
 mod file;
+mod picker;
 mod sync;
 
 pub(super) async fn run(
@@ -149,7 +150,11 @@ pub(super) async fn run(
             println!(
                 "OK: duplicate open reuses one native window, resume invalidates old controls"
             );
-            key(cx, "escape")?;
+            if picker::enabled() {
+                picker::close_during_pick(main, view, cx, &click).await?;
+            } else {
+                key(cx, "escape")?;
+            }
         } else {
             forget_target(view, peer.snapshot().local_id, cx).await?;
             check(cx, 0)?;

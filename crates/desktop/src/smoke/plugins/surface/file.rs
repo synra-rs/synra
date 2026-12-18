@@ -1,4 +1,4 @@
-//! Only the OS picker is replaced. Exercise the guest, trusted panel and peer consent.
+//! Exercise the guest, trusted panel and peer consent, optionally through Windows.
 use super::*;
 use synra_host::{Host, TransferAction, TransferState};
 
@@ -10,7 +10,12 @@ pub(super) async fn run(
     click: impl Fn(&mut AsyncApp, usize) -> Result<()>,
     key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = if picker::enabled() {
+        picker::dismissals(view, cx, &click).await?;
+        tempfile::tempdir_in(picker::output()?)?
+    } else {
+        tempfile::tempdir()?
+    };
     let name = "旅行清单.txt";
     let path = dir.path().join(name);
     let contents = "车票、充电器、雨伞";
@@ -24,10 +29,19 @@ pub(super) async fn run(
     ] {
         view.update(cx, |v, w, cx| {
             v.focus_page(w, cx);
-            v.plugins.smoke_selection = Some(path.clone());
+            if !picker::enabled() || !matches!(step, Decision::Send) {
+                v.plugins.smoke_selection = Some(path.clone());
+            }
         })?;
         click(cx, 4)?;
+        ensure!(
+            view.read_with(cx, |v, _| v.plugins.busy())?,
+            "file action was not dispatched"
+        );
         ready(view, cx, "file dialog", |_| true).await?;
+        if picker::enabled() {
+            view.update(cx, |v, _, cx| v.guest_activity(true, cx))?;
+        }
         let current = view
             .read_with(cx, |v, _| {
                 v.plugins

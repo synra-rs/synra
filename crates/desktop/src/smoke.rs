@@ -96,7 +96,9 @@ async fn prepare(handle: WindowHandle<Workspace>, cx: &mut AsyncApp) -> Result<(
             .timer(Duration::from_millis(10))
             .await;
     }
-    anyhow::bail!("timed out preparing the hidden viewport")
+    let loading = handle.read_with(cx, |view, _| view.loading())?;
+    let viewport = window.update(cx, |_, w, _| w.viewport_size())?;
+    anyhow::bail!("timed out preparing the hidden viewport: {viewport:?}, loading={loading}")
 }
 
 pub async fn run(

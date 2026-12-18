@@ -4,10 +4,18 @@ use anyhow::{Result, ensure};
 use gpui::AsyncApp;
 use synra_host::{FileChoice, FileRequest, RequestId};
 
+fn expired_message(lang: synra_host::Language) -> &'static str {
+    lang.text(
+        "文件选择已过期，请刷新页面后重试",
+        "Selection expired. Refresh the page and try again.",
+    )
+}
+
 async fn choose(
     cx: &mut AsyncApp,
     request: FileRequest,
     #[cfg(feature = "smoke")] fixture: Option<PathBuf>,
+    #[cfg(feature = "smoke")] limit: Option<std::time::Duration>,
 ) -> Result<Option<FileChoice>> {
     let lang = cx.update(|cx| crate::language::language(cx));
     let dialog = cx
@@ -22,6 +30,14 @@ async fn choose(
             .await
             .map(Some);
     }
+    let remaining = dialog.remaining();
+    #[cfg(feature = "smoke")]
+    let remaining = remaining.min(limit.unwrap_or(remaining));
+    let expired = || anyhow::anyhow!(expired_message(lang));
+    if remaining.is_zero() {
+        return Err(expired());
+    }
+    let timer = cx.background_executor().timer(remaining);
     let picker = cx.update(|cx| {
         cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -30,10 +46,21 @@ async fn choose(
             prompt: Some(lang.text("选择文件", "Choose file").into()),
         })
     });
-    let Some(mut paths): Option<Vec<PathBuf>> = picker
-        .await
-        .map_err(|_| anyhow::anyhow!(lang.text("文件选择器已关闭", "File picker closed")))??
-    else {
+    // Dropping the GPUI receiver cancels a queued or visible Windows dialog.
+    // The host checks the same deadline again before opening the selected path.
+    let picked = futures_lite::future::or(
+        async move {
+            picker
+                .await
+                .map_err(|_| anyhow::anyhow!(lang.text("文件选择器已关闭", "File picker closed")))?
+        },
+        async {
+            timer.await;
+            Err(expired())
+        },
+    )
+    .await?;
+    let Some(mut paths): Option<Vec<PathBuf>> = picked else {
         return Ok(None);
     };
     ensure!(
@@ -55,6 +82,8 @@ impl Workspace {
         }
         #[cfg(feature = "smoke")]
         let fixture = self.plugins.smoke_selection.take();
+        #[cfg(feature = "smoke")]
+        let limit = self.plugins.smoke_picker_limit.take();
         self.plugins.page_request = Some(cx.spawn(async move |weak, cx| {
             // A file request has already consumed this activation.
             let choice = choose(
@@ -62,6 +91,8 @@ impl Workspace {
                 request,
                 #[cfg(feature = "smoke")]
                 fixture,
+                #[cfg(feature = "smoke")]
+                limit,
             )
             .await;
             let _ = weak.update(cx, |this, cx| {
@@ -101,13 +132,7 @@ impl Workspace {
                 if Confirmation::claim(&mut this.plugins.file, id).is_none() {
                     return;
                 }
-                this.plugins.error = Some(
-                    lang.text(
-                        "文件选择已过期，请刷新页面后重试",
-                        "Selection expired. Refresh the page and try again.",
-                    )
-                    .into(),
-                );
+                this.plugins.error = Some(expired_message(lang).into());
                 cx.notify();
             },
         ));

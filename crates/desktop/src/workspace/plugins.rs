@@ -26,6 +26,8 @@ pub(crate) struct Panel {
     pub file: Option<Confirmation<synra_host::FileChoice>>,
     #[cfg(feature = "smoke")]
     pub smoke_selection: Option<PathBuf>,
+    #[cfg(feature = "smoke")]
+    pub smoke_picker_limit: Option<std::time::Duration>,
     page_request: Option<Task<()>>,
     page_watch: Option<Task<()>>,
     deferred_refresh: bool,

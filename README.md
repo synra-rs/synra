@@ -191,7 +191,9 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 
 `check` 和 `requestSync` 用例验证异步检查及请求宿主确认。覆盖切换目标、失权、超时、用户拒收、磁盘篡改、签名校验、送达后单独安装和授权。`--smoke-pair` 还通过真实 GPUI 窗口测试键盘选设备、取消和重新确认。
 
-`sendFile`、`fileStatus`、`cancelFile` 用例通过真实 SDK 组件和回环连接验证传输、取消和隔离。用 `SYNRA_ROUNDTRIP_WASM` 指向重建的测试组件运行 `--smoke-pair`，可验证键盘选择文件、Esc 取消、确认发送、接收后自动显示回执、页面恢复和解除配对后移除目标。隔离夹具额外声明设备变更订阅，以临时文件代替系统选框的返回值。
+`sendFile`、`fileStatus`、`cancelFile` 用例通过真实 SDK 组件和回环连接验证传输、取消和隔离。用 `SYNRA_ROUNDTRIP_WASM` 指向重建的测试组件运行 `--smoke-pair`，可验证键盘选择文件、Esc 取消、确认发送、接收后自动显示回执、页面恢复和解除配对后移除目标。隔离夹具额外声明设备变更订阅，默认以临时文件代替系统选框的返回值。
+
+在 Windows 图形会话中用 PowerShell 7.4 或更高版本运行 `.\scripts\roundtrip.ps1 -GuestOnly`，再运行 `.\scripts\windows-picker.ps1`。脚本会构建测试版桌面端并打开四次真实系统文件选择器。它通过 Windows UI 自动化操作测试进程自己的选框，请等待脚本结束。覆盖取消、等待超时、选取临时文件并核对回执，以及选框打开时关闭插件窗并重开。日志与 GPUI 截图保存在 `target/picker-<GUID>`。只有超时场景将选框等待缩短为 4 秒，正常选择与确认共用 120 秒。
 
 运行 `.\scripts\measure-plugin.ps1 -Samples 20` 测量 Release 宿主。每次启动独立测试进程，使用全新资料，依次记录审核到安装、授权到激活、停用后重新启用三段耗时。各段计到宿主发布对应状态，包含等待快照的时间，排除外部构建、设备配对和人工操作。输出 `target/plugin-*.csv`，含组件摘要与每次耗时，单位为毫秒。该测试使用无窗口宿主。
 
