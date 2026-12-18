@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        if (savedInstanceState == null) plugins.external.receive(intent)
+        if (savedInstanceState == null) receive(intent)
         allowed = canDiscover()
         setContent {
             val screen by model.screen.collectAsStateWithLifecycle()
@@ -52,7 +52,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        plugins.external.receive(intent)
+        receive(intent)
+    }
+
+    private fun receive(intent: Intent) {
+        if (!model.links.receive(intent)) plugins.external.receive(intent)
     }
 
     private fun canDiscover() = Build.VERSION.SDK_INT < 37 ||

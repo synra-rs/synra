@@ -65,6 +65,7 @@ internal fun DeviceNameDialog(home: Home, edit: DeviceNameEdit, model: HomeViewM
             ) {
                 Text("设备 ID", style = MaterialTheme.typography.labelMedium)
                 Text(home.localId, style = MaterialTheme.typography.bodySmall)
+                CopyDeviceLink(home.localId)
                 OutlinedTextField(
                     value = edit.input,
                     onValueChange = { model.updateName(edit, edit.copy(input = it, failed = false)) },

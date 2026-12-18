@@ -27,6 +27,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val owner = getApplication<SynraApplication>()
     private val state = MutableStateFlow(ScreenState())
     val screen = state.asStateFlow()
+    internal val links = DeviceLinks()
     private var watch: Job? = null
 
     fun connect() {

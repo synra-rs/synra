@@ -47,6 +47,19 @@ adb -s $serial logcat -d -s SynraStartup
 
 `DeviceTest` 在 API 33 及以上测试本机设置和扫描，另用测试数据检查设备分组、搜索和配对请求变化。Rust 回环测试覆盖另一端看到的新名称、重启保留配对、取消扫描与屏蔽请求校验。
 
+### 用设备链接定位
+
+在「本机设置」点「复制设备链接」。链接仅包含本机设备 ID，分享给可信的人。Android 与 Windows 均使用 `synra://device?id=<设备 ID>`。浏览器或其他应用可能不会打开自定义协议。可将完整 ID 粘贴到已有设备列表的搜索框，完整小写 ID 仅按 ID 匹配。
+
+- 接收方在设备页点「查看链接」。已知设备可点「查看设备」按 ID 筛选，未发现的设备可点「扫描查找」，然后再次查看链接。扫描仍通过局域网发现。链接不会自动发起扫描、配对或解除屏蔽。
+- 配对和名称编辑期间暂不显示入口。插件或收件箱打开时，先返回设备页。只保留最近一条有效链接，重复投递不增加提示，进程结束后需重新打开。忽略时保留原有筛选。链接无法验证身份。
+- 运行 `DeviceLinkTest` 核对链接格式与同名设备。已安装调试版和测试 APK 的专用模拟器可使用下列命令，示例 ID 为测试值。
+
+```powershell
+adb -s $serial shell am instrument -w -e class com.synra.app.DeviceLinkIntentTest com.synra.app.nativepreview.test/androidx.test.runner.AndroidJUnitRunner
+adb -s $serial shell am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "synra://device?id=abcdef01-2345-4678-9abc-123456789abc" -p com.synra.app.nativepreview
+```
+
 ## 从其他应用打开插件包
 
 系统文件管理器或分享面板提供 `application/x-synra` 类型时，可以选择 Synra。支持打开、单个分享和多选分享。发送方需通过 `content://` 提供临时读取权限。若系统只识别为普通二进制文件，请在 Synra 的「插件」页点「导入插件包」自行选择。

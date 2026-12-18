@@ -51,6 +51,15 @@ foreach ($value in 'android.intent.action.VIEW','android.intent.action.SEND','an
         throw "Missing external package entry $value in $apk"
     }
 }
+# The browser entry must stay separate from plugin content URI handling.
+$filters = ($components -join "`n") -split '(?m)^\s*E: intent-filter\b'
+$links = @($filters | Where-Object { $_ -match ':scheme\([^)]+\)="synra"' })
+if ($links.Count -ne 1 -or $links[0] -notmatch ':host\([^)]+\)="device"' -or
+    $links[0] -notmatch '="android\.intent\.action\.VIEW"' -or
+    $links[0] -notmatch '="android\.intent\.category\.BROWSABLE"' -or
+    $links[0] -match ':mimeType\(') {
+    throw "Expected a dedicated synra device link entry in $apk"
+}
 $zip = [IO.Compression.ZipFile]::OpenRead($apk)
 try {
     if ($zip.Entries.FullName -match '\.synra$') { throw "Bundled plugin package found in $apk" }

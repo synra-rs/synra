@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,10 +35,16 @@ internal val Device.group get() = when {
 internal fun filterDevices(devices: List<Device>, group: DeviceGroup, query: String): List<Device> {
     val term = query.trim()
     if (term.isEmpty() && group == DeviceGroup.ALL) return devices
+    // A full canonical ID from a link must never match another device's name.
+    val exact = isDeviceId(term)
     return devices.filter { device ->
         (group == DeviceGroup.ALL || device.group == group) &&
-            (term.isEmpty() || device.name.contains(term, ignoreCase = true) ||
-                device.id.contains(term, ignoreCase = true) || device.platform.contains(term, ignoreCase = true))
+            when {
+                exact -> device.id == term
+                term.isEmpty() -> true
+                else -> device.name.contains(term, ignoreCase = true) ||
+                    device.id.contains(term, ignoreCase = true) || device.platform.contains(term, ignoreCase = true)
+            }
     }
 }
 
@@ -50,7 +57,17 @@ internal fun Devices(home: Home, state: ScreenState, model: HomeViewModel, openF
     val send = { action: DeviceAction, id: String -> model.send(home.epoch, action, id) }
     val pairing = home.pairing
     val ready = !state.sending && pairing == null && state.nameEdit == null
+    val list = rememberLazyListState()
+    if (ready) {
+        DeviceLinkBar(home, model) { id ->
+            group = DeviceGroup.ALL
+            query = id
+            // The search box follows the local card, inbox and scan header.
+            list.requestScrollToItem(3)
+        }
+    }
     LazyColumn(
+        state = list,
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
