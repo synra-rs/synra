@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, path::PathBuf};
 
 use gpui::{Context, PathPromptOptions, Task, Window};
-use synra_host::{PluginAction, PluginCard, PluginKey, PluginLibrary};
+use synra_host::{PluginAction, PluginKey};
 
 use super::{Source, Workspace};
 mod discovery;
@@ -22,7 +22,6 @@ pub(crate) struct Panel {
     page_request: Option<Task<()>>,
     page_watch: Option<Task<()>>,
     deferred_refresh: bool,
-    pub selected: Option<String>,
     pub draft: Option<(PluginKey, BTreeSet<String>)>,
     pub confirm: Option<PluginAction>,
     pub choosing: Option<PluginKey>,
@@ -72,14 +71,6 @@ impl Panel {
             || self.picker.is_some()
             || self.planning.is_some()
             || self.page_request.is_some()
-    }
-
-    pub fn current<'a>(&self, library: &'a PluginLibrary) -> Option<&'a PluginCard> {
-        library
-            .installed
-            .iter()
-            .find(|card| Some(card.key.id.as_str()) == self.selected.as_deref())
-            .or_else(|| library.installed.first())
     }
 }
 
@@ -142,7 +133,7 @@ impl Workspace {
             && token == review.request
         {
             self.plugins.show_installed();
-            self.plugins.selected = Some(review.id.to_string());
+            self.installed.reveal(review.id.to_string(), cx);
         }
         self.plugin_job(move |host| host.manage_plugin(action), cx);
     }
@@ -165,7 +156,7 @@ impl Workspace {
             return;
         }
         self.plugins.show_installed();
-        self.plugins.selected = Some(key.id.to_string());
+        self.installed.reveal(key.id.to_string(), cx);
         let lang = crate::language::language(cx);
         let message = lang.text(
             "下载或校验失败。请核对来源、签名与版本，再重新检查更新。",

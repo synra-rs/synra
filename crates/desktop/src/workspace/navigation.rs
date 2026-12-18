@@ -73,10 +73,15 @@ impl Workspace {
                 .discover
                 .as_ref()
                 .is_some_and(|b| b.field.read(cx).composing()))
+            || (self.page == Page::Plugins && self.installed.composing(window, cx))
             || (devices && self.field.read(cx).composing())
             || self.settings.composing(cx)
             || self.plugins.editors.composing(window, cx)
         {
+            return;
+        }
+        if self.page == Page::Plugins && self.plugin_search_key(event, window, cx) {
+            cx.stop_propagation();
             return;
         }
         match key.key.as_str() {
@@ -105,8 +110,13 @@ impl Workspace {
                 if self.plugins.surface.is_some() {
                     self.plugins.error = None;
                 }
+                let editing = self.plugins.draft.is_some()
+                    || self.plugins.confirm.is_some()
+                    || self.plugins.surface.is_some();
                 self.plugins.clear_draft();
-                self.focus_page(window, cx);
+                if editing || !self.return_to_plugins(window, cx) {
+                    self.focus_page(window, cx);
+                }
                 cx.notify();
             }
             "tab" if key.modifiers.shift => window.focus_prev(cx),

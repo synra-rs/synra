@@ -17,38 +17,38 @@ pub(super) async fn run(
 ) -> Result<()> {
     external::open(view, package, peer, false, cx, &draw, &click).await?;
     draw(cx, "starter-computers.png")?;
-    click(cx, 5)?;
+    click(cx, 3)?;
     ready(view, cx, "Starter selection", |_| true).await?;
     ensure!(
         view.read_with(cx, |v, _| has_text(v, 20, "Pocket"))?,
         "expected a selected computer"
     );
-    click(cx, 6)?;
+    click(cx, 4)?;
     // No manual refresh. A delivered event must wake just the page for its owner.
     until(view, cx, "Starter version response", |v| {
         has_text(v, 21, "对端已响应")
     })
     .await?;
     draw(cx, "starter-result.png")?;
-    click(cx, 7)?;
+    click(cx, 5)?;
     until(view, cx, "Starter unavailable platform", |v| {
         has_text(v, 21, "对端未开放")
     })
     .await?;
     draw(cx, "starter-unavailable.png")?;
-    click(cx, 8)?;
+    click(cx, 6)?;
     ready(view, cx, "Starter links", |_| true).await?;
     ensure!(view.read_with(cx, |v, _| has_text(v, 19, "链接"))?);
     input::run(view, peer, cx, &draw, &click, &key).await?;
-    click(cx, 5)?;
+    click(cx, 3)?;
     ready(view, cx, "Starter change target", |_| true).await?;
     ensure!(view.read_with(cx, |v, _| has_text(v, 4, "选择")
         && !has_text(v, 20, "Pocket")
         && v.plugins.editors.get(26).is_none())?);
     external::remove_peer(view, peer, cx).await?;
-    click(cx, 5)?;
+    click(cx, 3)?;
     ready(view, cx, "Starter reselect", |_| true).await?;
-    click(cx, 6)?;
+    click(cx, 4)?;
     until(view, cx, "Starter awaiting absent guest", |v| {
         has_text(v, 21, "等待对端回执")
     })

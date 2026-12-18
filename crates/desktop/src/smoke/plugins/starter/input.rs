@@ -52,7 +52,7 @@ pub(super) async fn run(
         "unexpected input event"
     );
     draw(cx, "starter-links.png")?;
-    click(cx, 7)?;
+    click(cx, 5)?;
     until(view, cx, "Starter submitted link", |v| {
         !v.plugins.busy() && has_text(v, 21, "对端未开放")
     })

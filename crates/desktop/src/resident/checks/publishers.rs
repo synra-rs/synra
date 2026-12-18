@@ -68,6 +68,7 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
 }
 
 pub(super) async fn install(main: Main, id: String, cx: &mut AsyncApp) -> Result<()> {
+    let target = id.clone();
     let package = cx
         .background_executor()
         .spawn(async move {
@@ -91,7 +92,17 @@ pub(super) async fn install(main: Main, id: String, cx: &mut AsyncApp) -> Result
             .request;
         v.plugin_command(Act::Install(ticket), cx);
     })?;
-    library(main, |p| p.installed.len() == 1, cx).await?;
+    library(
+        main,
+        |p| {
+            p.review.is_none()
+                && p.installed
+                    .iter()
+                    .any(|card| card.key.id.as_str() == target)
+        },
+        cx,
+    )
+    .await?;
     package.0.close()?;
     Ok(())
 }

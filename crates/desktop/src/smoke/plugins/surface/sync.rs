@@ -20,7 +20,7 @@ pub(super) async fn run(
     };
     for send in [false, true] {
         view.update(cx, |v, w, cx| v.focus_page(w, cx))?;
-        click(cx, 8)?;
+        click(cx, 5)?;
         ready(view, cx, "probe peer", |_| true).await?;
         until(view, cx, "automatic missing response", |v| {
             v.plugins
@@ -32,7 +32,7 @@ pub(super) async fn run(
         })
         .await?;
         draw(cx, "view-missing.png")?;
-        click(cx, 9)?;
+        click(cx, 6)?;
         ready(view, cx, "guest sync request", |_| true).await?;
         ensure!(view.read_with(cx, |v, _| {
             v.plugins.sync.as_ref().is_some_and(|plan| {
@@ -49,7 +49,7 @@ pub(super) async fn run(
             ensure!(view.read_with(cx, |v, _| v.plugins.sync.is_none())?);
         }
     }
-    click(cx, 5)?;
+    click(cx, 2)?;
     until(view, cx, "guest plugin offer", |_| offer().is_some()).await?;
     let pending = offer().unwrap();
     ensure!(pending.status == TransferState::Pending && pending.received == 0);

@@ -1,6 +1,7 @@
 //! Opt-in, process-isolated exercise of the Windows event loop and the real host.
 pub(super) mod exit;
 mod incoming;
+mod installed;
 mod language;
 mod packages;
 mod publishers;

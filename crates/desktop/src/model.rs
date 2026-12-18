@@ -1,3 +1,4 @@
+pub(crate) mod installed;
 use std::sync::Arc;
 use synra_host::{DeviceCard, DeviceId};
 

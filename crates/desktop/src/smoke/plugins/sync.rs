@@ -12,13 +12,13 @@ pub(super) async fn run(
 ) -> Result<()> {
     let target = peer.snapshot().local_id;
     for send in [false, true] {
-        click(cx, 3)?;
+        click(cx, 1)?;
         ensure!(
             view.read_with(cx, |v, _| v.plugins.choosing.is_some())?,
             "open sync picker"
         );
         draw(cx, "sync-picker.png")?;
-        click(cx, 3)?;
+        click(cx, 1)?;
         ready(view, cx, "status check", |_| true).await?;
         ensure!(
             view.read_with(cx, |v, _| v
@@ -36,7 +36,7 @@ pub(super) async fn run(
             ensure!(view.read_with(cx, |v, _| v.plugins.sync.is_none())?);
         }
     }
-    click(cx, 4)?;
+    click(cx, 2)?;
     until(view, cx, "waiting for plugin offer", |v| {
         v.plugins.error.is_some()
             || peer

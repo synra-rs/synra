@@ -117,6 +117,7 @@ impl CapabilityKind {
 #[derive(Debug, Clone)]
 pub struct PluginCard {
     pub key: PluginKey,
+    pub description: Option<String>,
     pub title: String,
     pub version: String,
     pub source: Option<String>,
@@ -220,6 +221,7 @@ impl Manager {
                     revision: auth.authority.revision,
                 },
                 title: row.plugin_id,
+                description: None,
                 version: String::new(),
                 source: source(&directory),
                 directory,
@@ -250,6 +252,7 @@ impl Manager {
                         });
                     }
                     card.title = manifest.title;
+                    card.description = manifest.description;
                     card.publisher = manifest.publisher.id;
                 }
                 Err(error) => card.failure = Some(error.to_string()),

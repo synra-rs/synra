@@ -172,6 +172,13 @@ impl Workspace {
             .as_ref()
             .is_some_and(|(key, _)| key == &card.key);
         let mut body = section(format!("plugin-info-{}-{editing}", card.key.id))
+            .when_some(card.description.as_deref(), |el, description| {
+                el.child(
+                    ui.caption(description.to_owned())
+                        .max_h(px(66.))
+                        .overflow_hidden(),
+                )
+            })
             .child(signature(
                 lang,
                 ui,

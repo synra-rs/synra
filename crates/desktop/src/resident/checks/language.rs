@@ -53,6 +53,7 @@ pub(super) async fn keyboard(main: Main, cx: &mut AsyncApp) -> Result<()> {
     super::system::exercise(main, cx).await?;
     super::publishers::exercise(main, cx).await?;
     super::updates::exercise(main, cx).await?;
+    super::installed::exercise(main, cx).await?;
     main.update(cx, |v, w, cx| v.open_diagnostics(w, cx))?;
     capture(main, "diagnostics-en.png", cx)?;
     main.update(cx, |_, w, _| w.resize(original))?;

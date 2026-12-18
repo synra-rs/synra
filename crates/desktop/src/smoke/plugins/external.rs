@@ -108,7 +108,7 @@ pub(super) async fn open(
         p.installed.first().is_some_and(|c| c.active)
     })
     .await?;
-    click(cx, 3)?;
+    click(cx, 1)?;
     ready(view, cx, "plugin open", |_| true).await?;
 
     Ok(())

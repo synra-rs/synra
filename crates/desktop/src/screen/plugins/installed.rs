@@ -1,0 +1,213 @@
+use super::*;
+use crate::model::installed::Filter;
+use gpui::{Role, uniform_list};
+
+impl Workspace {
+    pub(super) fn plugin_list(&self, library: &PluginLibrary, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
+        let ui = current(cx);
+        let busy = self.plugins.busy();
+        let discovering = self.plugins.discovering();
+        let total = library.installed.len();
+        let count = self.installed.index.len();
+        let summary = if count == total {
+            crate::localized!(lang, "已安装 {total} 个", "{total} installed")
+        } else {
+            crate::localized!(lang, "{count} / {total} 个", "{count} of {total}")
+        };
+        let mut area = panel(ui)
+            .w(px(300.))
+            .flex_none()
+            .p(px(18.))
+            .gap(px(12.))
+            .child(
+                row()
+                    .justify_between()
+                    .child(title(ui, lang.text("插件", "Plugins")))
+                    .child(ui.caption(summary)),
+            );
+        if !library.ready {
+            return area;
+        }
+        if let Some(review) = &library.review {
+            let kind = if review.previous.is_some() {
+                lang.text(
+                    "升级前请核对版本和权限。",
+                    "Check the version and permissions before upgrading.",
+                )
+            } else {
+                lang.text(
+                    "安装后还需单独授权和启用。",
+                    "You can review access and enable the plugin after installing.",
+                )
+            };
+            return area
+                .child(ui.text(review.id.to_string()).truncate())
+                .child(ui.caption(kind));
+        }
+        if busy {
+            return area
+                .child(ui.caption(lang.text("正在处理插件请求…", "Working on plugin request…")))
+                .child(self.installed_rows(cx));
+        }
+        if !self.live.recovery.plugins_paused() {
+            let pick = ui
+                .button(
+                    "pick-package",
+                    lang.text("选择插件包", "Choose package"),
+                    ButtonStyle::Quiet,
+                )
+                .on_click(cx.listener(|this, _, w, cx| this.choose_plugin(w, cx)));
+            let toggle = ui
+                .button(
+                    "discover-plugins",
+                    if discovering {
+                        lang.text("返回已安装", "Installed")
+                    } else {
+                        lang.text("发现插件", "Discover")
+                    },
+                    ButtonStyle::Selected,
+                )
+                .on_click(cx.listener(|this, _, w, cx| this.toggle_discovery(w, cx)));
+            area = area.child(row().gap(px(6.)).child(pick.flex_1()).child(toggle));
+        }
+        if discovering && total == 0 {
+            return area.child(ui.caption(lang.text(
+                "也可以直接选择本地 .synra 包。",
+                "You can also choose a local .synra package.",
+            )));
+        }
+        if discovering {
+            return area
+                .child(ui.caption(lang.text(
+                    "选择已安装插件可返回详情，当前查询会保留。",
+                    "Select an installed plugin to see its details. Your search will be kept.",
+                )))
+                .child(self.installed_rows(cx));
+        }
+        area.child(self.installed.field.clone())
+            .child(self.installed_filters(cx))
+            .child(self.installed_rows(cx))
+            .child(ui.caption(lang.text("Ctrl+F 搜索 · ↑↓ 选择", "Ctrl+F Search · ↑↓ Select")))
+    }
+
+    fn installed_filters(&self, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
+        let ui = current(cx);
+        let filters = [
+            (Filter::All, lang.text("全部", "All")),
+            (Filter::Pending, lang.text("待授权", "Pending")),
+            (Filter::Active, lang.text("运行中", "Active")),
+        ];
+        row().gap(px(4.)).children(filters.map(|(filter, label)| {
+            ui.button(label, label, option(self.installed.index.filter == filter))
+                .on_click(cx.listener(move |this, _, w, cx| this.filter_installed(filter, w, cx)))
+        }))
+    }
+
+    fn installed_rows(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let lang = crate::language::language(cx);
+        let ui = current(cx);
+        let len = self.installed.index.len();
+        let enabled = !self.plugins.busy() && (len > 0 || !self.plugins.discovering());
+        let list = uniform_list(
+            "installed-plugins",
+            len,
+            cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
+                let Some(snapshot) = &this.live.snapshot else {
+                    return Vec::new();
+                };
+                range
+                    .filter_map(|i| {
+                        this.installed
+                            .index
+                            .at(i, &snapshot.plugins)
+                            .map(|card| this.installed_row(card, cx))
+                    })
+                    .collect()
+            }),
+        )
+        .track_scroll(&self.installed.scroll)
+        .size_full();
+        div()
+            .id("installed-list")
+            .role(Role::ListBox)
+            .aria_label(lang.text("已安装插件", "Installed plugins"))
+            .when(enabled, |el| el.track_focus(&self.installed.list))
+            .flex_1()
+            .min_h_0()
+            .border_1()
+            .border_color(rgb(ui.surface))
+            .focus_visible(|s| s.border_color(rgb(ui.primary)))
+            .rounded(px(10.))
+            .overflow_hidden()
+            .when(len > 0, |el| el.child(list))
+    }
+
+    fn installed_row(&self, card: &PluginCard, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
+        let ui = current(cx);
+        let key = card.key.clone();
+        let selected =
+            !self.plugins.discovering() && self.installed.index.selected(key.id.as_str());
+        let label = format!("{} · {}", card.title, key.id);
+        let item = row()
+            .id(format!("plugin-{}", key.id))
+            .role(Role::ListBoxOption)
+            .aria_label(label)
+            .aria_selected(selected)
+            .size_full()
+            .rounded(px(9.))
+            .gap(px(6.))
+            .px(px(9.))
+            .when(!self.plugins.busy(), |el| el.cursor_pointer())
+            .when(selected, |el| {
+                el.bg(rgb(ui.selected)).aria_active_descendant()
+            })
+            .when(!self.plugins.busy() && !selected, |el| {
+                el.hover(|style| style.bg(rgb(ui.raised)))
+            })
+            .child(
+                column()
+                    .min_w_0()
+                    .flex_1()
+                    .gap(px(3.))
+                    .child(
+                        ui.text(card.title.clone())
+                            .truncate()
+                            .font_weight(FontWeight::SEMIBOLD),
+                    )
+                    .child(ui.caption(key.id.to_string()).truncate()),
+            )
+            .child(state(lang, ui, card))
+            .on_click(cx.listener(move |this, _, w, cx| this.select_installed(&key, w, cx)));
+        div().h(px(64.)).pb(px(5.)).child(item)
+    }
+
+    pub(super) fn no_selection(&self, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
+        let ui = current(cx);
+        let empty = self.installed.index.len() == 0;
+        let message = if empty {
+            lang.text("没有匹配的插件", "No matching plugins")
+        } else {
+            lang.text("请从列表中选择插件", "Select a plugin from the list")
+        };
+        column()
+            .flex_1()
+            .justify_center()
+            .items_center()
+            .gap(px(14.))
+            .child(title(ui, message))
+            .when(empty && !self.plugins.busy(), |el| {
+                el.child(
+                    ui.button(
+                        "reset-plugin-filter",
+                        lang.text("清除筛选", "Clear filters"),
+                        ButtonStyle::Selected,
+                    )
+                    .on_click(cx.listener(|this, _, w, cx| this.reset_installed(w, cx))),
+                )
+            })
+    }
+}

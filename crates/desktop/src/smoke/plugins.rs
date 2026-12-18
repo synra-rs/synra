@@ -43,7 +43,28 @@ pub(super) async fn run(
     draw: impl Fn(&mut AsyncApp, &str) -> Result<()>,
     key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
-    let click = |cx: &mut AsyncApp, steps: usize| super::activate(view, cx, &key, steps);
+    // Walk the sidebar by its list focus, independent of filters and plugin count.
+    // Each scenario counts only the controls in the right pane.
+    let click = |cx: &mut AsyncApp, steps: usize| {
+        let installed = view.read_with(cx, |v, _| {
+            v.page == Page::Plugins
+                && v.live
+                    .snapshot
+                    .as_ref()
+                    .is_some_and(|s| s.plugins.review.is_none())
+        })?;
+        if !installed {
+            return super::activate(view, cx, &key, steps);
+        }
+        view.update(cx, |v, w, cx| v.focus_page(w, cx))?;
+        for _ in 0..12 {
+            key(cx, "tab")?;
+            if view.update(cx, |v, w, _| v.installed.list.is_focused(w))? {
+                return super::activate(view, cx, &key, steps);
+            }
+        }
+        anyhow::bail!("installed list was not reachable by Tab")
+    };
     key(cx, "ctrl-3")?;
     ensure!(
         view.read_with(cx, |v, _| v.page == Page::Plugins)?,
@@ -92,12 +113,12 @@ pub(super) async fn run(
     })
     .await?;
     draw(cx, "installed.png")?;
-    click(cx, 4)?;
+    click(cx, 2)?;
     ensure!(
         view.read_with(cx, |v, _| v.plugins.draft.is_some())?,
         "open consent editor"
     );
-    click(cx, 3)?;
+    click(cx, 1)?;
     ensure!(
         view.read_with(cx, |v, _| v
             .plugins
@@ -107,7 +128,7 @@ pub(super) async fn run(
         "toggle"
     );
     draw(cx, "consent.png")?;
-    click(cx, 2)?;
+    click(cx, 3)?;
     ready(view, cx, "save consent", |p| {
         p.installed
             .first()
@@ -115,7 +136,7 @@ pub(super) async fn run(
     })
     .await?;
     draw(cx, "approved.png")?;
-    click(cx, 6)?;
+    click(cx, 4)?;
     ready(view, cx, "Wasm activation", |p| {
         p.installed.first().is_some_and(|c| c.active)
     })
@@ -123,12 +144,12 @@ pub(super) async fn run(
     draw(cx, "active.png")?;
     sync::run(view, peer, cx, &draw, &click, &key).await?;
     receive::run(view, peer.clone(), cx, &draw, &click, &key).await?;
-    click(cx, 4)?;
+    click(cx, 2)?;
     ensure!(
         view.read_with(cx, |v, _| v.plugins.confirm.is_some())?,
         "revoke prompt"
     );
-    click(cx, 4)?;
+    click(cx, 2)?;
     ready(view, cx, "revocation", |p| {
         p.installed
             .first()

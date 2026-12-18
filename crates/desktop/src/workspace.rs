@@ -1,4 +1,5 @@
 mod appearance;
+mod installed;
 mod navigation;
 mod plugins;
 #[cfg(windows)]
@@ -42,6 +43,7 @@ pub struct Workspace {
     pub(super) theme: appearance::ThemeState,
     pub(super) settings_focus: FocusHandle,
     pub(super) settings: settings::Settings,
+    pub(super) installed: installed::Search,
     pub(super) plugin_focus: FocusHandle,
     pub(super) plugins: plugins::Panel,
     #[cfg(windows)]
@@ -99,6 +101,7 @@ impl Workspace {
             theme: Default::default(),
             settings_focus: cx.focus_handle().tab_stop(true),
             settings: settings::Settings::default(),
+            installed: installed::Search::new(cx),
             plugin_focus: cx.focus_handle().tab_stop(true),
             plugins: plugins::Panel::default(),
             source,

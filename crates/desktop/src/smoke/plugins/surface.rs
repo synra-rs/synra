@@ -40,7 +40,7 @@ pub(super) async fn run(
     let current = |cx: &AsyncApp| {
         view.read_with(cx, |v, _| {
             let library = &v.live.snapshot.as_ref().unwrap().plugins;
-            v.plugins.current(library).unwrap().clone()
+            v.installed.index.current(library).unwrap().clone()
         })
     };
     let card = current(cx)?;
@@ -58,7 +58,7 @@ pub(super) async fn run(
     .await?;
     draw(cx, "view-detail.png")?;
     for round in 0..2 {
-        click(cx, 4)?;
+        click(cx, 1)?;
         ready(view, cx, "open view", |_| true).await?;
         let check = |cx: &AsyncApp, count| -> Result<()> {
             let expected = Component::Status(format!("已点击 {count} 次").into());
@@ -79,7 +79,7 @@ pub(super) async fn run(
         check(cx, 0)?;
         draw(cx, "view-open.png")?;
         if round == 0 {
-            click(cx, 6)?;
+            click(cx, 3)?;
             ready(view, cx, "activate view button", |_| true).await?;
             check(cx, 1)?;
             draw(cx, "view-clicked.png")?;

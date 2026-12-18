@@ -84,6 +84,7 @@ impl Workspace {
             cx.set_global(Current(next));
             self.field
                 .update(cx, |field, cx| field.set_label(search_label(next), cx));
+            self.installed.relabel(next, cx);
             if let Some(editor) = &self.settings.editor {
                 editor.field.update(cx, |field, cx| {
                     field.set_label(next.text("本机名称", "Device name"), cx)

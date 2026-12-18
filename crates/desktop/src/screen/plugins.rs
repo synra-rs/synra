@@ -4,6 +4,7 @@ pub(super) use decisions::{cancel, publisher_message};
 mod detail;
 mod discovery;
 mod file;
+mod installed;
 mod permissions;
 mod surface;
 mod sync;
@@ -142,7 +143,7 @@ impl Workspace {
             area = area.child(self.sync_panel(snapshot, key, cx));
         } else if self.plugins.discovering() && !self.live.recovery.plugins_paused() {
             area = area.child(self.discovery(library, cx));
-        } else if let Some(card) = self.plugins.current(library) {
+        } else if let Some(card) = self.installed.index.current(library) {
             if let Some(page) = &self.plugins.surface
                 && card.key == *page.key()
                 && card.active
@@ -156,6 +157,8 @@ impl Workspace {
             } else {
                 area = area.child(self.plugin_detail(card, cx));
             }
+        } else if !library.installed.is_empty() || self.installed.index.filtered() {
+            area = area.child(self.no_selection(cx));
         } else {
             area = area.child(empty(lang, ui, self.live.recovery.plugins_paused()));
         }
@@ -166,100 +169,6 @@ impl Workspace {
             .gap(px(18.))
             .child(self.plugin_list(library, cx))
             .child(area)
-    }
-
-    fn plugin_list(&self, library: &PluginLibrary, cx: &mut Context<Self>) -> Div {
-        let lang = crate::language::language(cx);
-        let ui = current(cx);
-        let busy = self.plugins.busy();
-        let selected = self.plugins.current(library).map(|card| &card.key);
-        let rows = column()
-            .id("installed-plugins")
-            .min_h_0()
-            .flex_1()
-            .overflow_y_scroll()
-            .gap(px(10.))
-            .children(library.installed.iter().map(|card| {
-                let id = card.key.id.to_string();
-                let current = !self.plugins.discovering()
-                    && Some(&card.key) == selected
-                    && library.review.is_none();
-                let style = if library.review.is_some() || busy {
-                    ButtonStyle::Disabled
-                } else {
-                    option(current)
-                };
-                let item = ui
-                    .button(format!("plugin-{id}"), card.title.clone(), style)
-                    .justify_start()
-                    .overflow_hidden()
-                    .flex_1()
-                    .min_w_0()
-                    .aria_label(format!("{} · {id}", card.title));
-                row()
-                    .flex_none()
-                    .gap(px(6.))
-                    .child(item.when(!busy && library.review.is_none(), |el| {
-                        el.on_click(cx.listener(move |this, _, window, cx| {
-                            this.focus_page(window, cx);
-                            this.plugins.show_installed();
-                            this.plugins.selected = Some(id.clone());
-                            this.plugins.clear_draft();
-                            this.plugins.error = None;
-                            cx.notify();
-                        }))
-                    }))
-                    .child(state(lang, ui, card))
-            }));
-        panel(ui)
-            .w(px(300.))
-            .flex_none()
-            .p(px(20.))
-            .gap(px(16.))
-            .child(
-                row()
-                    .justify_between()
-                    .child(title(ui, lang.text("插件", "Plugins")))
-                    .child(ui.caption(crate::localized!(
-                        lang,
-                        "已安装 {} 个",
-                        "{} installed",
-                        library.installed.len()
-                    ))),
-            )
-            .when(
-                !self.live.recovery.plugins_paused()
-                    && !busy
-                    && library.ready
-                    && library.review.is_none(),
-                |el| {
-                    el.child(
-                        ui.button(
-                            "pick-package",
-                            lang.text("选择插件包", "Choose package"),
-                            option(!self.plugins.discovering()),
-                        )
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.choose_plugin(window, cx)),
-                        ),
-                    )
-                    .child(
-                        ui.button(
-                            "discover-plugins",
-                            lang.text("发现插件", "Discover plugins"),
-                            option(self.plugins.discovering()),
-                        )
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.open_discovery(window, cx)),
-                        ),
-                    )
-                },
-            )
-            .when(busy, |el| {
-                el.child(ui.caption(lang.text("正在处理插件请求…", "Working on plugin request…")))
-            })
-            .child(rows)
-            .child(ui.caption(lang.text("本地安装 · .synra", "Local package · .synra")))
     }
 }
 

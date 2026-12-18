@@ -21,7 +21,7 @@ pub(super) async fn run(
             v.focus_page(w, cx);
             v.plugins.smoke_selection = Some(path.clone());
         })?;
-        click(cx, 7)?;
+        click(cx, 4)?;
         ready(view, cx, "file dialog", |_| true).await?;
         ensure!(
             view.read_with(cx, |v, _| v
@@ -47,8 +47,8 @@ pub(super) async fn run(
             ensure!(view.read_with(cx, |v, _| v.plugins.file.is_none())?);
         }
     }
-    // Package chooser, two installed plugins, cancel, then confirm.
-    click(cx, 5)?;
+    // Cancel, then confirm.
+    click(cx, 2)?;
     ready(view, cx, "confirm file", |_| true).await?;
     ensure!(view.read_with(cx, |v, _| v.plugins.file.is_none())?);
     until(view, cx, "file offer", |_| {
@@ -91,7 +91,7 @@ pub(super) async fn run(
     .await?;
     draw(cx, "view-receipt.png")?;
     println!("OK: guest file confirmation, byte comparison and automatic receipt");
-    click(cx, 4)?;
+    click(cx, 1)?;
     ready(view, cx, "manual refresh after receipt", |_| true).await?;
     Ok(())
 }

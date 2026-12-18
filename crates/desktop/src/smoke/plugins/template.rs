@@ -48,7 +48,7 @@ pub(super) async fn run(
     let current = |cx: &AsyncApp| {
         view.read_with(cx, |v, _| {
             let library = &v.live.snapshot.as_ref().unwrap().plugins;
-            v.plugins.current(library).unwrap().key.clone()
+            v.installed.index.current(library).unwrap().key.clone()
         })
     };
     for granted in [false, true] {
@@ -67,14 +67,14 @@ pub(super) async fn run(
             p.installed.first().is_some_and(|c| c.active)
         })
         .await?;
-        // Choose file, installed guest, revoke key, trust key, then open.
-        click(cx, 5)?;
+        // Revoke key, trust key, then open.
+        click(cx, 3)?;
         ready(view, cx, "open native template", |_| true).await?;
         check(view, cx, granted, 0)?;
-        click(cx, 5)?;
+        click(cx, 3)?;
         ready(view, cx, "increment template", |_| true).await?;
         check(view, cx, granted, 1)?;
-        click(cx, 3)?;
+        click(cx, 1)?;
         ready(view, cx, "reread template", |_| true).await?;
         check(view, cx, granted, 1)?;
         draw(

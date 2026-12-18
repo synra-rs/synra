@@ -43,7 +43,9 @@ impl Workspace {
         self.plugins.clear_draft();
         self.plugins.error = None;
         let browser = self.plugins.discover.get_or_insert_with(|| {
-            let field = cx.new(|cx| TextField::entry("@scope/name", Discovery::LIMIT, cx));
+            let field = cx.new(|cx| {
+                TextField::entry("@scope/name", Discovery::LIMIT, cx).preserve_on_escape()
+            });
             Browser {
                 open: true,
                 _watch: cx.observe(&field, |this, _, cx| {
