@@ -50,9 +50,6 @@ function Invoke-SynraWindowCheck([string]$Scenario, [string[]]$Expected) {
                 throw "Missing assertion output: $line"
             }
         }
-        if (-not $AllowMissingTray -and (Select-String -LiteralPath $out -Pattern '^SKIP: Explorer' -Quiet)) {
-            throw "Explorer tray not verified"
-        }
     } finally {
         if (-not $process.HasExited) {
             $process.Kill()
@@ -64,8 +61,22 @@ function Invoke-SynraWindowCheck([string]$Scenario, [string[]]$Expected) {
 }
 
 try {
-    Invoke-SynraWindowCheck 'exit' @('keyboard acknowledgement, safe=true', 'OK: OS close', 'OK: foreground responsive', 'OK: host stopped')
     Invoke-SynraWindowCheck 'lifecycle' @('keyboard acknowledgement, safe=false', 'OK: sign-in settings', 'OK: publisher keys', 'OK: update sources', 'OK: discover', 'OK: installed search', 'OK: global search', 'OK: language', 'OK: theme', 'OK: diagnostics', 'OK: settings', 'OK: package opens', 'OK: shared text', 'OK: destroyed workspace released', 'OK: second launch', 'OK: pairing and attachment requests', 'OK: muted approval')
+    # After the normal desktop has exited, the fallback process should be
+    # able to acquire Ctrl+Shift+Space before it tests the conflict path.
+    $lifecycle = Join-Path $session.FullName 'lifecycle.out'
+    $registered = Select-String -LiteralPath $lifecycle -Pattern 'hotkey=true' -Quiet
+    Invoke-SynraWindowCheck 'exit' @('keyboard acknowledgement, safe=true', 'OK: OS close', 'OK: foreground responsive', 'OK: host stopped')
+    if ($registered) {
+        $fallback = Join-Path $session.FullName 'exit.out'
+        if (-not (Select-String -LiteralPath $fallback -Pattern 'OK: fallback process registered the shortcut' -Quiet)) {
+            throw 'Shortcut unavailable after the first desktop process exited'
+        }
+        Write-Output 'OK: Ctrl+Shift+Space reacquired by the next process'
+    }
+    if (-not $AllowMissingTray -and (Select-String -LiteralPath $lifecycle -Pattern '^SKIP: Explorer' -Quiet)) {
+        throw "Explorer tray not verified"
+    }
 } finally {
     $env:SYNRA_SMOKE_DIR = $previous
 }

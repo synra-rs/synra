@@ -46,6 +46,14 @@ impl Callbacks {
         }
     }
 
+    fn icon(&self, id: &TrayIconId) {
+        // Keep the binding stable through dispatch, just like menu clicks.
+        let routes = self.routes.lock();
+        if routes.as_ref().is_some_and(|route| route.icon == id) {
+            self.signals.show();
+        }
+    }
+
     fn install(self: &Arc<Self>, key: HotKey) {
         // These are process-wide OnceCells. They must not retain a menu or the app.
         let target = Arc::downgrade(self);
@@ -63,9 +71,8 @@ impl Callbacks {
                 ..
             } = event
                 && let Some(target) = target.upgrade()
-                && target.routes.lock().as_ref().is_some_and(|r| r.icon == id)
             {
-                target.signals.show();
+                target.icon(&id);
             }
         }));
         let target = Arc::downgrade(self);
@@ -81,34 +88,4 @@ impl Callbacks {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tray_icon::{TrayIconBuilder, menu::MenuItem};
-
-    fn route() -> Routes {
-        Routes {
-            icon: TrayIconBuilder::new().id().clone(),
-            show: MenuItem::new("show", true, None).id().clone(),
-            quit: MenuItem::new("quit", true, None).id().clone(),
-        }
-    }
-
-    #[test]
-    fn stale_menu_ids_are_inert_and_accepted_quit_survives_rebuild() {
-        let (signals, queue) = Signals::new();
-        let old = route();
-        let new = route();
-        let callbacks = Callbacks {
-            signals,
-            routes: Mutex::new(Some(new.clone())),
-        };
-        callbacks.menu(&old.show);
-        callbacks.menu(&old.quit);
-        assert!(queue.is_empty() && !queue.is_closed());
-        callbacks.menu(&new.show);
-        assert!(queue.is_full());
-        callbacks.menu(&new.quit);
-        callbacks.bind(Some(route()));
-        assert!(queue.is_closed());
-    }
-}
+mod tests;

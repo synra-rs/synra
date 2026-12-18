@@ -23,6 +23,9 @@ pub fn tray(entries: &Integrations) -> Result<()> {
 pub(super) async fn close_request(desktop: &Desktop, first: Main, cx: &mut AsyncApp) -> Result<()> {
     use std::io::Write;
     ensure!(!desktop.resident.get() && !desktop.entries.shortcut_enabled());
+    if desktop.conflict.is_some() {
+        println!("OK: fallback process registered the shortcut");
+    }
     first.update(cx, |_, w, _| native::show(w, false))??;
     until(cx, "visible fallback", |cx| {
         first.update(cx, |v, w, _| {

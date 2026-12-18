@@ -13,7 +13,7 @@ use global_hotkey::{
     hotkey::{Code, HotKey, Modifiers},
 };
 use tray_icon::{
-    Icon, TrayIcon, TrayIconBuilder,
+    Icon, TrayIcon, TrayIconBuilder, TrayIconId,
     menu::{Menu, MenuItem},
 };
 
@@ -62,18 +62,14 @@ impl Integrations {
 
     pub fn rebuild(&self) -> Result<()> {
         self.clear();
-        let (menu, show, quit) = make_menu(self.language.get())?;
-        let builder = TrayIconBuilder::new()
+        let builder = TrayIconBuilder::new();
+        let (menu, routes) = make_menu(self.language.get(), builder.id())?;
+        let builder = builder
             .with_guid(self.tray_id.as_u128())
             .with_icon(icon()?)
             .with_tooltip("Synra")
             .with_menu_on_left_click(false)
             .with_menu(Box::new(menu));
-        let routes = Routes {
-            icon: builder.id().clone(),
-            show,
-            quit,
-        };
         let tray = builder.build()?;
         // The backend may succeed without Explorer and wait for TaskbarCreated.
         // Confirm the shell actually knows us before enabling close-to-tray.
@@ -88,14 +84,10 @@ impl Integrations {
             return Ok(());
         }
         if let Some(tray) = self.tray.borrow().as_ref() {
-            let (menu, show, quit) = make_menu(language)?;
+            let (menu, routes) = make_menu(language, tray.id())?;
             self.callbacks.bind(None);
             tray.set_menu(Some(Box::new(menu)));
-            self.callbacks.bind(Some(Routes {
-                icon: tray.id().clone(),
-                show,
-                quit,
-            }));
+            self.callbacks.bind(Some(routes));
         }
         self.language.set(language);
         Ok(())
@@ -114,14 +106,17 @@ impl Integrations {
     }
 }
 
-fn make_menu(
-    language: Language,
-) -> Result<(Menu, tray_icon::menu::MenuId, tray_icon::menu::MenuId)> {
+fn make_menu(language: Language, icon: &TrayIconId) -> Result<(Menu, Routes)> {
     let menu = Menu::new();
     let show = MenuItem::new(language.text("显示 Synra", "Show Synra"), true, None);
     let quit = MenuItem::new(language.text("退出 Synra", "Quit Synra"), true, None);
     menu.append_items(&[&show, &quit])?;
-    Ok((menu, show.id().clone(), quit.id().clone()))
+    let routes = Routes {
+        icon: icon.clone(),
+        show: show.id().clone(),
+        quit: quit.id().clone(),
+    };
+    Ok((menu, routes))
 }
 
 fn verify(tray: &TrayIcon, id: uuid::Uuid) -> Result<()> {
