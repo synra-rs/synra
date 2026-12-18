@@ -151,7 +151,11 @@ impl Panel {
             }
             live.page.observe().map_err(|_| MobileError::Stale)?
         };
-        let update = pending.await;
+        let update = self
+            .changes
+            .while_active(pending)
+            .await
+            .ok_or(MobileError::Stale)?;
         let mut guard = self.current.lock();
         let live = guard.as_mut().ok_or(MobileError::Stale)?;
         if live.file.is_some()

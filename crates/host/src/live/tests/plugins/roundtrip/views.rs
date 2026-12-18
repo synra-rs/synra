@@ -69,6 +69,43 @@ fn the_component_owns_state_and_a_click_can_only_target_its_current_frame() -> R
 
 #[test]
 #[ignore = "requires scripts/roundtrip.ps1"]
+fn revocation_beats_a_same_revision_read_and_cannot_target_the_next_page() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "same-revision"))?;
+    let installed = install(&host, &prepare(dir.path())?)?;
+    let active = run(&host, installed, "none")?;
+    let mut page = block_on(host.open_plugin_page(active.key.clone()))?;
+    let old = page.take_changes().unwrap();
+    let click = page.session().unwrap().activation(4).unwrap();
+    assert!(old.belongs_to(&page));
+
+    // Both passive reads return the unchanged counter. Hold their results
+    // until after the host revokes the guest, without requesting a new frame.
+    let late = block_on(page.observe()?);
+    let replay = block_on(page.observe()?);
+    page.request_refresh();
+    host.manage_plugin(Revoke(active.key))?;
+    assert!(page.session().is_none());
+    assert!(page.apply_change(late).is_err());
+    assert!(page.activate(&click).is_err());
+
+    let revoked = card(&host, |p| !p.approved);
+    let resumed = run(&host, revoked, "none")?;
+    let mut next = block_on(host.open_plugin_page(resumed.key))?;
+    assert!(!block_on(old.changed()));
+    assert!(!old.belongs_to(&next));
+    assert!(!next.apply_change(replay)?);
+    assert!(next.activate(&click).is_err());
+    check(&next, 0);
+    let fresh = next.session().unwrap().activation(4).unwrap();
+    let result = block_on(next.activate(&fresh)?);
+    next.apply(result)?;
+    check(&next, 1);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires scripts/roundtrip.ps1"]
 fn an_undeclared_local_binding_refuses_the_first_frame_and_releases_the_guest() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let host = Host::start(profile(&dir, "bindings"))?;

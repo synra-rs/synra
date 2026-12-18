@@ -17,25 +17,51 @@ mod deadline;
 mod tests;
 use deadline::Deadline;
 
-pub struct PageChanges(Receiver<()>, Arc<Deadline>);
+pub struct PageChanges {
+    hints: Receiver<()>,
+    deadline: Arc<Deadline>,
+    // This handle lets a pending read await closure without consuming a refresh hint.
+    wake: Sender<()>,
+}
 
 impl PageChanges {
+    /// A reopened page may have the same plugin key and revision, but a new lease.
+    pub fn belongs_to(&self, page: &super::PluginPage) -> bool {
+        self.wake.same_channel(&page.lease.wake)
+    }
+
+    /// Stop waiting for a timer or background read as soon as this page is revoked.
+    /// Only the wait is cancelled. The worker still owns any accepted guest call.
+    pub async fn while_active<T>(&self, wait: impl Future<Output = T>) -> Option<T> {
+        futures_lite::future::or(
+            async {
+                self.wake.closed().await;
+                None
+            },
+            async {
+                let result = wait.await;
+                (!self.wake.is_closed()).then_some(result)
+            },
+        )
+        .await
+    }
+
     /// False means the lease ended. A true result calls for a fresh, authorized read.
     pub async fn changed(&self) -> bool {
         futures_lite::future::or(
             async {
-                let _ = self.0.recv().await;
+                let _ = self.hints.recv().await;
             },
-            self.1.wait(),
+            self.deadline.wait(),
         )
         .await;
-        !self.0.is_closed()
+        !self.hints.is_closed()
     }
 
     /// After a coalescing delay, a single read covers all hints received so far.
     pub fn coalesce(&self) -> bool {
-        let _ = self.0.try_recv();
-        !self.0.is_closed()
+        let _ = self.hints.try_recv();
+        !self.hints.is_closed()
     }
 }
 
@@ -50,19 +76,34 @@ pub(super) struct Signal {
     discarded: AtomicBool,
 }
 
+impl Drop for Signal {
+    fn drop(&mut self) {
+        // PageChanges owns a sender for closed(), so dropping the lease must
+        // explicitly wake any observer still holding that sender.
+        self.wake.close();
+    }
+}
+
 impl Signal {
     pub(super) fn new() -> (Lease, PageChanges) {
         let (wake, rx) = async_channel::bounded(1);
         let deadline = Arc::new(Deadline::new());
         let lease = Arc::new(Self {
             input: Mutex::new(None),
-            wake,
+            wake: wake.clone(),
             deadline: deadline.clone(),
             active: AtomicBool::new(true),
             visibility: AtomicU64::new(0),
             discarded: AtomicBool::new(false),
         });
-        (lease, PageChanges(rx, deadline))
+        (
+            lease,
+            PageChanges {
+                hints: rx,
+                deadline,
+                wake,
+            },
+        )
     }
 
     pub(super) fn refresh_at(&self, deadline: u64) -> anyhow::Result<()> {

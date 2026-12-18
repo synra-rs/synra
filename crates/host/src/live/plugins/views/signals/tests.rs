@@ -8,12 +8,38 @@ fn resuming_does_not_reauthorize_queued_gestures_or_emit_idle_updates() {
     assert!(!lease.current(visible));
     assert!(!lease.current(lease.generation()));
     lease.dirty();
-    assert!(changes.0.is_empty());
+    assert!(changes.hints.is_empty());
     lease.set_suspended(false);
     assert!(!lease.current(visible));
     assert!(lease.current(lease.generation()));
     lease.close();
     assert!(!lease.current(lease.generation()));
+}
+
+#[test]
+fn closing_interrupts_an_unfinished_read_and_wins_over_a_ready_result() {
+    use smol::future::{block_on, pending, poll_once};
+    use std::pin::pin;
+
+    block_on(async {
+        let (lease, changes) = Signal::new();
+        let mut read = pin!(changes.while_active(pending::<()>()));
+        assert!(poll_once(read.as_mut()).await.is_none());
+        lease.dirty();
+        assert!(poll_once(read.as_mut()).await.is_none());
+        assert_eq!(changes.hints.len(), 1);
+        lease.close();
+        assert_eq!(poll_once(read.as_mut()).await, Some(None));
+        assert_eq!(changes.while_active(async { 42 }).await, None);
+        assert!(!changes.changed().await);
+    });
+}
+
+#[test]
+fn an_abandoned_lease_does_not_keep_a_reader_alive() {
+    let (lease, changes) = Signal::new();
+    drop(lease);
+    assert!(changes.hints.is_closed());
 }
 
 fn key(name: &str, revision: i64) -> PluginKey {
@@ -32,14 +58,14 @@ fn a_burst_keeps_one_hint_and_a_discard_overrides_a_full_queue() {
     for _ in 0..10_000 {
         registry.guest(&owner.id, PluginChange::Updated);
     }
-    assert_eq!(changes.0.len(), 1);
+    assert_eq!(changes.hints.len(), 1);
     assert!(changes.coalesce());
-    assert!(changes.0.is_empty());
+    assert!(changes.hints.is_empty());
     registry.transfer(&owner);
     registry.guest(&owner.id, PluginChange::Discarded);
     assert!(lease.discarded());
     assert!(!lease.active());
-    assert!(changes.0.is_closed());
+    assert!(changes.hints.is_closed());
     assert!(!smol::block_on(changes.changed()));
 }
 
@@ -54,18 +80,18 @@ fn progress_requires_the_current_revision_and_read_grant() {
     registry.guest(&other.id, PluginChange::Updated);
     registry.guest(&other.id, PluginChange::Discarded);
     assert!(lease.active());
-    assert!(changes.0.is_empty());
+    assert!(changes.hints.is_empty());
 
     registry.detach(&owner.id);
     registry.attach(&owner, &lease, true);
     registry.transfer(&key("@acme/example", 8));
     registry.transfer(&other);
-    assert!(changes.0.is_empty());
+    assert!(changes.hints.is_empty());
     registry.transfer(&owner);
-    assert!(changes.0.try_recv().is_ok());
+    assert!(changes.hints.try_recv().is_ok());
     registry.detach(&owner.id);
     registry.transfer(&owner);
-    assert!(changes.0.is_empty());
+    assert!(changes.hints.is_empty());
 }
 
 #[test]

@@ -125,7 +125,9 @@ impl PluginPage {
     ) -> Result<impl Future<Output = PageUpdate> + use<>> {
         ensure!(
             matches!(
-                self.session.view().and_then(|v| v.component(event.node())),
+                self.session()
+                    .and_then(ViewSession::view)
+                    .and_then(|v| v.component(event.node())),
                 Some(crate::view::Component::Button { .. })
             ),
             "此控件需要额外输入"
