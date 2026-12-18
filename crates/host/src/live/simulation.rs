@@ -19,6 +19,8 @@ pub(super) struct Simulation {
     #[cfg(test)]
     pub duplicate_next: AtomicBool,
     #[cfg(test)]
+    pub reject_device_notice: AtomicBool,
+    #[cfg(test)]
     pub input_port: Mutex<Option<u16>>,
 }
 

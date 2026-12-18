@@ -111,3 +111,39 @@ fn recovery_compares_with_the_last_valid_list_even_if_every_peer_was_removed() -
     assert_eq!(db.storage_get(ORIGINAL, "picker")?.as_deref(), Some("{}"));
     Ok(())
 }
+
+#[test]
+#[ignore = "requires the SDK guest built by scripts/roundtrip.ps1"]
+fn a_refused_local_hint_recovers_on_a_quiet_host_without_another_snapshot() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let config = profile(&dir, "quiet");
+    let database = config.directory.join(DB_FILE_NAME);
+    let host = Host::start(config)?;
+    run(&host, install(&host, &watcher(dir.path())?)?, "none")?;
+    let state = host.running.lock().as_ref().unwrap().state.clone();
+    let db = SynraDb::open(&database)?;
+    let phone = devices::peer("android");
+    db.pair_device(&phone)?;
+    // Inject only a single queue refusal. Core handles the next admission
+    // and the real SDK guest must re-read the peer without any window.
+    state
+        .simulation
+        .as_ref()
+        .unwrap()
+        .reject_device_notice
+        .store(true, Ordering::Release);
+    state.invalidate();
+    let changed = wait(&host, |s| s.paired_count == 1);
+    until(&host, |_, events| events.delivered == 1);
+    let cache: Value = serde_json::from_str(&db.storage_get(ORIGINAL, "picker")?.unwrap())?;
+    assert!(cache.get(&phone.device_id).is_some());
+    assert_eq!(host.snapshot().revision, changed.revision);
+    let refusals = host
+        .diagnostics()
+        .after(0)
+        .iter()
+        .filter(|entry| entry.event == Event::DeviceEvent)
+        .count();
+    assert_eq!(refusals, 1);
+    Ok(())
+}

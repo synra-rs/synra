@@ -1,3 +1,5 @@
+mod notices;
+
 use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
@@ -218,12 +220,10 @@ impl Hub {
 }
 
 pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
-    // The empty error screen is never a device snapshot. Keep at most one
-    // comparison point across failed reads or a full notification queue.
-    let mut pending: Option<Arc<Snapshot>> = None;
+    let mut notices = notices::DeviceNotices::default();
     // A change during a read leaves a dirty bit in the single-slot channel.
     // Only this thread assigns revisions. No hub lock is held during I/O.
-    while changes.recv_blocking().is_ok() && !state.stop.is_cancelled() {
+    while notices.wait(state, changes) && !state.stop.is_cancelled() {
         let previous = hub.lock().current.clone();
         let revision = previous.revision + 1;
         if !state.devices_dirty.swap(false, Ordering::AcqRel) {
@@ -241,13 +241,7 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             continue;
         }
         let read = Snapshot::read(state, previous.epoch, revision);
-        let baseline = pending.take().unwrap_or_else(|| previous.clone());
-        let watching = state.events.watches_devices();
-        let changed = read
-            .as_ref()
-            .is_ok_and(|next| watching && baseline.visible_targets().ne(next.visible_targets()));
-        let failed = read.is_err();
-        if failed {
+        if read.is_err() {
             state.journal.record(Event::DeviceRead);
         }
         let next = read.unwrap_or_else(|_| {
@@ -268,16 +262,11 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
                 ..(*previous).clone()
             }
         });
+        let local = next.local_id;
+        let notify = notices.compare(state, previous, &next);
         hub.lock().publish(next);
-        if changed && let Err(error) = state.events.notify_devices_changed(previous.local_id) {
-            state.journal.record(Event::DeviceEvent);
-            pending = Some(baseline);
-            tracing::warn!(
-                code = error.code.as_str(),
-                "device change notification refused"
-            );
-        } else if failed && watching {
-            pending = Some(baseline);
+        if notify {
+            notices.notify(state, local);
         }
     }
 }
