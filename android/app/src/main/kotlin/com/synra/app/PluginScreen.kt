@@ -14,7 +14,13 @@ import androidx.compose.ui.unit.dp
 import com.synra.app.bindings.*
 
 @Composable
-internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state: PluginState, model: PluginViewModel) {
+internal fun ColumnScope.PluginScreen(
+    home: Home,
+    catalog: PluginCatalog,
+    state: PluginState,
+    external: ExternalBatch,
+    model: PluginViewModel,
+) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importPackage(uri)
     }
@@ -22,7 +28,14 @@ internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state:
     state.attachment?.let { ConfirmAttachment(it, model::decideFile) }
     state.offer?.let { ConfirmSync(it, model::resolve) }
     state.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-    if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (state.busy && state.importPhase == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    state.importPhase?.let { phase ->
+        Text(phase.description, Modifier.padding(vertical = 8.dp))
+        if (phase == PackagePhase.READING) {
+            TextButton(model.reader::cancel) { Text("取消读取") }
+        }
+        return
+    }
     state.progress?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     val revoked = remember(catalog.publisherRequest) {
@@ -79,6 +92,9 @@ internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state:
                     Text("插件", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     Button({ picker.launch(arrayOf("*/*")) }, enabled = ready) { Text("导入插件包") }
                 }
+            }
+            if (external.entries.isNotEmpty() || external.problem != null) {
+                item(key = "external-packages") { ExternalPackageCard(external, model, ready) }
             }
             items(inbox[true].orEmpty(), key = { it.token }) { row ->
                 TransferRow(row, ready, packageOffer = true) { model.receive(home.epoch, row, it) }

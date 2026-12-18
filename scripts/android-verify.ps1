@@ -41,6 +41,15 @@ if ($LASTEXITCODE -or !($manifest -match "^package: name='$([regex]::Escape($exp
 if ($Variant -eq 'release' -and $manifest -match '^application-debuggable') {
     throw 'Release APK is debuggable'
 }
+$components = & "$tools/aapt2.exe" dump xmltree --file AndroidManifest.xml $apk
+if ($LASTEXITCODE -or $components -match 'com\.synra\.app\.test\.PackageSource|\.test\.samples"') {
+    throw "Could not verify isolation of the test package sender in $apk"
+}
+foreach ($value in 'android.intent.action.VIEW','android.intent.action.SEND','android.intent.action.SEND_MULTIPLE','application/x-synra') {
+    if (!($components -match ('="' + [regex]::Escape($value) + '"'))) {
+        throw "Missing external package entry $value in $apk"
+    }
+}
 $zip = [IO.Compression.ZipFile]::OpenRead($apk)
 try {
     if ($zip.Entries.FullName -match '\.synra$') { throw "Bundled plugin package found in $apk" }

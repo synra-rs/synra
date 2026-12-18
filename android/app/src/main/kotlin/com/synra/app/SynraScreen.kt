@@ -38,6 +38,7 @@ fun SynraScreen(
     var library by rememberSaveable { mutableStateOf(false) }
     var files by rememberSaveable { mutableStateOf(false) }
     val pluginState by plugins.screen.collectAsStateWithLifecycle()
+    val external by plugins.external.screen.collectAsStateWithLifecycle()
     val opened = pluginState.opened
     fun back() {
         if (files) {
@@ -76,6 +77,8 @@ fun SynraScreen(
                             Text(when {
                                 opened != null || pluginState.audit != null || pluginState.keys != null -> "返回插件"
                                 library || files -> "返回设备"
+                                external.entries.isNotEmpty() -> "插件 · 待导入"
+                                external.problem != null -> "插件 · 导入提示"
                                 state.home.packages.any { it.status == TransferStatus.PENDING } ->
                                     "插件 · 待接收"
                                 else -> "插件"
@@ -91,7 +94,8 @@ fun SynraScreen(
                         "继续",
                         requestPermission,
                     )
-                    library && state.catalog != null && home != null -> PluginScreen(home, state.catalog, pluginState, plugins)
+                    library && state.catalog != null && home != null ->
+                        PluginScreen(home, state.catalog, pluginState, external, plugins)
                     files && home != null -> FileInbox(home, inbox)
                     home != null -> Devices(home, state, model) { files = true }
                     state.error != null -> ActionMessage("无法连接", state.error, "重试", model::connect)

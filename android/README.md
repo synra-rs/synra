@@ -47,6 +47,16 @@ adb -s $serial logcat -d -s SynraStartup
 
 `DeviceTest` 在 API 33 及以上测试本机设置和扫描，另用测试数据检查设备分组、搜索和配对请求变化。Rust 回环测试覆盖另一端看到的新名称、重启保留配对、取消扫描与屏蔽请求校验。
 
+## 从其他应用打开插件包
+
+系统文件管理器或分享面板提供 `application/x-synra` 类型时，可以选择 Synra。支持打开、单个分享和多选分享。发送方需通过 `content://` 提供临时读取权限。若系统只识别为普通二进制文件，请在 Synra 的「插件」页点「导入插件包」自行选择。
+
+1. 在首页点「插件 · 待导入」。已有草稿或安装审核时可以先完成当前操作。待导入列表最多保留 8 个不同的内容地址，仅在内存中保存。多选超出余量时整批拒绝。进程被回收后需重新分享。
+2. 核对来源后选择「读取并审核」。每次只读一个包。也可以跳过当前项或全部忽略。读取期间可取消，底层文件提供方若暂时无响应，需等待本次读取返回。
+3. 校验完毕后核对插件名称、版本、发布者指纹和权限，再决定放弃或安装。内容提供方只负责交付文件。每个包都要单独审核，安装后仍需另外授权和启用。
+
+`ExternalPackageTest` 使用独立测试 APK 内的文件提供方与发送 Activity。测试包覆盖实际跨应用临时授权、损坏包、签名 Hotkey、取消慢速读取、忽略、重建和已有审核。正式应用不会打包测试发送端或样例文件。
+
 ## 插件管理与签名样例
 
 在首页打开「插件」，选择「导入插件包」。系统文件选择器返回的内容仅供宿主分块读取，上限 96 MiB。核对包名、版本、发布者和指纹。初次安装后先在「权限」中选择能力并确认允许运行，再单独启用。更新、改权或卸载前先停用。撤销授权会同时停用插件。
@@ -73,7 +83,7 @@ adb -s $serial install -r -t "$apk/androidTest/debug/app-debug-androidTest.apk"
 adb -s $serial shell am instrument -w -e requireHotkey true com.synra.app.nativepreview.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-未生成测试包时常规仪器测试跳过 `signedController`、`AuditTest` 和 `PublisherTest`。传入 `requireHotkey true` 会在缺包时报错。`signedController` 创建独立资料，检查损坏包、签名、安装、权限、启用、移动端视图、隐藏与恢复、带订阅退出、撤权和卸载。Rust 回环测试另验网格、一次性操作和模拟按键回执。执行 Gradle clean 后需重新生成测试包和绑定。
+未生成测试包时常规仪器测试跳过 `signedController`、`AuditTest`、`PublisherTest` 和 `ExternalPackageTest` 中需要签名样例的用例。传入 `requireHotkey true` 会在缺包时报错。`signedController` 创建独立资料，检查损坏包、签名、安装、权限、启用、移动端视图、隐藏与恢复、带订阅退出、撤权和卸载。Rust 回环测试另验网格、一次性操作和模拟按键回执。执行 Gradle clean 后需重新生成测试包和绑定。
 
 ## 发布者密钥
 

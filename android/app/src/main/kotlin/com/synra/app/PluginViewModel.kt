@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 data class PluginState(
     val busy: Boolean = false,
     val progress: String? = null,
+    val importPhase: PackagePhase? = null,
     val error: String? = null,
     val notice: String? = null,
     val offer: SyncOffer? = null,
@@ -35,12 +36,18 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
     val screen = state.asStateFlow()
     private var page: PanelSession? = null
     private var foreground = false
+    internal val reader = PackageReader(owner, viewModelScope, state)
+    internal val external get() = reader.external
     internal val publishers = PublisherController(owner, viewModelScope, state) { foreground && page == null }
     internal val audit = AuditController(owner, viewModelScope, state) { foreground && page == null }
     private val sync = PackageSender(owner, viewModelScope, state)
 
-    fun importPackage(uri: Uri) = command("正在读取并校验插件包…") {
-        reviewDocument(owner.contentResolver, uri)
+    fun importPackage(uri: Uri) {
+        if (page == null) reader.start(uri)
+    }
+
+    internal fun readExternal(item: ExternalPackage) {
+        if (foreground && page == null) reader.start(item.uri, item)
     }
 
     fun decide(review: Review, install: Boolean) = command {

@@ -25,15 +25,15 @@ abstract class AppUiFixture {
         return null
     }
 
-    protected fun node(label: String): AccessibilityNodeInfo {
-        val deadline = SystemClock.uptimeMillis() + 12000
+    protected fun node(label: String, timeoutMs: Long = 12000): AccessibilityNodeInfo {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
         while (SystemClock.uptimeMillis() < deadline) {
             ui.clearCache()
             val root = ui.rootInActiveWindow
             if (root?.packageName?.toString() == app.packageName) {
                 find(root, label)?.let { return it }
             }
-            SystemClock.sleep(80)
+            SystemClock.sleep(if (timeoutMs > 12000) 350 else 80)
         }
         error("Missing Synra control: $label")
     }
@@ -59,11 +59,16 @@ abstract class AppUiFixture {
     protected fun withHost(test: (MobileHost) -> Unit) {
         val dir = app.cacheDir.resolve("ui-" + UUID.randomUUID())
         val host = runBlocking { app.host(dir) }
-        try {
-            test(host)
-        } finally {
+        val result = runCatching { test(host) }
+        val cleanup = runCatching {
             runBlocking { app.releaseHost() }
             dir.deleteRecursively()
         }
+        // A shutdown error must not obscure which UI assertion failed first.
+        result.exceptionOrNull()?.let { error ->
+            cleanup.exceptionOrNull()?.let(error::addSuppressed)
+            throw error
+        }
+        cleanup.getOrThrow()
     }
 }

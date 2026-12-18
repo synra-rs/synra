@@ -1,6 +1,7 @@
 package com.synra.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        if (savedInstanceState == null) plugins.external.receive(intent)
         allowed = canDiscover()
         setContent {
             val screen by model.screen.collectAsStateWithLifecycle()
@@ -46,6 +48,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        plugins.external.receive(intent)
     }
 
     private fun canDiscover() = Build.VERSION.SDK_INT < 37 ||
