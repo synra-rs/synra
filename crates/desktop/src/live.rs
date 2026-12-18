@@ -1,5 +1,6 @@
 mod command;
 mod host_slot;
+mod updates;
 
 use gpui::{Context, Task, px};
 use std::sync::Arc;
@@ -13,6 +14,7 @@ pub(super) use host_slot::HostSlot;
 pub(super) struct Live {
     pub snapshot: Option<Arc<Snapshot>>,
     pub starting: bool,
+    hidden: bool,
     restore_selection: Option<(synra_host::RequestId, synra_host::DeviceId)>,
     pub recovery: synra_host::Recovery,
     pub acknowledging: Option<Task<()>>,
@@ -80,75 +82,11 @@ impl Workspace {
                 }
             });
             let Ok(Some(updates)) = updates else { return };
-            while let Ok(snapshot) = updates.recv().await {
-                if weak
-                    .update(cx, |this, cx| {
-                        if let Some(old) = &this.live.snapshot
-                            && snapshot.epoch == old.epoch && snapshot.revision <= old.revision {
-                            return;
-                        }
-                        if this.live.snapshot.as_ref().is_some_and(|old| snapshot.only_progress_since(old)) {
-                            this.live.snapshot = Some(snapshot);
-                            if this.page == crate::workspace::Page::Home {
-                                cx.notify();
-                            }
-                            return;
-                        }
-                        #[cfg(windows)]
-                        this.follow_receipts(&snapshot, cx);
-                        #[cfg(windows)]
-                        if let Some(controls) = &this.controls
-                            && new_prompt(this.live.snapshot.as_deref(), &snapshot)
-                        {
-                            controls.signals.prompt();
-                        }
-                        if !snapshot.pointer.as_ref().is_some_and(|p| {
-                            p.phase == synra_host::PointerPhase::Pending
-                                && Some(p.session) == this.live.pointer_review
-                        }) {
-                            this.live.pointer_review = None;
-                        }
-                        this.follow_devices(&snapshot);
-                        if let Some(page) = &this.plugins.surface
-                            && (page.session().is_none()
-                                || !snapshot
-                                    .plugins
-                                    .installed
-                                    .iter()
-                                    .any(|card| card.active && &card.key == page.key()))
-                        {
-                            this.plugins.clear_draft();
-                        }
-                        if this.settings.publishers.is_none()
-                            && matches!(this.plugins.confirm, Some(synra_host::PluginAction::Publisher(request, ..))
-                                if request != snapshot.plugins.publisher_request)
-                        {
-                            this.plugins.confirm = None;
-                        }
-                        if this.live.snapshot.as_ref().is_none_or(|old| !Arc::ptr_eq(&old.plugins, &snapshot.plugins)) {
-                            this.follow_installed(&snapshot.plugins);
-                        }
-                        this.follow_sources(&snapshot, cx);
-                        this.follow_profile(&snapshot, cx);
-                        let refresh = this.live.snapshot.as_ref().is_none_or(|old| {
-                            !Arc::ptr_eq(&old.devices, &snapshot.devices)
-                                || !Arc::ptr_eq(&old.plugins, &snapshot.plugins)
-                        });
-                        if refresh || this.live.snapshot.as_ref().is_some_and(|old| {
-                            !Arc::ptr_eq(&old.nearby, &snapshot.nearby)
-                                || old.notice != snapshot.notice
-                        }) {
-                            this.home_model.refresh(&snapshot, this.live.recovery.plugins_paused());
-                        }
-                        this.live.snapshot = Some(snapshot);
-                        if refresh { this.refresh_palette(cx); }
-                        cx.notify();
-                    })
-                    .is_err()
-                {
-                    break;
-                }
-            }
+            updates::receive(updates, |snapshot| {
+                weak.update(cx, |view, cx| view.apply_snapshot(snapshot, cx))
+                    .is_ok()
+            })
+            .await;
         }));
         cx.notify();
     }
@@ -219,28 +157,4 @@ impl Workspace {
         }
         self.copied = None;
     }
-}
-
-#[cfg(windows)]
-fn new_prompt(previous: Option<&Snapshot>, next: &Snapshot) -> bool {
-    use synra_host::{Pairing, TransferState};
-    if let Some(Pairing::Incoming(ask)) = &next.pairing
-        && previous
-            .and_then(|s| s.pairing.as_ref())
-            .is_none_or(|p| p.id() != ask.id)
-    {
-        return true;
-    }
-    if let Some(request) = &next.pointer
-        && request.phase == synra_host::PointerPhase::Pending
-        && previous
-            .and_then(|s| s.pointer.as_ref())
-            .is_none_or(|p| p.session != request.session)
-    {
-        return true;
-    }
-    next.transfers.iter().any(|row| {
-        row.status == TransferState::Pending
-            && previous.is_none_or(|s| !s.transfers.iter().any(|old| old.id == row.id))
-    })
 }

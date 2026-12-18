@@ -183,7 +183,14 @@ pub struct Journal(Arc<Mutex<History>>);
 struct History {
     start: Instant,
     entries: VecDeque<Entry>,
+    coalesced: u64,
     subscribers: Vec<Sender<()>>,
+}
+
+impl History {
+    fn notify(&mut self) {
+        self.subscribers.retain(|tx| tx.force_send(()).is_ok());
+    }
 }
 
 impl Journal {
@@ -191,6 +198,7 @@ impl Journal {
         Self(Arc::new(Mutex::new(History {
             start: Instant::now(),
             entries: VecDeque::with_capacity(CAPACITY),
+            coalesced: 0,
             subscribers: Vec::new(),
         })))
     }
@@ -206,7 +214,18 @@ impl Journal {
             history.entries.pop_front();
         }
         history.entries.push_back(entry);
-        history.subscribers.retain(|tx| tx.force_send(()).is_ok());
+        history.notify();
+    }
+
+    /// Count replaced deliveries per subscriber, separately from discarded log entries.
+    pub fn coalesced_snapshots(&self) -> u64 {
+        self.0.lock().coalesced
+    }
+
+    pub(super) fn coalesced(&self, replaced: u64) {
+        let mut history = self.0.lock();
+        history.coalesced = history.coalesced.saturating_add(replaced);
+        history.notify();
     }
 
     /// The desktop records this on the first frame after building the live home view.

@@ -82,7 +82,11 @@ pub(super) async fn exercise(
         } else {
             // Exercise the real HWND and named event separately. A normal
             // close without an accessible tray must always initiate shutdown.
-            first.update(cx, |_, w, _| native::hide(w))??;
+            first.update(cx, |view, w, cx| {
+                native::hide(w)?;
+                view.set_host_visible(false, cx);
+                Ok::<_, anyhow::Error>(())
+            })??;
         }
         until(cx, "hide", |cx| {
             Ok(!first.update(cx, |_, w, _| native::visible(w))??)

@@ -15,6 +15,7 @@ use rows::Rows;
 
 pub(crate) struct Diagnostics {
     journal: Journal,
+    coalesced: u64,
     rows: Rows,
     list: ListState,
     pub search: Entity<TextField>,
@@ -54,6 +55,7 @@ impl Diagnostics {
         });
         let mut panel = Self {
             journal,
+            coalesced: 0,
             rows: Rows::new(lang),
             list,
             search,
@@ -105,7 +107,13 @@ impl Diagnostics {
             return;
         }
         let updates = self.journal.after(self.rows.cursor());
+        let coalesced = self.journal.coalesced_snapshots();
+        let changed = self.coalesced != coalesced;
+        self.coalesced = coalesced;
         if updates.is_empty() {
+            if changed {
+                cx.notify();
+            }
             return;
         }
         let top = self.list.logical_scroll_top();

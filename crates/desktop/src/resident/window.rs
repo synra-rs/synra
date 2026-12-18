@@ -85,9 +85,7 @@ impl Desktop {
         if self.entries.available() && native::hide(window).is_ok() {
             if let Some(Some(root)) = window.root::<Workspace>() {
                 root.update(cx, |view, cx| {
-                    view.show_diagnostics(false, cx);
-                    view.stop_remote_pointer(cx);
-                    view.suspend_surface(cx);
+                    view.set_host_visible(false, cx);
                 });
             }
             return;

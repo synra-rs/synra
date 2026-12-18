@@ -24,6 +24,20 @@ fn slow_readers_receive_one_signal_and_can_detect_eviction() {
 }
 
 #[test]
+fn coalescing_wakes_readers_without_evicting_log_entries() {
+    let journal = Journal::new();
+    journal.record(Event::Started);
+    let wake = journal.subscribe();
+    for _ in 0..CAPACITY {
+        journal.coalesced(2);
+    }
+    assert_eq!(wake.len(), 1);
+    assert_eq!(journal.coalesced_snapshots(), CAPACITY as u64 * 2);
+    assert_eq!(journal.after(0).len(), 1);
+    assert_eq!(journal.after(0)[0].event, Event::Started);
+}
+
+#[test]
 fn concurrent_writers_never_reuse_or_reorder_ids() {
     let journal = Journal::new();
     std::thread::scope(|scope| {

@@ -121,6 +121,7 @@ impl Diagnostics {
         let ui = current(cx);
         let count = self.rows.visible.len();
         let dropped = self.rows.dropped();
+        let merged = self.coalesced;
         let summary = if self.lost_anchor {
             crate::localized!(
                 lang,
@@ -143,6 +144,13 @@ impl Diagnostics {
         row()
             .gap(px(10.))
             .child(ui.caption(summary).min_w_0().flex_1().truncate())
+            .when(merged > 0, |el| {
+                el.child(ui.caption(crate::localized!(
+                    lang,
+                    "已合并 {merged} 份快照",
+                    "{merged} snapshots coalesced"
+                )))
+            })
             .when_some(self.feedback, |el, message| {
                 el.child(ui.status(message, Tone::Neutral))
             })

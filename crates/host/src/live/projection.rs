@@ -123,6 +123,7 @@ pub type Subscription = Receiver<Arc<Snapshot>>;
 pub(super) struct Hub {
     pub(super) current: Arc<Snapshot>,
     subscribers: Vec<Sender<Arc<Snapshot>>>,
+    journal: super::Journal,
     closed: bool,
 }
 
@@ -144,6 +145,7 @@ impl Hub {
         Ok(Self {
             current: Arc::new(Snapshot::read(state, RequestId::new(), 0)?),
             subscribers: Vec::new(),
+            journal: state.journal.clone(),
             closed: false,
         })
     }
@@ -179,9 +181,21 @@ impl Hub {
             next.revision
         };
         let next = Arc::new(next);
+        // Full snapshots already include the authoritative state of every
+        // prompt and permission. Never put recovery markers in this same slot.
+        let mut replaced = 0;
         self.subscribers
-            .retain(|tx| tx.force_send(next.clone()).is_ok());
+            .retain(|tx| match tx.force_send(next.clone()) {
+                Ok(previous) => {
+                    replaced += u64::from(previous.is_some());
+                    true
+                }
+                Err(_) => false,
+            });
         self.current = next;
+        if replaced != 0 {
+            self.journal.coalesced(replaced);
+        }
     }
 
     pub(super) fn close(&mut self, transfers: Arc<[Transfer]>) {

@@ -6067,6 +6067,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "dirs",
+ "futures-lite",
  "global-hotkey",
  "gpui",
  "gpui_platform",

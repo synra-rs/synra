@@ -57,7 +57,11 @@ pub(super) async fn exercise(main: Main, slot: Arc<HostSlot>, cx: &mut AsyncApp)
     })
     .await?;
 
-    main.update(cx, |_, w, _| native::hide(w))??;
+    main.update(cx, |view, w, cx| {
+        native::hide(w)?;
+        view.set_host_visible(false, cx);
+        Ok::<_, anyhow::Error>(())
+    })??;
     until(cx, "hidden again", |cx| {
         Ok(!main.update(cx, |_, w, _| native::visible(w))??)
     })
@@ -151,7 +155,11 @@ async fn receive(
         .find(|row| row.status == TransferState::Pending)
         .unwrap()
         .id;
-    main.update(cx, |_, w, _| native::hide(w))??;
+    main.update(cx, |view, w, cx| {
+        native::hide(w)?;
+        view.set_host_visible(false, cx);
+        Ok::<_, anyhow::Error>(())
+    })??;
     until(cx, "hidden before completion", |cx| {
         Ok(!main.update(cx, |_, w, _| native::visible(w))??)
     })
@@ -177,7 +185,11 @@ async fn receive(
     })
     .await?;
     ensure!(!main.update(cx, |_, w, _| native::visible(w))??);
-    main.update(cx, |_, w, _| native::show(w, false))??;
+    main.update(cx, |view, w, cx| {
+        native::show(w, false)?;
+        view.set_host_visible(true, cx);
+        Ok::<_, anyhow::Error>(())
+    })??;
     until(cx, "manually restored", |cx| {
         main.update(cx, |_, w, _| native::visible(w))?
     })
