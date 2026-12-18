@@ -78,7 +78,14 @@ impl Workspace {
             Pairing::Outgoing(offer) => (&offer.peer_name, offer.code, offer.peer, false),
             Pairing::Incoming(ask) => (&ask.peer_name, ask.code, ask.peer, true),
         };
-        let body = detail
+        let info = div()
+            .id(format!("pairing-details-{}", pending.id()))
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .gap(px(10.))
+            .overflow_y_scroll()
             .child(ui.caption(if incoming {
                 lang.text("收到配对请求", "Pairing request")
             } else {
@@ -94,9 +101,20 @@ impl Workspace {
                     .text_center()
                     .text_color(rgb(ui.lilac)),
             )
-            .child(ui.text(lang.text("请核对两台设备上的六位数字。只有数字一致且你认识对方时才确认。", "Compare all six digits on both devices. Confirm only if they match and you recognize the other device.")))
-            .child(ui.caption(lang.text("配对不会自动授予插件权限。", "Pairing does not grant plugin permissions.")))
+            .child(ui.text(lang.text(
+                "请当面核对两台设备上的六位码。认识对方且数字一致时再确认。",
+                "Compare the six digits on both screens. Confirm only if they match and you know the other device.",
+            )))
+            .child(ui.caption(lang.text(
+                "连接未加密，配对码无法验证设备身份。请仅在可信网络中配对。",
+                "Traffic is unencrypted. The code cannot verify identity. Only pair on a trusted network.",
+            )))
+            .child(ui.caption(lang.text(
+                "配对不会自动授予插件权限。",
+                "Pairing does not grant plugin permissions.",
+            )))
             .child(div().flex_1());
+        let body = detail.child(info);
         if incoming {
             body.child(self.operation(
                 lang.text("数字一致，确认配对", "Codes match, pair"),

@@ -142,6 +142,7 @@ impl Running {
                 Ok(Finished::Refused) => state.report(Event::Refused),
                 Ok(Finished::TimedOut) => state.report(Event::PairTimeout),
                 Err(pairing_dial::DialError::Store) => state.report(Event::PairStore),
+                Err(pairing_dial::DialError::InvalidResponse) => state.report(Event::PairInvalid),
                 Err(_) => state.report(Event::PairConnect),
             }
         }) {

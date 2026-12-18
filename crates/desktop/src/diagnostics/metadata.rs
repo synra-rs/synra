@@ -22,7 +22,7 @@ fn category(event: Event, lang: Language) -> &'static str {
             lang.text("设置", "Settings")
         }
         Paired | Cancelled | Declined | Refused | PairTimeout | PairStore | PairConnect
-        | PairReply => lang.text("配对", "Pairing"),
+        | PairInvalid | PairReply => lang.text("配对", "Pairing"),
         AuditLost | PluginRead | PluginChanged | PluginFailed | PluginReply | DeviceEvent => {
             lang.text("插件", "Plugins")
         }

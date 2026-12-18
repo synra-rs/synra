@@ -44,6 +44,7 @@ pub enum Event {
     PairTimeout,
     PairStore,
     PairConnect,
+    PairInvalid,
     PairReply,
     DiscoveryStore,
     DeviceRead,
@@ -123,6 +124,11 @@ impl Event {
                 Error,
                 "无法保存配对记录",
                 "检查资料目录和可用空间，并核对两端设备状态。",
+            ),
+            Self::PairInvalid => (
+                Error,
+                "配对答复格式错误",
+                "本机未保存配对记录。请核对两端版本后重新配对。",
             ),
             Self::PairConnect => (
                 Error,

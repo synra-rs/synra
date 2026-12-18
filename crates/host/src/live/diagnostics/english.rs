@@ -83,6 +83,10 @@ impl Event {
                 "Could not save pairing",
                 "Check profile access, disk space and the status of both devices.",
             ),
+            Self::PairInvalid => (
+                "Invalid pairing response",
+                "Pairing was not saved. Check both app versions and try again.",
+            ),
             Self::PairConnect => (
                 "Pairing connection failed",
                 "Check the other device and local network access.",

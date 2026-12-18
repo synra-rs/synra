@@ -1,5 +1,5 @@
 //! Control response order at the network boundary. Replays still pass Core's
-//! send policy and use a fresh authenticated envelope on the real connection.
+//! send policy and use a fresh envelope on the real connection.
 use super::*;
 
 fn capture(host: &Host, duplicate: bool) -> Arc<State> {
