@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。将 [Core ecd22c4](https://github.com/synra-rs/synra-core/commit/ecd22c4ba69975d45d710bfa33ed9d84364bacd6) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和独立构建 CLI 固定到 e439ca2。本地联调用相邻 Core 构建 CLI，ecd22c4 加入签名注册表包审核，插件契约保持不变。新模板使用 [SDK 4c78971](https://github.com/synra-rs/synra-core/commit/4c789713712fbea48620a9683648316a35c4ec9f)，两者包含相同的手势契约。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core 334b83a](https://github.com/synra-rs/synra-core/commit/334b83ad6411a5999b8cbb45576c221ef6f6af3b) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 固定到这个修订。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -187,7 +187,7 @@ rustup target add wasm32-unknown-unknown --toolchain 1.99.1
 
 Windows 局域网模式支持接收远端指针请求。对端须已配对且未被屏蔽，本机同名插件须已获信任、启用并获授 `platform:control-pointer`。每次都要在宿主顶部点“核对请求”，核对设备、插件和风险提示后点“仅允许本次”。连接未加密，设备 ID 无法证明对方身份，仅限可信网络。可随时在窗口内按 Esc 或点“停止控制”。撤权、停用插件、解除配对或退出也会结束控制。
 
-[Touchpad ce04a36](https://github.com/synra-rs/synra-plugin-touchpad/commit/ce04a368e90bd4b08e617929cdf1554b35cb13ea) 已使用原生页面。插件选择电脑、发起请求并识别手势。宿主通过 `gestures.sample` 提交最多 8 个样本，每个样本内联最多两个触点。Android 通过宿主原生触摸区采样，手势解释留在插件中。
+[Touchpad 110cbdf](https://github.com/synra-rs/synra-plugin-touchpad/commit/110cbdf3cc964aa118ce6c88843159d42ef6ab7a) 已使用原生页面。插件选择电脑、发起请求并识别手势。宿主通过 `gestures.sample` 提交最多 8 个样本，每个样本内联最多两个触点。Android 通过宿主原生触摸区采样，手势解释留在插件中。
 
 手机和电脑安装同一个包。手机授权 `device:list`、`device:input` 和 `device:send:*`，电脑只需 `platform:control-pointer`。手机选择电脑并点“请求控制”，在宿主确认页核对完整设备 ID。发送后等待电脑逐次允许。失焦、切后台或点击“停止控制”都会断开。需要再次操作时，点“停止并返回”，重新选择设备。见[模拟器复验方法](./android/peer.md#触控板前台控制)。
 
@@ -218,6 +218,8 @@ cargo test --locked --release -p synra-host --all-features --lib live::tests::to
 在运行 `--smoke-pair` 前先用 `.\scripts\roundtrip.ps1 -GuestOnly` 构建测试组件，再将 `SYNRA_ROUNDTRIP_WASM` 指向 `fixtures/roundtrip/dist/plugin.wasm`，可额外验证真实插件的键盘激活、关闭和重开。该步骤会在隔离资料中自动授予测试组件声明的权限，仅使用本仓库构建的测试组件。
 
 ## 验证
+
+在仓库根目录运行 `cargo run --manifest-path ../synra-core/Cargo.toml --locked -q -p guards -- --lines-only`，检查手写源码是否超过 300 行。测试、注释和空行计入总数。
 
 ```powershell
 cargo fmt -p synra-host -p synra-ui -p synra-desktop --check

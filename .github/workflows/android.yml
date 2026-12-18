@@ -36,21 +36,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-core
-          ref: 9de54383a64982d3cacb2ac7b977d0dcace39e9d
+          ref: 334b83ad6411a5999b8cbb45576c221ef6f6af3b
           path: synra-core
           persist-credentials: false
       - uses: actions/checkout@v4
         if: github.event_name == 'workflow_dispatch'
         with:
           repository: synra-rs/synra-plugin-hotkey
-          ref: f1c50e53178d8275b3d30ffa0abb219d6b34fe50
+          ref: 6f3db94987d9da4912ecd9d0c69b4a3df4db0f22
           path: synra-plugin-hotkey
           persist-credentials: false
       - uses: actions/checkout@v4
         if: github.event_name == 'workflow_dispatch'
         with:
           repository: synra-rs/synra-plugin-touchpad
-          ref: ce04a368e90bd4b08e617929cdf1554b35cb13ea
+          ref: 110cbdf3cc964aa118ce6c88843159d42ef6ab7a
           path: synra-plugin-touchpad
           persist-credentials: false
       - uses: actions/setup-java@v4
@@ -64,6 +64,8 @@ jobs:
           rustup toolchain install 1.99.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
           if ($LASTEXITCODE) { throw 'Android targets' }
           rustup toolchain install --no-self-update
+      - name: Check source line limit
+        run: cargo run --manifest-path ../synra-core/Cargo.toml --locked -q -p guards -- --lines-only
       - name: Check lifecycle and pairing
         run: |
           cargo fmt -p synra-host -p synra-mobile -p synra-bindings --check
