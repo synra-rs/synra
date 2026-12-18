@@ -59,9 +59,18 @@ fn publisher_actions_bind_to_the_reviewed_catalog_and_survive_uninstall() {
     host.decide_publisher(trusted.publisher_request, signer, Revoked)
         .unwrap();
     let stopped = card(&host, |p| !p.enabled && !p.active);
-    assert!(host.manage(stopped.key, ExtensionAction::Enable).is_err());
-    let disabled = card(&host, |p| !p.enabled);
-    host.manage(disabled.key, ExtensionAction::Remove).unwrap();
+    let revision = host.library().revision;
+    assert!(
+        host.manage(stopped.key.clone(), ExtensionAction::Enable)
+            .is_err()
+    );
+    // Wait for the actual reply publication. The preceding snapshot is
+    // already disabled and cannot prove that the rejected action was inert.
+    let after = catalog(&host, |c| c.revision > revision);
+    let disabled = &after.installed[0];
+    assert!(!disabled.enabled && !disabled.active);
+    assert_eq!(disabled.key.revision, stopped.key.revision);
+    host.manage(stopped.key, ExtensionAction::Remove).unwrap();
     let removed = catalog(&host, |c| c.installed.is_empty());
     assert_eq!(removed.publishers[0].trust, Revoked);
     host.shutdown().unwrap();

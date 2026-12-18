@@ -49,6 +49,22 @@ impl Manager {
                 self.consent(state, &id, &[], false)
             }
             Enable(key) => {
+                // The manager serializes publisher changes and publishes them before
+                // the next command. Reject a known revocation before toggling the
+                // durable flag twice. The loader still checks the database and bytes.
+                {
+                    let library = state.library.lock();
+                    let card = library
+                        .find_by_id(key.id.as_str())
+                        .filter(|card| card.key == key)
+                        .context("插件状态已变化，请重新审核")?;
+                    if let Some(signer) = &card.signer {
+                        ensure!(
+                            !library.fingerprint_revoked(&signer.fingerprint),
+                            "该签名密钥已被吊销"
+                        );
+                    }
+                }
                 let (id, approved, enabled) = self.current(key)?;
                 ensure!(approved && !enabled, "请先审核并允许运行");
                 self.db.set_plugin_enabled(id.as_str(), true, now_ms())?;
