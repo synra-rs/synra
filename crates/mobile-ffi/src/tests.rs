@@ -3,6 +3,7 @@ mod audit;
 mod hotkey;
 mod packages;
 mod peers;
+mod publishers;
 mod sync;
 mod touchpad;
 use super::*;

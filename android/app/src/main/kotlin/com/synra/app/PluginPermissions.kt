@@ -59,7 +59,7 @@ internal fun ColumnScope.PackageReview(review: Review, ready: Boolean, decide: (
 }
 
 @Composable
-internal fun PermissionDialog(plugin: Extension, close: () -> Unit, approve: (List<String>) -> Unit) {
+internal fun PermissionDialog(plugin: Extension, blocked: Boolean, close: () -> Unit, approve: (List<String>) -> Unit) {
     var selected by remember(plugin.key) {
         mutableStateOf(plugin.permissions.filter { it.available && (it.granted || !it.optional) }.map { it.name }.toSet())
     }
@@ -72,6 +72,7 @@ internal fun PermissionDialog(plugin: Extension, close: () -> Unit, approve: (Li
                 Text(plugin.key.id)
                 Identity(plugin.publisher, plugin.fingerprint)
                 Text(when {
+                    blocked -> "签名密钥已吊销，请先核对发布者密钥。"
                     plugin.enabled -> "调整权限前请先停用插件。"
                     unsupported -> "本机缺少必需的能力。"
                     else -> "仅授权此插件运行。请根据需要选择可选权限。"
@@ -79,7 +80,7 @@ internal fun PermissionDialog(plugin: Extension, close: () -> Unit, approve: (Li
                 plugin.permissions.forEach { permission ->
                     val name = permission.name
                     val checked = name in selected
-                    val editable = !plugin.enabled && permission.available && permission.optional
+                    val editable = !blocked && !plugin.enabled && permission.available && permission.optional
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
                             value = checked,
@@ -96,7 +97,7 @@ internal fun PermissionDialog(plugin: Extension, close: () -> Unit, approve: (Li
             }
         },
         confirmButton = {
-            if (!plugin.enabled && !unsupported) {
+            if (!blocked && !plugin.enabled && !unsupported) {
                 Button({ approve(selected.toList()) }) { Text("允许运行") }
             }
         },

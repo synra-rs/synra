@@ -49,6 +49,8 @@ fun SynraScreen(
     fun back() {
         if (files) {
             files = false
+        } else if (pluginState.keys != null) {
+            plugins.publishers.back()
         } else if (pluginState.audit != null) {
             plugins.audit.back()
         } else if (opened != null) {
@@ -79,7 +81,7 @@ fun SynraScreen(
                     if (state.home != null && allowed) {
                         OutlinedButton({ if (library || files) back() else library = true }) {
                             Text(when {
-                                opened != null || pluginState.audit != null -> "返回插件"
+                                opened != null || pluginState.audit != null || pluginState.keys != null -> "返回插件"
                                 library || files -> "返回设备"
                                 state.home.packages.any { it.status == TransferStatus.PENDING } ->
                                     "插件 · 待接收"

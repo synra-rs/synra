@@ -64,7 +64,17 @@ adb -s $serial install -r -t "$apk/androidTest/debug/app-debug-androidTest.apk"
 adb -s $serial shell am instrument -w -e requireHotkey true com.synra.app.nativepreview.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-未生成测试包时常规仪器测试跳过 `signedController` 和 `AuditTest`。传入 `requireHotkey true` 会在缺包时报错。`signedController` 创建独立资料，检查损坏包、签名、安装、权限、启用、移动端视图、隐藏与恢复、带订阅退出、撤权和卸载。Rust 回环测试另验网格、一次性操作和模拟按键回执。执行 Gradle clean 后需重新生成测试包和绑定。
+未生成测试包时常规仪器测试跳过 `signedController`、`AuditTest` 和 `PublisherTest`。传入 `requireHotkey true` 会在缺包时报错。`signedController` 创建独立资料，检查损坏包、签名、安装、权限、启用、移动端视图、隐藏与恢复、带订阅退出、撤权和卸载。Rust 回环测试另验网格、一次性操作和模拟按键回执。执行 Gradle clean 后需重新生成测试包和绑定。
+
+## 发布者密钥
+
+在「插件」列表点「发布者密钥」，通过独立渠道核对发布者 ID 和指纹。确认框显示同一指纹关联的所有已安装插件。目录变化后请取消并重新核对，离开前台会取消尚未提交的确认。
+
+- 「信任密钥」只记录本机的信任决定。安装、授予权限与启用仍需分别操作。
+- 「吊销密钥」会停用所有使用同一指纹的插件，阻止后续安装和启用。即使发布者 ID 不同也会受到影响。只想停用单个插件时，可在该插件卡片选择「停用」或「撤销授权」。
+- 「重置信任」保留指纹，清除本条决定。不会自动启用插件，其他记录对同一指纹的吊销仍然有效。卸载后仍可在这里管理密钥。
+
+`PublisherTest` 使用 API 33 以上的专用模拟器和签名测试插件，覆盖确认失效、信任、吊销、停用、卸载后重置和指纹保留。
 
 ## 额度与审计
 
@@ -93,5 +103,5 @@ adb -s $serial shell am instrument -w -e requireHotkey true com.synra.app.native
 ## 当前边界
 
 - 首页显示本机信息、附近设备、已配对设备、屏蔽记录与插件数。配对确认使用本地请求编号，解除配对与解除屏蔽需再次确认。双方要核对配对码。
-- Rust 测试使用两个独立回环资料。模拟器覆盖应用启动、生命周期、签名包管理和控制页。模拟器和 Windows 测试宿主可双向同步插件包和收发普通附件。真机与 Windows 联调、发布者密钥管理和后台策略仍待完成。
+- Rust 测试使用两个独立回环资料。模拟器覆盖应用启动、生命周期、签名包管理和控制页。模拟器和 Windows 测试宿主可双向同步插件包和收发普通附件。真机与 Windows 联调、密钥轮换和后台策略仍待完成。
 - Swift 绑定已能生成，仍需对应 Apple 目标的库和 macOS 工具链验证。

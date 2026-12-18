@@ -1,5 +1,5 @@
 //! Project only reviewable data. Paths, engine handles and action bindings stay in Rust.
-use super::{MobileError, MobileHost};
+use super::{MobileError, MobileHost, PublisherKey};
 use synra_host::{Capability, CapabilityKind, PluginAction, PluginKey};
 
 #[derive(uniffi::Record, Clone)]
@@ -48,6 +48,8 @@ pub struct Review {
 
 #[derive(uniffi::Record)]
 pub struct PluginCatalog {
+    pub publisher_request: String,
+    pub publishers: Vec<PublisherKey>,
     pub audit_days: Option<u32>,
     pub revision: u64,
     pub ready: bool,
@@ -100,6 +102,8 @@ impl MobileHost {
         let state = self.host.snapshot();
         let lib = &state.plugins;
         PluginCatalog {
+            publisher_request: lib.publisher_request.to_string(),
+            publishers: lib.publishers.iter().map(PublisherKey::from).collect(),
             audit_days: lib.audit_days,
             revision: lib.revision,
             ready: lib.ready,

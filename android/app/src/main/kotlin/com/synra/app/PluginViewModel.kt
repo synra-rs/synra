@@ -22,10 +22,11 @@ data class PluginState(
     val attachment: FileOffer? = null,
     val opened: ExtensionKey? = null,
     val tree: PanelTree? = null,
+    val keys: PublisherView? = null,
     val audit: AuditView? = null,
     val retention: RetentionEdit? = null,
 ) {
-    val canManage get() = !busy && offer == null && opened == null && audit == null && retention == null
+    val canManage get() = !busy && offer == null && opened == null && audit == null && retention == null && keys == null
 }
 
 class PluginViewModel(app: Application) : AndroidViewModel(app) {
@@ -34,6 +35,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
     val screen = state.asStateFlow()
     private var page: PanelSession? = null
     private var foreground = false
+    internal val publishers = PublisherController(owner, viewModelScope, state) { foreground && page == null }
     internal val audit = AuditController(owner, viewModelScope, state) { foreground && page == null }
     private val sync = PackageSender(owner, viewModelScope, state)
 
@@ -113,6 +115,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
 
     fun hide() {
         foreground = false
+        publishers.cancel()
         audit.cancelConfirmation()
         sync.leave()
         page?.hide()

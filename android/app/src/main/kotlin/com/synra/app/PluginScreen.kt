@@ -25,6 +25,15 @@ internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state:
     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     state.progress?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    val revoked = remember(catalog.publisherRequest) {
+        catalog.publishers.asSequence()
+            .filter { it.trust == PublisherTrust.REVOKED }
+            .map { it.fingerprint }.toSet()
+    }
+    state.keys?.let { view ->
+        PublisherScreen(catalog, view, revoked, state.busy, model.publishers)
+        return
+    }
     state.audit?.let { view ->
         val plugin = catalog.installed.find { it.key == view.key }
         if (plugin == null || catalog.failed || !catalog.ready || catalog.review != null) {
@@ -88,9 +97,12 @@ internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state:
                     }
                 }
             }
-            item(key = "audit-retention") {
-                TextButton({ model.audit.edit(home.epoch, catalog.auditDays) }, enabled = ready) {
-                    Text(catalog.auditDays?.let { "审计保留期 · $it 天" } ?: "审计保留期 · 需要修复")
+            item(key = "plugin-settings") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(model.publishers::open, enabled = ready) { Text("发布者密钥") }
+                    TextButton({ model.audit.edit(home.epoch, catalog.auditDays) }, enabled = ready) {
+                        Text(catalog.auditDays?.let { "审计保留期 · $it 天" } ?: "审计保留期 · 需要修复")
+                    }
                 }
             }
             if (catalog.installed.isEmpty()) {
@@ -99,14 +111,20 @@ internal fun ColumnScope.PluginScreen(home: Home, catalog: PluginCatalog, state:
                 }
             }
             items(catalog.installed, key = { it.key.id }) { plugin ->
-                key(plugin.key) { PluginCard(plugin, home.devices, ready, model) }
+                key(plugin.key) { PluginCard(plugin, home.devices, ready, plugin.fingerprint in revoked, model) }
             }
         }
     }
 }
 
 @Composable
-private fun PluginCard(plugin: Extension, devices: List<Device>, ready: Boolean, model: PluginViewModel) {
+private fun PluginCard(
+    plugin: Extension,
+    devices: List<Device>,
+    ready: Boolean,
+    blocked: Boolean,
+    model: PluginViewModel,
+) {
     var picking by remember { mutableStateOf(false) }
     var permissions by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<ExtensionAction?>(null) }
@@ -122,6 +140,7 @@ private fun PluginCard(plugin: Extension, devices: List<Device>, ready: Boolean,
             Text(plugin.title, style = MaterialTheme.typography.titleLarge)
             Text(plugin.key.id, style = MaterialTheme.typography.bodySmall)
             Text("${plugin.version}  ·  $status", color = MaterialTheme.colorScheme.primary)
+            if (blocked) Text("签名密钥已吊销，无法启用。", color = MaterialTheme.colorScheme.error)
             if (plugin.hasView && plugin.active) {
                 Button({ model.open(plugin) }, modifier = Modifier.fillMaxWidth(), enabled = ready) {
                     Text("打开插件")
@@ -131,7 +150,7 @@ private fun PluginCard(plugin: Extension, devices: List<Device>, ready: Boolean,
                 OutlinedButton({ permissions = true }, enabled = ready) { Text("权限") }
                 if (plugin.enabled) {
                     OutlinedButton({ model.change(plugin, ExtensionAction.Disable) }, enabled = ready) { Text("停用") }
-                } else if (plugin.approved) {
+                } else if (plugin.approved && !blocked) {
                     Button({ model.change(plugin, ExtensionAction.Enable) }, enabled = ready) { Text("启用") }
                 }
             }
@@ -156,7 +175,7 @@ private fun PluginCard(plugin: Extension, devices: List<Device>, ready: Boolean,
         }
     }
     if (permissions) {
-        PermissionDialog(plugin, { permissions = false }) {
+        PermissionDialog(plugin, blocked, { permissions = false }) {
             permissions = false
             model.change(plugin, ExtensionAction.Consent(it))
         }
