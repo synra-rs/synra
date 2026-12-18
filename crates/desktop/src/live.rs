@@ -120,7 +120,7 @@ impl Workspace {
                             this.follow_installed(&snapshot.plugins);
                         }
                         this.follow_sources(&snapshot, cx);
-                        this.follow_name(&snapshot, cx);
+                        this.follow_profile(&snapshot, cx);
                         let refresh = this.live.snapshot.as_ref().is_none_or(|old| {
                             !Arc::ptr_eq(&old.devices, &snapshot.devices)
                                 || !Arc::ptr_eq(&old.plugins, &snapshot.plugins)

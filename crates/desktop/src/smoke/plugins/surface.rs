@@ -111,6 +111,7 @@ pub(super) async fn run(
         ensure!(view.read_with(cx, |v, _| v.plugins.surface.is_none())?);
         draw(cx, "view-closed.png")?;
     }
+    audit::check(view, cx, &draw, &click, &key).await?;
     home::disable(view, cx, &draw, &click, &key).await?;
     println!("OK: real SDK guest, native controls, keyboard activation, close and reopen");
     Ok(())

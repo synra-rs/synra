@@ -2,6 +2,7 @@
 mod language;
 mod name;
 mod publishers;
+mod retention;
 #[cfg(windows)]
 mod system;
 mod theme;
@@ -116,6 +117,21 @@ impl Workspace {
                 .child(health(ui, snapshot, lang))
                 .child(log.clone());
         }
+        if self
+            .settings
+            .editor
+            .as_ref()
+            .is_some_and(|e| e.kind == crate::workspace::Field::Retention)
+        {
+            return panel(ui).flex_1().p(px(24.)).child(
+                column()
+                    .id("audit-retention")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(self.audit_retention(snapshot, cx)),
+            );
+        }
         let heading = row()
             .gap(px(10.))
             .child(title(ui, lang.text("本机设置", "Settings")))
@@ -205,7 +221,14 @@ impl Workspace {
                             .on_click(cx.listener(|this, _, w, cx| this.open_diagnostics(w, cx))),
                         ),
                 )
-            });
+            })
+            .when(
+                self.settings.editor.is_none() && snapshot.plugins.ready,
+                |el| {
+                    el.child(div().h(px(1.)).bg(rgb(ui.line)))
+                        .child(self.audit_retention(snapshot, cx))
+                },
+            );
         panel(ui).flex_1().child(
             div()
                 .id("settings-scroll")

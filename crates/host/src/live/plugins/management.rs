@@ -24,6 +24,7 @@ impl Manager {
             Discard(token) => self.resolve(token, false),
             Install(token) => self.resolve(token, true),
             Refresh => Ok(()),
+            AuditRetention { baseline, days } => self.change_retention(baseline, days),
             Favorite(key, selected) => self.favorite(state, key, selected),
             Sources(baseline, next) => self.sources(&baseline, &next),
             Policy(value) => self.policy(value),

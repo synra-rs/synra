@@ -1,4 +1,5 @@
 //! Run scripts/roundtrip.ps1 to encode the SDK guest with the matching Core CLI.
+mod audit;
 mod devices;
 mod favorites;
 mod files;

@@ -2,6 +2,8 @@
 //! with management operations on the same instance set. Never
 //! compile or invoke a guest under the profile, discovery or projection locks.
 mod access;
+mod audit;
+pub use audit::{AuditOutcome, AuditRow, MAX_AUDIT_DAYS, PluginActivity};
 mod catalog;
 #[cfg(feature = "registry")]
 mod check;
@@ -66,6 +68,10 @@ pub enum PluginAction {
     Disable(PluginKey),
     Remove(PluginKey),
     Favorite(PluginKey, bool),
+    AuditRetention {
+        baseline: Option<u32>,
+        days: u32,
+    },
     /// Bind the decision to the entire list of plugins affected by this key.
     Publisher(RequestId, SigningKey, KeyDecision),
     Sources(UpdateSources, UpdateSources),
@@ -74,6 +80,7 @@ pub enum PluginAction {
 }
 
 pub(crate) enum Command {
+    Activity(PluginKey, audit::Query, Sender<Result<PluginActivity>>),
     View(views::Request),
     Samples(views::Delivery),
     Sweep,
@@ -114,6 +121,7 @@ impl Host {
 }
 
 struct Manager {
+    audit: audit::Trail,
     views: Arc<ViewSignals>,
     pages: HashMap<PluginId, views::Page>,
     next_page: u64,
@@ -133,12 +141,15 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
         }
     };
     publish(state, manager.catalog());
-    while let Ok(command) = requests.recv_blocking() {
+    while let Some(command) = manager.audit.next(&manager.db, requests) {
         if state.stop.is_cancelled() {
             break;
         }
         manager.sweep_pages();
         match command {
+            Command::Activity(key, query, reply) => {
+                let _ = reply.try_send(manager.activity(key, query));
+            }
             Command::View(request) => manager.handle_view(request, state),
             Command::Samples(delivery) => delivery.run(&manager),
             Command::Sweep => {}
@@ -180,6 +191,7 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
         }
     }
     manager.shutdown();
+    manager.audit.flush(&manager.db);
 }
 
 fn publish(state: &State, snapshot: Result<PluginLibrary>) {

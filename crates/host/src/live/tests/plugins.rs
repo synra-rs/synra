@@ -2,6 +2,7 @@ use std::fs;
 mod admission;
 mod publishers;
 mod recovery;
+mod retention;
 mod roundtrip;
 #[cfg(feature = "registry")]
 mod updates;

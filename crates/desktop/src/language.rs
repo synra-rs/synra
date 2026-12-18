@@ -86,9 +86,9 @@ impl Workspace {
                 .update(cx, |field, cx| field.set_label(search_label(next), cx));
             self.installed.relabel(next, cx);
             if let Some(editor) = &self.settings.editor {
-                editor.field.update(cx, |field, cx| {
-                    field.set_label(next.text("本机名称", "Device name"), cx)
-                });
+                editor
+                    .field
+                    .update(cx, |field, cx| field.set_label(editor.kind.label(next), cx));
             }
             if let Some(log) = &self.settings.diagnostics {
                 log.update(cx, |panel, cx| panel.relabel(next, cx));

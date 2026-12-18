@@ -49,6 +49,9 @@ impl Workspace {
                 self.installed.list.focus(window, cx);
             }
             Target::Setting(section) => match section {
+                Section::Retention => {
+                    self.edit_profile(crate::workspace::Field::Retention, window, cx)
+                }
                 Section::Name => self.edit_name(window, cx),
                 Section::Appearance => (),
                 Section::Publishers => self.publisher_page(Some(0), window, cx),
@@ -91,6 +94,9 @@ impl Workspace {
                             && lib.review.is_none()
                             && lib.installed.iter().any(|p| p.key == *key)
                     })
+            }
+            Target::Setting(Section::Retention) => {
+                current.plugins.ready && view.plugins.ready && !self.live.recovery.plugins_paused()
             }
             Target::Setting(Section::Name) => !current.name_overridden,
             _ => true,

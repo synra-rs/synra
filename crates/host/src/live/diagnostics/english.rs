@@ -111,6 +111,10 @@ impl Event {
                 "Connection handler stopped unexpectedly",
                 "The connection has ended.",
             ),
+            Self::AuditLost => (
+                "Plugin audit may be incomplete",
+                "Some entries could not be saved or pruned. Check disk space and profile access.",
+            ),
             Self::PluginRead => (
                 "Could not load plugins",
                 "Check the plugin folder and refresh.",

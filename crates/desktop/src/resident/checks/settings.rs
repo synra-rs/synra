@@ -75,7 +75,7 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
     // Force a race within one frame, before the UI can see the new snapshot.
     main.update(cx, |v, window, cx| {
         slot.get().unwrap().rename("同步名称", "其他窗口")?;
-        v.save_name(window, cx);
+        v.save_profile(window, cx);
         ensure!(v.settings.saving.is_some());
         Ok::<_, anyhow::Error>(())
     })??;
@@ -125,6 +125,7 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
     .await?;
     ensure!(slot.get().unwrap().snapshot().local_name == "工作室 · 本机");
     key(main, "ctrl-4", cx)?;
+    super::retention::exercise(main, slot, cx).await?;
     crate::diagnostics::check::exercise(main, slot, cx).await?;
     key(main, "escape", cx)?;
     ensure!(main.read_with(cx, |v, _| v.settings.diagnostics.is_none())?);

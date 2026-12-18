@@ -86,6 +86,13 @@ impl Workspace {
                 "Save the new name before leaving settings?",
             )));
         }
+        card.child(self.profile_controls(can_save, cx))
+    }
+
+    pub(super) fn profile_controls(&self, can_save: bool, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
+        let ui = current(cx);
+        let leaving = self.settings.destination.is_some();
         let save = ui
             .button(
                 "save-name",
@@ -101,35 +108,33 @@ impl Workspace {
                 },
             )
             .when(can_save, |button| {
-                button.on_click(cx.listener(|this, _, w, cx| this.save_name(w, cx)))
+                button.on_click(cx.listener(|this, _, w, cx| this.save_profile(w, cx)))
             });
-        card.child(
-            row()
-                .gap(px(10.))
-                .when(leaving, |row| {
-                    row.child(
-                        ui.button(
-                            "stay-settings",
-                            lang.text("继续编辑", "Keep editing"),
-                            ButtonStyle::Quiet,
-                        )
-                        .on_click(cx.listener(|this, _, w, cx| this.continue_edit(w, cx))),
-                    )
-                })
-                .child(div().flex_1())
-                .child(
+        row()
+            .gap(px(10.))
+            .when(leaving, |row| {
+                row.child(
                     ui.button(
-                        "discard-name",
-                        if leaving {
-                            lang.text("放弃并离开", "Discard and leave")
-                        } else {
-                            lang.text("取消", "Cancel")
-                        },
+                        "stay-settings",
+                        lang.text("继续编辑", "Keep editing"),
                         ButtonStyle::Quiet,
                     )
-                    .on_click(cx.listener(|this, _, w, cx| this.discard_setting(w, cx))),
+                    .on_click(cx.listener(|this, _, w, cx| this.continue_edit(w, cx))),
                 )
-                .child(save),
-        )
+            })
+            .child(div().flex_1())
+            .child(
+                ui.button(
+                    "discard-name",
+                    if leaving {
+                        lang.text("放弃并离开", "Discard and leave")
+                    } else {
+                        lang.text("取消", "Cancel")
+                    },
+                    ButtonStyle::Quiet,
+                )
+                .on_click(cx.listener(|this, _, w, cx| this.discard_setting(w, cx))),
+            )
+            .child(save)
     }
 }

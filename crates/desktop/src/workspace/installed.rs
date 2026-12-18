@@ -72,6 +72,16 @@ impl Workspace {
         let previous = self.installed.index.position();
         self.installed.index.refresh(library);
         let current = self.installed.index.position();
+        if self.plugins.inspection.as_ref().is_some_and(|panel| {
+            library.review.is_some()
+                || self
+                    .installed
+                    .index
+                    .current(library)
+                    .is_none_or(|p| p.key != panel.key)
+        }) {
+            self.plugins.inspection = None;
+        }
         if current != previous {
             self.installed.scroll_to_selection();
         }

@@ -1,4 +1,5 @@
 //! Trusted package management, separate from any guest-rendered view.
+mod audit;
 mod decisions;
 pub(super) use decisions::{cancel, publisher_message};
 mod detail;
@@ -144,7 +145,11 @@ impl Workspace {
         } else if self.plugins.discovering() && !self.live.recovery.plugins_paused() {
             area = area.child(self.discovery(library, cx));
         } else if let Some(card) = self.installed.index.current(library) {
-            if let Some(page) = &self.plugins.surface
+            if let Some(panel) = &self.plugins.inspection
+                && panel.key == card.key
+            {
+                area = area.child(audit::report(panel, card, cx));
+            } else if let Some(page) = &self.plugins.surface
                 && card.key == *page.key()
                 && card.active
                 && let Some(session) = page.session()

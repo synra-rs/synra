@@ -4,6 +4,8 @@ use gpui::{Context, PathPromptOptions, Task, Window};
 use synra_host::{PluginAction, PluginKey};
 
 use super::{Source, Workspace};
+mod audit;
+pub(crate) use audit::{AuditAction, Inspection};
 mod discovery;
 mod file;
 mod observe;
@@ -12,6 +14,7 @@ mod sync;
 
 #[derive(Default)]
 pub(crate) struct Panel {
+    pub inspection: Option<Inspection>,
     pub discover: Option<discovery::Browser>,
     pub editors: crate::renderer::Editors,
     pub surface: Option<synra_host::PluginPage>,
@@ -46,6 +49,7 @@ impl Panel {
     }
 
     pub fn clear_draft(&mut self) {
+        self.inspection = None;
         self.editors.clear();
         self.clear_sync();
         self.page_watch = None;

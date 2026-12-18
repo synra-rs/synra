@@ -10,6 +10,7 @@ use super::Manager;
 pub struct PluginLibrary {
     pub revision: u64,
     pub ready: bool,
+    pub audit_days: Option<u32>,
     pub installed: Vec<PluginCard>,
     /// A confirmation belongs to this exact publication, even across restarts.
     pub publisher_request: RequestId,
@@ -267,6 +268,7 @@ impl Manager {
         Ok(PluginLibrary {
             revision: 0,
             ready: true,
+            audit_days: self.audit.days,
             installed,
             publisher_request: RequestId::new(),
             sources: super::UpdateSources::load(&self.db)?,

@@ -22,7 +22,11 @@ fn optional_imports_do_not_grant_device_access_even_if_the_guest_skips_env_can()
         .find(|cap| cap.name == "device:list")
         .unwrap();
     assert!(permission.optional && !permission.granted);
-    let answer = a.invoke_plugin(guest.key, "targets", json!({}))?;
+    let answer = a.invoke_plugin(guest.key.clone(), "targets", json!({}))?;
+    let audit = a.plugin_activity(guest.key, 0)?;
+    assert!(audit.rows.iter().any(|row| {
+        row.capability == "device:list" && row.outcome == Some(crate::AuditOutcome::Denied)
+    }));
     assert_eq!(answer, json!({"error":"capabilityDenied"}));
     assert!(b.snapshot().transfers.is_empty());
     Ok(())

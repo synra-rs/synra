@@ -1,7 +1,7 @@
 mod route;
 
 use super::{Source, Workspace};
-use crate::model::search::Results;
+use crate::model::search::{Results, SettingsAccess};
 use gpui::{
     App, Context, Entity, Focusable, KeyDownEvent, ScrollStrategy, Subscription,
     UniformListScrollHandle, WeakFocusHandle, Window, prelude::*,
@@ -65,6 +65,7 @@ impl Workspace {
             && self.live.confirm.is_none()
             && self.plugins.draft.is_none()
             && self.plugins.confirm.is_none()
+            && !self.plugins.inspection.as_ref().is_some_and(|p| p.confirm)
             && self.plugins.choosing.is_none()
             && self.plugins.sync.is_none()
             && self.plugins.file.is_none()
@@ -139,8 +140,12 @@ impl Workspace {
                     &self.devices,
                     &self.installed.index,
                     library,
-                    system,
-                    rename,
+                    SettingsAccess {
+                        system,
+                        rename,
+                        retention: library.is_some_and(|lib| lib.ready)
+                            && !self.live.recovery.plugins_paused(),
+                    },
                 )
             })
             .unwrap_or_default();

@@ -28,7 +28,7 @@ impl Workspace {
         if let Some(action) = self.plugins.confirm.as_ref() {
             let message = match action {
                 Act::Remove(target) if target == &key => {
-                    Some(lang.text("将删除插件文件、授权和本地插件数据，无法撤销。", "This permanently removes the plugin, its permissions and all its local data."))
+                    Some(lang.text("将永久删除插件文件、授权和本地插件数据。宿主审计记录按保留期清理。", "Permanently removes this plugin, its permissions and its data. Host audit entries follow the retention setting."))
                 }
                 Act::Revoke(target) if target == &key => {
                     Some(lang.text("将停止插件并撤销运行许可和已授予的能力。", "This stops the plugin and revokes all permissions, including permission to run."))

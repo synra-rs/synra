@@ -4,10 +4,12 @@ mod home;
 mod installed;
 mod navigation;
 mod plugins;
+pub(crate) use plugins::{AuditAction, Inspection};
 #[cfg(windows)]
 mod receipts;
 mod search;
 mod settings;
+pub(crate) use settings::Field;
 #[cfg(windows)]
 mod system;
 mod updates;

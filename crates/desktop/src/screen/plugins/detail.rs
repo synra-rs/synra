@@ -263,29 +263,10 @@ impl Workspace {
             )
             .child(body)
             .when(!self.plugins.busy(), |el| {
-                el.child(self.decisions(card, cx)).when(
-                    card.has_view
-                        && !editing
-                        && self.plugins.confirm.is_none()
-                        && !self.live.recovery.plugins_paused(),
-                    |el| {
-                        el.child(command(
-                            "favorite-plugin",
-                            if card.favorite {
-                                lang.text("取消首页收藏", "Remove from favorites")
-                            } else {
-                                lang.text("收藏到首页", "Add to favorites")
-                            },
-                            if card.favorite {
-                                ButtonStyle::Selected
-                            } else {
-                                ButtonStyle::Quiet
-                            },
-                            Act::Favorite(card.key.clone(), !card.favorite),
-                            cx,
-                        ))
-                    },
-                )
+                el.child(self.decisions(card, cx))
+                    .when(!editing && self.plugins.confirm.is_none(), |el| {
+                        el.child(audit::tools(card, self.live.recovery.plugins_paused(), cx))
+                    })
             })
     }
 }

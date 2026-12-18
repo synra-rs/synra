@@ -7,6 +7,7 @@ use synra_host::{DeviceId, Language, PluginKey, PluginLibrary};
 pub(crate) enum Section {
     Appearance,
     Name,
+    Retention,
     Publishers,
     Updates,
     Diagnostics,
@@ -48,6 +49,7 @@ impl Target {
             Self::Page(Page::Plugins) => lang.text("插件", "Plugins"),
             Self::Page(Page::Settings) => lang.text("本机设置", "Settings"),
             Self::Setting(Section::Name) => lang.text("本机名称", "Device name"),
+            Self::Setting(Section::Retention) => crate::workspace::Field::Retention.label(lang),
             Self::Setting(Section::Appearance) => lang.text("主题与语言", "Theme and language"),
             Self::Setting(Section::Publishers) => lang.text("发布者密钥", "Publisher keys"),
             Self::Setting(Section::Updates) => {
@@ -70,6 +72,13 @@ pub(crate) struct Hit {
 }
 
 #[derive(Default)]
+pub(crate) struct SettingsAccess {
+    pub system: bool,
+    pub rename: bool,
+    pub retention: bool,
+}
+
+#[derive(Default)]
 pub(crate) struct Results {
     pub hits: Vec<Hit>,
     pub active: Option<usize>,
@@ -81,8 +90,7 @@ impl Results {
         devices: &Devices,
         installed: &Installed,
         library: Option<&PluginLibrary>,
-        system: bool,
-        rename: bool,
+        settings: SettingsAccess,
     ) -> Self {
         let query = text.trim().to_lowercase();
         let mut hits = Vec::new();
@@ -114,8 +122,11 @@ impl Results {
         for page in [Page::Home, Page::Devices, Page::Plugins, Page::Settings] {
             add(Target::Page(page));
         }
-        if rename {
+        if settings.rename {
             add(Target::Setting(Section::Name));
+        }
+        if settings.retention {
+            add(Target::Setting(Section::Retention));
         }
         for section in [
             Section::Appearance,
@@ -126,11 +137,11 @@ impl Results {
             add(Target::Setting(section));
         }
         #[cfg(windows)]
-        if system {
+        if settings.system {
             add(Target::Setting(Section::System));
         }
         #[cfg(not(windows))]
-        let _ = system;
+        let _ = settings.system;
         let active = (!hits.is_empty()).then_some(0);
         Self { hits, active }
     }
@@ -165,7 +176,38 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     fn results(query: &str, devices: &Devices) -> Results {
-        Results::find(query, devices, &Installed::default(), None, false, true)
+        Results::find(
+            query,
+            devices,
+            &Installed::default(),
+            None,
+            SettingsAccess {
+                rename: true,
+                ..Default::default()
+            },
+        )
+    }
+
+    #[test]
+    fn audit_queries_require_the_profile_setting_to_be_editable() {
+        for query in ["保留天数", "audit retention"] {
+            let devices = Devices::default();
+            assert!(results(query, &devices).hits.is_empty());
+            let matches = Results::find(
+                query,
+                &devices,
+                &Installed::default(),
+                None,
+                SettingsAccess {
+                    retention: true,
+                    ..Default::default()
+                },
+            );
+            assert_eq!(
+                matches.selected(),
+                Some(&Target::Setting(Section::Retention))
+            );
+        }
     }
 
     #[test]

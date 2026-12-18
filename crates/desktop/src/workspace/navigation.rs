@@ -122,6 +122,11 @@ impl Workspace {
             "f" if self.settings.diagnostics.is_some() && key.modifiers.secondary(cx) => {
                 self.open_diagnostics(window, cx)
             }
+            "escape" if self.page == Page::Plugins && self.plugins.inspection.is_some() => {
+                if let Some(panel) = &self.plugins.inspection {
+                    self.audit_action(&panel.key.clone(), super::AuditAction::Back, window, cx);
+                }
+            }
             "escape" if self.page == Page::Plugins && self.plugins.choosing.is_some() => {
                 self.focus_page(window, cx);
                 self.cancel_sync(cx);
@@ -160,7 +165,7 @@ impl Workspace {
                 if self.settings.updates.is_some() {
                     self.save_sources(window, cx)
                 } else {
-                    self.save_name(window, cx)
+                    self.save_profile(window, cx)
                 }
             }
             "down" | "up"

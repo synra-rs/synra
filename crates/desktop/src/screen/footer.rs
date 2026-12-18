@@ -19,7 +19,9 @@ impl Workspace {
                 "Tab  切换控件      Esc  取消发送",
                 "Tab  Next control      Esc  Cancel send",
             )
-        } else if self.plugins.surface.is_some() {
+        } else if self.plugins.inspection.as_ref().is_some_and(|p| p.confirm) {
+            lang.text("Esc  取消清空", "Esc  Cancel clearing")
+        } else if self.plugins.surface.is_some() || self.plugins.inspection.is_some() {
             lang.text(
                 "Tab  切换控件      Esc  返回插件详情",
                 "Tab  Next control      Esc  Plugin details",
@@ -31,8 +33,8 @@ impl Workspace {
             )
         } else if self.page == Page::Settings {
             lang.text(
-                "Ctrl + S  保存名称      Ctrl + 1  首页",
-                "Ctrl + S  Save name      Ctrl + 1  Home",
+                "Ctrl + S  保存设置      Ctrl + 1  首页",
+                "Ctrl + S  Save settings      Ctrl + 1  Home",
             )
         } else if self.page == Page::Plugins {
             lang.text(

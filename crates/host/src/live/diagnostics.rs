@@ -50,6 +50,7 @@ pub enum Event {
     Listener,
     WorkerStart,
     WorkerExit,
+    AuditLost,
     PluginRead,
     PluginChanged,
     PluginFailed,
@@ -142,6 +143,11 @@ impl Event {
             Self::Listener => (Error, "设备监听异常", "检查网络和本地监听权限。"),
             Self::WorkerStart => (Error, "无法启动连接处理", "检查系统资源后重试连接。"),
             Self::WorkerExit => (Error, "连接处理异常退出", "本次连接已结束。"),
+            Self::AuditLost => (
+                Warning,
+                "插件审计可能不完整",
+                "部分调用记录无法保存或清理。请检查磁盘空间和资料目录。",
+            ),
             Self::PluginRead => (Error, "无法读取插件列表", "检查插件目录后刷新。"),
             Self::PluginChanged => (Info, "已处理插件管理操作", "可在插件页核对最新状态。"),
             Self::PluginFailed => (

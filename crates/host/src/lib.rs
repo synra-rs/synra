@@ -13,8 +13,9 @@ pub use live::fixture::{
     plugin_fixture, published_fixture, signed_fixture, storage_fixture, view_fixture,
 };
 pub use live::plugins::{
-    Capability, KeyDecision, PackageReview, PluginAction, PluginCard, PluginKey, PluginLibrary,
-    SendDecision, SendReport, SigningKey, UpdatePolicy, UpdateSources, UpdateStatus,
+    AuditOutcome, AuditRow, Capability, KeyDecision, MAX_AUDIT_DAYS, PackageReview, PluginAction,
+    PluginActivity, PluginCard, PluginKey, PluginLibrary, SendDecision, SendReport, SigningKey,
+    UpdatePolicy, UpdateSources, UpdateStatus,
 };
 pub use live::plugins::{CapabilityKind, GestureConnection, GestureOffer, GesturePad};
 #[cfg(feature = "registry")]
