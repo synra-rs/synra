@@ -7,6 +7,7 @@ mod opening;
 mod pairing;
 mod plugins;
 mod pointer;
+mod settings;
 mod transfer;
 
 use crate::{
@@ -92,6 +93,13 @@ impl Workspace {
                             cx.listener(|this, _, w, cx| this.navigate(Page::Plugins, w, cx)),
                         ),
                 )
+                .child(
+                    button("settings", "设置", option(self.page == Page::Settings))
+                        .track_focus(&self.settings_focus)
+                        .on_click(
+                            cx.listener(|this, _, w, cx| this.navigate(Page::Settings, w, cx)),
+                        ),
+                )
             })
             .when(sample, |el| {
                 el.child(
@@ -156,6 +164,8 @@ impl Render for Workspace {
         }
         if self.page == Page::Home {
             root = root.child(self.home(cx));
+        } else if self.page == Page::Settings {
+            root = root.child(self.settings_page(cx));
         } else if self.page == Page::Plugins {
             root = root.child(self.plugin_page(cx));
         } else if let Some(preview) = &self.preview {

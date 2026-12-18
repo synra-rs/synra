@@ -8,6 +8,7 @@ pub(crate) enum Page {
     Home,
     Devices,
     Plugins,
+    Settings,
     Preview,
 }
 
@@ -15,6 +16,7 @@ impl Workspace {
     pub(crate) fn focus_page(&self, window: &mut Window, cx: &mut gpui::App) {
         match self.page {
             Page::Home => self.home_focus.focus(window, cx),
+            Page::Settings => self.settings_focus.focus(window, cx),
             Page::Plugins => self.plugin_focus.focus(window, cx),
             Page::Devices => self.field.focus_handle(cx).focus(window, cx),
             Page::Preview => self.preview_focus.focus(window, cx),
@@ -23,11 +25,14 @@ impl Workspace {
 
     pub(crate) fn navigate(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         let eligible = match page {
-            Page::Home | Page::Plugins => matches!(self.source, Source::Live(..)),
+            Page::Home | Page::Plugins | Page::Settings => matches!(self.source, Source::Live(..)),
             Page::Devices => true,
             Page::Preview => matches!(self.source, Source::Local(Catalog::Sample(_))),
         };
         if !eligible || self.page == page {
+            return;
+        }
+        if self.page == Page::Settings && !self.leave_settings(page, cx) {
             return;
         }
         self.page = page;
@@ -52,6 +57,7 @@ impl Workspace {
         }
         let devices = self.page == Page::Devices;
         if (devices && self.field.read(cx).composing())
+            || self.settings.composing(cx)
             || self.plugins.editors.composing(window, cx)
         {
             return;
@@ -81,12 +87,18 @@ impl Workspace {
             "tab" => window.focus_next(cx),
             "f" if self.page != Page::Preview && key.modifiers.secondary(cx) => {
                 self.navigate(Page::Devices, window, cx);
-                self.field.focus_handle(cx).focus(window, cx)
+                if self.page == Page::Devices {
+                    self.field.focus_handle(cx).focus(window, cx)
+                }
             }
             "escape" if self.page == Page::Preview => self.navigate(Page::Devices, window, cx),
             "1" if key.modifiers.secondary(cx) => self.navigate(Page::Home, window, cx),
             "2" if key.modifiers.secondary(cx) => self.navigate(Page::Devices, window, cx),
             "3" if key.modifiers.secondary(cx) => self.navigate(Page::Plugins, window, cx),
+            "4" if key.modifiers.secondary(cx) => self.navigate(Page::Settings, window, cx),
+            "s" if self.page == Page::Settings && key.modifiers.secondary(cx) => {
+                self.save_name(window, cx)
+            }
             "down" | "up"
                 if devices
                     && (self.field.focus_handle(cx).is_focused(window)

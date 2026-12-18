@@ -1,0 +1,162 @@
+//! Edits stay local until the user commits the name they actually saw.
+use super::{Page, Source, Workspace};
+use gpui::{App, Context, Entity, Focusable, Subscription, Task, Window, prelude::*};
+use synra_host::{Host, Snapshot};
+use synra_ui::TextField;
+
+#[derive(Default)]
+pub(crate) struct Settings {
+    pub editor: Option<NameEditor>,
+    pub destination: Option<Page>,
+    pub error: Option<String>,
+    pub saving: Option<Task<()>>,
+}
+
+pub(crate) struct NameEditor {
+    pub baseline: String,
+    pub field: Entity<TextField>,
+    _observation: Subscription,
+}
+
+impl NameEditor {
+    fn new(name: &str, cx: &mut Context<Workspace>) -> Self {
+        let field = cx.new(|cx| TextField::edit("本机名称", Host::NAME_BYTES, name, cx));
+        let observation = cx.observe(&field, |_, _, cx| cx.notify());
+        Self {
+            baseline: name.into(),
+            field,
+            _observation: observation,
+        }
+    }
+
+    pub fn dirty(&self, cx: &App) -> bool {
+        self.field.read(cx).draft() != Some(self.baseline.as_str())
+    }
+}
+
+impl Settings {
+    pub fn composing(&self, cx: &App) -> bool {
+        self.editor
+            .as_ref()
+            .is_some_and(|e| e.field.read(cx).composing())
+    }
+}
+
+impl Workspace {
+    pub(crate) fn edit_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(snapshot) = self.live.snapshot.as_deref() else {
+            return;
+        };
+        if snapshot.name_overridden || self.settings.saving.is_some() {
+            return;
+        }
+        let editor = NameEditor::new(&snapshot.local_name, cx);
+        editor.field.focus_handle(cx).focus(window, cx);
+        self.settings.editor = Some(editor);
+        self.settings.destination = None;
+        self.settings.error = None;
+        cx.notify();
+    }
+
+    pub(crate) fn follow_name(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
+        if let Some(editor) = &mut self.settings.editor
+            && editor.baseline != snapshot.local_name
+            && self.settings.saving.is_none()
+            && !editor.dirty(cx)
+        {
+            editor.baseline.clone_from(&snapshot.local_name);
+            editor
+                .field
+                .update(cx, |field, cx| field.reset_entry(&snapshot.local_name, cx));
+            self.settings.error = None;
+            self.settings.destination = None;
+        }
+    }
+
+    pub(super) fn leave_settings(&mut self, page: Page, cx: &mut Context<Self>) -> bool {
+        if self.settings.saving.is_some() {
+            return false;
+        }
+        if self.settings.editor.as_ref().is_some_and(|e| e.dirty(cx)) {
+            self.settings.destination = Some(page);
+            cx.notify();
+            return false;
+        }
+        self.settings = Settings::default();
+        true
+    }
+
+    pub(crate) fn continue_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings.destination = None;
+        if let Some(edit) = &self.settings.editor {
+            edit.field.focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn discard_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.saving.is_some() {
+            return;
+        }
+        let destination = self.settings.destination;
+        self.settings = Settings::default();
+        if let Some(page) = destination {
+            self.navigate(page, window, cx);
+        } else {
+            self.focus_page(window, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn save_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Source::Live(_, slot) = &self.source else {
+            return;
+        };
+        let Some(editor) = &self.settings.editor else {
+            return;
+        };
+        let Some(name) = editor.field.read(cx).draft() else {
+            return;
+        };
+        if self.settings.saving.is_some()
+            || !editor.dirty(cx)
+            || !self
+                .live
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| !s.name_overridden && s.local_name == editor.baseline)
+        {
+            return;
+        }
+        let baseline = editor.baseline.clone();
+        let name = name.to_owned();
+        let slot = slot.clone();
+        let handle = window.window_handle();
+        self.settings.error = None;
+        self.focus_page(window, cx);
+        let job = cx.background_executor().spawn(async move {
+            let host = slot.get().ok_or_else(|| anyhow::anyhow!("宿主尚未启动"))?;
+            host.rename(&baseline, &name)
+        });
+        self.settings.saving = Some(cx.spawn(async move |weak, cx| {
+            let result = job.await;
+            let destination = weak.update(cx, |this, cx| {
+                cx.notify();
+                if let Err(e) = result {
+                    this.settings.saving = None;
+                    this.settings.error = Some(e.to_string());
+                    return None;
+                }
+                let next = this.settings.destination;
+                this.settings = Settings::default();
+                next
+            });
+            if let Ok(Some(page)) = destination {
+                let _ = handle.update(cx, |_, window, cx| {
+                    weak.update(cx, |this, cx| this.navigate(page, window, cx))
+                });
+            }
+        }));
+        cx.notify();
+    }
+}

@@ -16,6 +16,7 @@ pub struct Snapshot {
     pub revision: u64,
     pub local_id: DeviceId,
     pub local_name: String,
+    pub name_overridden: bool,
     pub devices: Arc<[DeviceCard]>,
     pub paired_count: usize,
     /// A recent endpoint is a dial hint, not proof of a connection or trust.
@@ -68,6 +69,7 @@ impl Snapshot {
             revision,
             local_id,
             local_name,
+            name_overridden: state.name_overridden,
             paired_count: devices
                 .iter()
                 .filter(|card| card.paired && !card.blocked)

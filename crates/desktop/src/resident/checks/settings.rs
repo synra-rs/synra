@@ -1,0 +1,114 @@
+//! Use an isolated, writable profile and the same field and shortcuts as the user.
+use super::*;
+use crate::workspace::Page;
+use gpui::{EntityInputHandler, KeyUpEvent, Keystroke, PlatformInput};
+use std::sync::Arc;
+
+fn key(main: Main, name: &'static str, cx: &mut AsyncApp) -> Result<()> {
+    AnyWindowHandle::from(main).update(cx, |_, w, cx| {
+        w.draw(cx).clear(cx);
+        let keystroke = Keystroke::parse(name).unwrap();
+        w.dispatch_keystroke(keystroke.clone(), cx);
+        w.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
+    })?;
+    Ok(())
+}
+
+fn type_name(main: Main, value: &str, cx: &mut AsyncApp) -> Result<()> {
+    main.update(cx, |v, window, cx| {
+        v.edit_name(window, cx);
+        let editor = v.settings.editor.as_ref().unwrap();
+        editor.field.update(cx, |field, cx| {
+            field.replace_text_in_range(None, value, window, cx);
+            assert_eq!(field.draft(), Some(value));
+        });
+    })?;
+    Ok(())
+}
+
+pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp) -> Result<()> {
+    let original = slot.get().unwrap().snapshot();
+    ensure!(!original.name_overridden);
+    key(main, "ctrl-4", cx)?;
+    ensure!(main.read_with(cx, |v, _| v.page == Page::Settings)?);
+    main.update(cx, |v, window, cx| v.edit_name(window, cx))?;
+    let owner = slot.clone();
+    cx.background_executor()
+        .spawn(async move {
+            owner
+                .get()
+                .unwrap()
+                .rename(&original.local_name, "同步名称")
+        })
+        .await?;
+    until(cx, "clean edit follows host", |cx| {
+        main.read_with(cx, |v, cx| {
+            let edit = v.settings.editor.as_ref().unwrap();
+            edit.baseline == "同步名称" && !edit.dirty(cx)
+        })
+    })
+    .await?;
+    main.update(cx, |v, window, cx| {
+        use gpui::Focusable;
+        let edit = v.settings.editor.as_ref().unwrap();
+        assert!(edit.field.focus_handle(cx).is_focused(window));
+        edit.field.update(cx, |field, cx| {
+            field.replace_text_in_range(None, "保留草稿", window, cx);
+        });
+    })?;
+    key(main, "ctrl-f", cx)?;
+    ensure!(main.read_with(cx, |v, _| v.page == Page::Settings
+        && v.settings.destination == Some(Page::Devices))?);
+
+    // Force a race within one frame, before the UI can see the new snapshot.
+    main.update(cx, |v, window, cx| {
+        slot.get().unwrap().rename("同步名称", "其他窗口")?;
+        v.save_name(window, cx);
+        ensure!(v.settings.saving.is_some());
+        Ok::<_, anyhow::Error>(())
+    })??;
+    until(cx, "external rename", |cx| {
+        main.read_with(cx, |v, _| {
+            v.live.snapshot.as_ref().unwrap().local_name == "其他窗口"
+                && v.settings.saving.is_none()
+                && v.settings.error.is_some()
+                && v.settings.destination == Some(Page::Devices)
+        })
+    })
+    .await?;
+    key(main, "ctrl-s", cx)?;
+    ensure!(main.read_with(cx, |v, cx| {
+        v.settings.saving.is_none()
+            && v.settings.editor.as_ref().unwrap().field.read(cx).draft() == Some("保留草稿")
+    })?);
+    main.update(cx, |v, window, cx| v.discard_name(window, cx))?;
+    ensure!(main.read_with(cx, |v, _| v.page == Page::Devices)?);
+
+    key(main, "ctrl-4", cx)?;
+    type_name(main, "  工作室 · 本机  ", cx)?;
+    key(main, "ctrl-1", cx)?;
+    ensure!(main.read_with(cx, |v, _| v.settings.destination == Some(Page::Home))?);
+    main.update(cx, |v, window, cx| v.continue_edit(window, cx))?;
+    ensure!(main.read_with(cx, |v, cx| v.settings.destination.is_none()
+        && v.settings.editor.as_ref().unwrap().dirty(cx))?);
+    key(main, "ctrl-1", cx)?;
+    let directory = std::env::var_os("SYNRA_SMOKE_DIR").unwrap();
+    AnyWindowHandle::from(main)
+        .update(cx, |_, w, cx| {
+            w.draw(cx).clear(cx);
+            w.render_to_image()
+        })??
+        .save(std::path::Path::new(&directory).join("settings.png"))?;
+    key(main, "ctrl-s", cx)?;
+    until(cx, "save and leave", |cx| {
+        main.read_with(cx, |v, _| {
+            v.page == Page::Home
+                && v.settings.editor.is_none()
+                && v.live.snapshot.as_ref().unwrap().local_name == "工作室 · 本机"
+        })
+    })
+    .await?;
+    ensure!(slot.get().unwrap().snapshot().local_name == "工作室 · 本机");
+    println!("OK: settings, conflicting edits, discard, trimmed name and deferred navigation");
+    Ok(())
+}

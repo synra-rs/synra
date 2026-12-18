@@ -3,6 +3,7 @@ mod actions;
 mod attachments;
 #[cfg(any(test, feature = "test-peer"))]
 pub(crate) mod fixture;
+mod name;
 mod network;
 pub(crate) mod plugins;
 mod pointer;
@@ -53,6 +54,7 @@ pub enum Network {
 pub struct HostConfig {
     pub directory: PathBuf,
     pub network: Network,
+    /// Session override, never written to the profile or editable from a window.
     pub display_name: Option<String>,
 }
 
@@ -70,6 +72,7 @@ struct Running {
 struct State {
     #[cfg(any(test, feature = "test-peer"))]
     simulation: Option<simulation::Simulation>,
+    name_overridden: bool,
     kernel: SharedHost,
     db: Arc<Mutex<SynraDb>>,
     events: Arc<synra_core::plugin_events::EventService>,

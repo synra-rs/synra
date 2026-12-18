@@ -86,6 +86,7 @@ impl Workspace {
                         {
                             this.plugins.clear_draft();
                         }
+                        this.follow_name(&snapshot, cx);
                         this.live.snapshot = Some(snapshot);
                         cx.notify();
                     })

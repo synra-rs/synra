@@ -48,7 +48,8 @@ impl Workspace {
     }
 
     fn ready_for_package(&self) -> bool {
-        !self.plugins.busy()
+        self.settings.editor.is_none()
+            && !self.plugins.busy()
             && self.plugins.confirm.is_none()
             && self.plugins.draft.is_none()
             && self.plugins.file.is_none()

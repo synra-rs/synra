@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。将 [Core e439ca2](https://github.com/synra-rs/synra-core/commit/e439ca239a906ad3efef90c8dafd65ed5f5db4e6) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和 CLI 均固定到 e439ca2。新模板使用 [SDK 4c78971](https://github.com/synra-rs/synra-core/commit/4c789713712fbea48620a9683648316a35c4ec9f)，两者包含相同的手势契约。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core f2c668b](https://github.com/synra-rs/synra-core/commit/f2c668ba7b9a692ade93b3db45b9be57b267b501) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 的 SDK 和独立构建 CLI 固定到 e439ca2。本地联调用相邻 Core 构建 CLI，f2c668b 仅更新设备发现，不改变插件契约。新模板使用 [SDK 4c78971](https://github.com/synra-rs/synra-core/commit/4c789713712fbea48620a9683648316a35c4ec9f)，两者包含相同的手势契约。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -21,6 +21,7 @@ cargo build --locked --release -p synra-desktop
 ```
 
 - 默认使用系统本地数据目录的 `SynraNative` 子目录。Windows 下为 `%LOCALAPPDATA%\SynraNative`。`--profile <目录>` 可指定独立资料目录。每份资料只允许一个宿主使用。检测到没有原生标记的既有数据库时会拒绝启动。
+- 实时模式按 Ctrl+4 打开设置，选择“修改名称”，按 Ctrl+S 保存。输入上限为 64 个 UTF-8 字节，保存时去掉首尾空白。局域网发现和后续配对使用新名称，设备 ID 与配对关系保留。启动配置指定的名称只读，不覆盖已保存的名称。
 - Windows 实时模式可在启动时传入一个本机盘符路径的 `.synra` 包，或把单个包拖入主窗。首次启动和已有窗口都先显示文件名和目录。选择“查看并审核”后才读取包，安装、授予权限和启用分别确认。选择“忽略”或等待 2 分钟会丢弃请求。同一路径待处理时合并，最多保留 4 项。系统文件关联尚未注册。
 - Windows 上再次启动同一份资料会唤醒已有主窗。托盘注册成功时，关窗保留后台连接，左键点击托盘图标、右键选择“显示 Synra”或按 Ctrl+Shift+Space 可恢复主窗。选择窗口或托盘菜单中的“退出 Synra”停止宿主。
 - 底部提示说明关窗行为和快捷键可用性。托盘初始化失败时关窗退出。若关窗时才检测到托盘失效，本次保留主窗，再次关闭退出。快捷键冲突不影响配对。演示和快照窗口不注册这些系统入口。

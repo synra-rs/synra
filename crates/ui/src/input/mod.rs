@@ -43,6 +43,39 @@ impl TextField {
         Self::new(label, Some(limit.min(4096)), cx)
     }
 
+    /// Begin a clean edit with the existing value selected and no undo history.
+    pub fn edit(
+        label: impl Into<SharedString>,
+        limit: usize,
+        value: &str,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut field = Self::entry(label, limit, cx);
+        field.reset_entry(value, cx);
+        field
+    }
+
+    /// Replace a pristine entry in place, keeping keyboard focus. Undo must
+    /// never restore the value from a previous edit session.
+    pub fn reset_entry(&mut self, value: &str, cx: &mut Context<Self>) {
+        let Some(limit) = self.limit else { return };
+        let mut buffer = Buffer::default();
+        if !buffer.fits(None, value, limit) {
+            self.error = Some(format!("请输入不超过 {limit} 字节的单行文本"));
+            cx.notify();
+            return;
+        }
+        buffer.replace(None, value, false, None);
+        buffer.anchor = 0;
+        self.buffer = buffer;
+        self.error = None;
+        self.layout = None;
+        self.dragging = false;
+        self.undo.clear();
+        self.redo.clear();
+        cx.notify();
+    }
+
     fn new(label: impl Into<SharedString>, limit: Option<usize>, cx: &mut Context<Self>) -> Self {
         Self {
             label: label.into(),

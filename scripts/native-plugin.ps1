@@ -28,15 +28,19 @@ try {
     $env:SYNRA_TOUCHPAD_PACKAGE = $null
     [Environment]::SetEnvironmentVariable("SYNRA_$($Name.ToUpperInvariant())_PACKAGE", $package)
     $core = (Resolve-Path '../synra-core').Path
+    # Pin the guest SDK separately. Host-only changes need no new Wasm SDK.
+    $sdkRevision = 'e439ca239a906ad3efef90c8dafd65ed5f5db4e6'
+    $hostRevision = 'f2c668ba7b9a692ade93b3db45b9be57b267b501'
     $rev = git -C $core rev-parse HEAD
     Assert-PluginStep 'Identify Core'
+    if ($rev -ne $hostRevision) { throw "Use the pinned sibling Core checkout $hostRevision" }
     Push-Location $source
     try {
         $meta = cargo metadata --locked --no-deps --format-version 1
         Assert-PluginStep 'Read SDK version'
         $sdk = (($meta | ConvertFrom-Json).packages.dependencies | Where-Object name -eq 'synra-plugin-sdk').source
-        if ($sdk -ne "git+https://github.com/synra-rs/synra-core.git?rev=$rev") {
-            throw "Use a sibling Core checkout matching the plugin SDK revision ($sdk)"
+        if ($sdk -ne "git+https://github.com/synra-rs/synra-core.git?rev=$sdkRevision") {
+            throw "Expected plugin SDK revision $sdkRevision, got $sdk"
         }
     } finally {
         Pop-Location

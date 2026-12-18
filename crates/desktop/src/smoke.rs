@@ -16,7 +16,17 @@ pub fn source(capture: bool) -> Result<(crate::Source, Option<std::sync::Arc<tem
         return Ok((crate::options()?, None));
     }
     let dir = tempfile::tempdir()?;
-    let source = crate::Source::Live(pairing::profile(&dir, "Studio"), Default::default());
+    let config = pairing::profile(&dir, "Studio");
+    #[cfg(windows)]
+    let config = if crate::smoke_lifecycle() {
+        crate::HostConfig {
+            display_name: None,
+            ..config
+        }
+    } else {
+        config
+    };
+    let source = crate::Source::Live(config, Default::default());
     #[cfg(windows)]
     if crate::smoke_lifecycle()
         && !crate::smoke_exit()

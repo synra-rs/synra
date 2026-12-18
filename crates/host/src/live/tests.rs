@@ -1,5 +1,6 @@
 mod hotkey;
 mod lifecycle;
+mod name;
 mod panel;
 mod plugins;
 mod pointer;

@@ -25,16 +25,16 @@ impl Host {
         let mut db = SynraDb::open(&db_path)?;
         db.migrate()?;
         let os = std::env::consts::OS;
+        let first_start = db.identity()?.is_none();
         let mut identity = Identity::load(&db, os, now_ms())?;
-        let display_name = display_name.or_else(|| {
-            (identity.display_name == synra_core::identity::DEFAULT_DISPLAY_NAME).then(|| {
-                // The UUIDv7 prefix is a timestamp shared by devices set up together.
-                let suffix = identity.device_id.as_uuid().as_u128() as u32;
-                format!("Synra · {suffix:08x}")
-            })
-        });
+        if first_start {
+            // The UUIDv7 prefix is a timestamp shared by devices set up together.
+            let suffix = identity.device_id.as_uuid().as_u128() as u32;
+            identity.rename(&db, &format!("Synra · {suffix:08x}"), now_ms())?;
+        }
+        let name_overridden = display_name.is_some();
         if let Some(name) = display_name {
-            identity.rename(&db, &name, now_ms())?;
+            identity.display_name = Self::check_name(&name)?;
         }
         let local = LocalPeer::new(
             identity.device_id,
@@ -71,6 +71,7 @@ impl Host {
         let state = Arc::new(State {
             #[cfg(any(test, feature = "test-peer"))]
             simulation: (network == Network::Loopback).then(simulation::Simulation::default),
+            name_overridden,
             kernel: shared(kernel),
             db,
             events,
