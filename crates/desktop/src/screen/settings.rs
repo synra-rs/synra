@@ -1,35 +1,124 @@
 //! Profile details and edits for the running host only.
 use super::*;
-use synra_host::{Host, Snapshot};
+use synra_host::{Host, Snapshot, diagnostics::CAPACITY};
+
+fn health(snapshot: &Snapshot) -> Div {
+    let library = &snapshot.plugins;
+    let receiving = snapshot
+        .transfers
+        .iter()
+        .filter(|row| row.status.active())
+        .count();
+    let plugins = if library.error.is_some() {
+        status("插件列表读取失败", Tone::Warning)
+    } else if !library.ready {
+        status("插件加载中", Tone::Neutral)
+    } else {
+        let active = library
+            .installed
+            .iter()
+            .filter(|plugin| plugin.active)
+            .count();
+        let failed = library
+            .installed
+            .iter()
+            .filter(|plugin| plugin.failure.is_some())
+            .count();
+        if failed == 0 {
+            status(
+                format!("运行中 {active} / {} 个插件", library.installed.len()),
+                Tone::Neutral,
+            )
+        } else {
+            status(
+                format!("{active} 个运行中  ·  {failed} 个插件异常"),
+                Tone::Warning,
+            )
+        }
+    };
+    row()
+        .gap(px(10.))
+        .child(status(
+            format!("已配对 {} 台", snapshot.paired_count),
+            Tone::Neutral,
+        ))
+        .child(status(format!("接收任务 {receiving} 项"), Tone::Neutral))
+        .child(plugins)
+}
 
 impl Workspace {
     pub(super) fn settings_page(&self, cx: &mut Context<Self>) -> Div {
         let Some(snapshot) = self.live.snapshot.as_deref() else {
             return self.home(cx);
         };
-        let page = column()
-            .gap(px(20.))
-            .p(px(24.))
-            .child(
-                row()
-                    .gap(px(10.))
-                    .child(title("本机设置"))
-                    .child(status("当前资料", Tone::Accent))
-                    .child(div().flex_1())
-                    .child(caption(format!("Synra  {}", env!("CARGO_PKG_VERSION")))),
-            )
-            .child(self.device_name(snapshot, cx))
-            .child(div().h(px(1.)).bg(rgb(LINE)))
-            .child(
-                column()
-                    .gap(px(9.))
-                    .child(text("设备 ID").font_weight(FontWeight::SEMIBOLD))
-                    .child(caption(snapshot.local_id.to_string()))
-                    .child(caption(format!(
-                        "已配对 {} 台设备  ·  改名不会改变设备 ID 或已有配对。",
-                        snapshot.paired_count
-                    ))),
-            );
+        if let Some(log) = &self.settings.diagnostics {
+            return panel()
+                .flex_1()
+                .p(px(20.))
+                .gap(px(16.))
+                .child(
+                    row()
+                        .gap(px(12.))
+                        .child(title("运行诊断"))
+                        .child(
+                            caption(format!(
+                                "仅本次运行  ·  最多 {CAPACITY} 条  ·  不记录名称、路径或输入内容"
+                            ))
+                            .min_w_0()
+                            .flex_1()
+                            .truncate(),
+                        )
+                        .child(
+                            button("back-settings", "返回设置", ButtonStyle::Quiet).on_click(
+                                cx.listener(|this, _, w, cx| this.close_diagnostics(w, cx)),
+                            ),
+                        ),
+                )
+                .child(health(snapshot))
+                .child(log.clone());
+        }
+        let page =
+            column()
+                .gap(px(20.))
+                .p(px(24.))
+                .child(
+                    row()
+                        .gap(px(10.))
+                        .child(title("本机设置"))
+                        .child(status("当前资料", Tone::Accent))
+                        .child(div().flex_1())
+                        .child(caption(format!("Synra  {}", env!("CARGO_PKG_VERSION")))),
+                )
+                .child(self.device_name(snapshot, cx))
+                .child(div().h(px(1.)).bg(rgb(LINE)))
+                .child(
+                    column()
+                        .gap(px(9.))
+                        .child(text("设备 ID").font_weight(FontWeight::SEMIBOLD))
+                        .child(caption(snapshot.local_id.to_string()))
+                        .child(caption(format!(
+                            "已配对 {} 台设备  ·  改名不会改变设备 ID 或已有配对。",
+                            snapshot.paired_count
+                        ))),
+                )
+                .when(self.settings.editor.is_none(), |el| {
+                    el.child(div().h(px(1.)).bg(rgb(LINE))).child(
+                        row()
+                            .gap(px(12.))
+                            .child(
+                                column()
+                                    .flex_1()
+                                    .gap(px(8.))
+                                    .child(text("运行诊断").font_weight(FontWeight::SEMIBOLD))
+                                    .child(caption(
+                                        "查看本次运行的宿主事件，可按级别筛选、复制或导出。",
+                                    )),
+                            )
+                            .child(button("open-log", "查看事件", ButtonStyle::Quiet).on_click(
+                                cx.listener(|this, _, w, cx| this.open_diagnostics(w, cx)),
+                            )),
+                    )
+                });
         panel().flex_1().child(
             div()
                 .id("settings-scroll")

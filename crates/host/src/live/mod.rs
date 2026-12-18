@@ -1,6 +1,8 @@
 //! One profile, one kernel and one set of workers per application.
 mod actions;
 mod attachments;
+pub mod diagnostics;
+use diagnostics::{Event, Journal};
 #[cfg(any(test, feature = "test-peer"))]
 pub(crate) mod fixture;
 mod name;
@@ -59,6 +61,7 @@ pub struct HostConfig {
 }
 
 pub struct Host {
+    journal: Journal,
     running: Mutex<Option<Running>>,
     hub: Arc<Mutex<Hub>>,
 }
@@ -70,6 +73,7 @@ struct Running {
 }
 
 struct State {
+    journal: Journal,
     #[cfg(any(test, feature = "test-peer"))]
     simulation: Option<simulation::Simulation>,
     name_overridden: bool,
@@ -101,8 +105,9 @@ impl State {
         let _ = self.dirty.try_send(());
     }
 
-    fn report(&self, notice: impl Into<String>) {
-        *self.notice.lock() = Some(notice.into());
+    fn report(&self, event: Event) {
+        self.journal.record(event);
+        *self.notice.lock() = Some(event.describe().message.to_owned());
         self.invalidate();
     }
 }
@@ -141,6 +146,7 @@ impl Host {
             .join(timeout.saturating_sub(started.elapsed()))?;
         let transfers = runtime.state.transfers.snapshot();
         self.hub.lock().close(transfers);
+        self.journal.record(Event::Stopped);
         *live = None;
         Ok(())
     }

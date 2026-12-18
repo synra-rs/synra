@@ -7,6 +7,7 @@ pub mod surface;
 pub use devices::Catalog;
 pub use live::ApprovedFile;
 pub use live::PointerAction;
+pub use live::diagnostics;
 #[cfg(any(test, feature = "test-peer"))]
 pub use live::fixture::{plugin_fixture, storage_fixture, view_fixture};
 pub use live::plugins::{

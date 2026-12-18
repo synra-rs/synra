@@ -1,6 +1,6 @@
 //! Serialize a rename with profile shutdown and other user decisions. A draft
 //! belongs to the name the user saw, never to an arbitrary later snapshot.
-use super::Host;
+use super::{Event, Host};
 use anyhow::{Context, Result, ensure};
 use synra_core::{MAX_DISPLAY_NAME_LEN, NameError, check_display_name};
 use synra_store::sqlite::now_ms;
@@ -41,9 +41,12 @@ impl Host {
         // No networking lock across SQLite. Only publish after a successful write.
         identity
             .rename(&state.db.lock(), &checked, now_ms())
-            .map_err(|_| anyhow::anyhow!("未能保存设备名称，请检查资料目录"))?;
+            .map_err(|_| {
+                state.journal.record(Event::RenameFailed);
+                anyhow::anyhow!("未能保存设备名称，请检查资料目录")
+            })?;
         state.kernel.lock().rename_self(&checked)?;
-        state.report("已更新本机名称");
+        state.report(Event::Rename);
         Ok(checked)
     }
 }

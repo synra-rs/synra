@@ -42,7 +42,15 @@ impl State {
             let _ = file.refuse(now_ms());
             None
         };
-        self.transfers.finish(id, verified);
+        use crate::diagnostics::Event;
+        if let Some(status) = self.transfers.finish(id, verified) {
+            self.journal.record(match status {
+                TransferState::Received => Event::Received,
+                TransferState::Declined | TransferState::Cancelled => Event::TransferStopped,
+                TransferState::Expired => Event::TransferExpired,
+                _ => Event::TransferFailed,
+            });
+        }
     }
 
     fn admit(&self, file: &IncomingTransfer, socket: Cancellation) -> Option<RequestId> {

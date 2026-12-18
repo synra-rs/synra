@@ -12,7 +12,7 @@ use synra_core::{
 use synra_protocol::session::PlatformKind;
 use synra_store::{Seen, sqlite::now_ms};
 
-use super::State;
+use super::{Event, State};
 
 pub(super) fn platform(kind: PlatformKind) -> &'static str {
     match kind {
@@ -40,8 +40,8 @@ pub(super) fn discover(state: Arc<State>) {
                     seen_at_ms: candidate.last_seen_ms,
                     source: candidate.address.to_string(),
                 };
-                if let Err(error) = db.record_seen_device(&row) {
-                    writer.report(format!("无法保存发现记录 · {error}"));
+                if db.record_seen_device(&row).is_err() {
+                    writer.report(Event::DiscoveryStore);
                 }
             }
             drop(db);
@@ -64,8 +64,8 @@ pub(super) fn listen(state: &Arc<State>, mut incoming: Incoming) {
         let stream = match incoming.accept(None) {
             Ok(Some(stream)) => stream,
             Ok(None) => break,
-            Err(error) => {
-                state.report(format!("设备监听异常 · {error}"));
+            Err(_) => {
+                state.report(Event::Listener);
                 if state.stop.wait(Duration::from_millis(200)) {
                     break;
                 }
@@ -96,24 +96,24 @@ pub(super) fn listen(state: &Arc<State>, mut incoming: Incoming) {
             match request {
                 IncomingRequest::Plugin(event) => {
                     if event.answer(&handler.events, now_ms()).is_err() {
-                        tracing::debug!("could not reply to plugin event");
+                        handler.journal.record(Event::PluginReply);
                     }
                 }
                 IncomingRequest::Input => {}
                 IncomingRequest::Transfer(file) => handler.receive(*file, socket),
-                IncomingRequest::Pairing(PairingResult::Paired) => handler.report("已完成配对"),
+                IncomingRequest::Pairing(PairingResult::Paired) => handler.report(Event::Paired),
                 IncomingRequest::Pairing(PairingResult::StoreFailed) => {
-                    handler.report("无法保存配对记录，请检查两端设备状态")
+                    handler.report(Event::PairStore)
                 }
                 IncomingRequest::Pairing(PairingResult::ReplyFailed) => {
-                    handler.report("发送配对答复失败")
+                    handler.report(Event::PairReply)
                 }
                 IncomingRequest::Pairing(PairingResult::NotPaired) => {}
             }
         });
         match thread {
             Ok(thread) => clients.push(Connection { stop, thread }),
-            Err(e) => state.report(format!("无法启动连接处理 · {e}")),
+            Err(_) => state.report(Event::WorkerStart),
         }
     }
     for client in &clients {
@@ -126,6 +126,6 @@ pub(super) fn listen(state: &Arc<State>, mut incoming: Incoming) {
 
 fn finish(client: Connection, state: &State) {
     if client.thread.join().is_err() {
-        state.report("连接处理异常退出");
+        state.report(Event::WorkerExit);
     }
 }

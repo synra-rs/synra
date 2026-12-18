@@ -37,6 +37,7 @@ impl Desktop {
         if self.entries.available() && native::hide(window).is_ok() {
             if let Some(Some(root)) = window.root::<Workspace>() {
                 root.update(cx, |view, cx| {
+                    view.show_diagnostics(false, cx);
                     view.stop_remote_pointer(cx);
                     view.suspend_surface(cx);
                 });
@@ -75,6 +76,7 @@ impl Desktop {
                 if let Some(workspace) = workspace {
                     workspace.update(cx, |view, cx| {
                         view.suspend_surface(cx);
+                        view.show_diagnostics(true, cx);
                         view.resume_surface(cx);
                         view.focus_page(window, cx);
                     });

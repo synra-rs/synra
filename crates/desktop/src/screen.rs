@@ -124,6 +124,11 @@ impl Workspace {
                     crate::Source::Local(_) => "只读快照",
                     crate::Source::Live(..) if self.live.starting => "正在启动",
                     crate::Source::Live(..) if self.live.snapshot.is_none() => "启动失败",
+                    crate::Source::Live(config, _)
+                        if config.network == synra_host::Network::Loopback =>
+                    {
+                        "本机回环"
+                    }
                     crate::Source::Live(..) => "局域网",
                 },
                 Tone::Accent,

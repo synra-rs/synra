@@ -99,6 +99,7 @@ impl Resident {
                 break;
             }
             let result = current.get().update(cx, |view, window, cx| {
+                view.show_diagnostics(true, cx);
                 view.resume_surface(cx);
                 view.refresh_open(cx);
                 if wake == Wake::Prompt && native::visible(window)? {

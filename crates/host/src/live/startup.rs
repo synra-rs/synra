@@ -68,7 +68,10 @@ impl Host {
         let db = Arc::new(Mutex::new(db));
         let events = synra_core::plugin_events::EventService::new(db.clone());
         let (outgoing, deliveries) = async_channel::bounded(16);
+        let journal = Journal::new();
+        journal.record(Event::Started);
         let state = Arc::new(State {
+            journal: journal.clone(),
             #[cfg(any(test, feature = "test-peer"))]
             simulation: (network == Network::Loopback).then(simulation::Simulation::default),
             name_overridden,
@@ -116,6 +119,7 @@ impl Host {
         Ok(Self {
             running: Mutex::new(Some(running)),
             hub,
+            journal,
         })
     }
 }

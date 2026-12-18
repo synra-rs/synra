@@ -109,6 +109,11 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
     })
     .await?;
     ensure!(slot.get().unwrap().snapshot().local_name == "工作室 · 本机");
+    key(main, "ctrl-4", cx)?;
+    crate::diagnostics::check::exercise(main, slot, cx).await?;
+    key(main, "escape", cx)?;
+    ensure!(main.read_with(cx, |v, _| v.settings.diagnostics.is_none())?);
+    key(main, "ctrl-1", cx)?;
     println!("OK: settings, conflicting edits, discard, trimmed name and deferred navigation");
     Ok(())
 }

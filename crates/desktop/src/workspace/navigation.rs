@@ -63,6 +63,10 @@ impl Workspace {
             return;
         }
         match key.key.as_str() {
+            "escape" if self.settings.diagnostics.is_some() => self.close_diagnostics(window, cx),
+            "f" if self.settings.diagnostics.is_some() && key.modifiers.secondary(cx) => {
+                self.open_diagnostics(window, cx)
+            }
             "escape" if self.live.confirm.is_some() => {
                 self.live.confirm = None;
                 cx.notify();

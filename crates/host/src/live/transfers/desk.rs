@@ -167,12 +167,14 @@ impl Desk {
         self.notify();
     }
 
-    pub(super) fn finish(&self, id: RequestId, verified: Option<std::path::PathBuf>) {
+    pub(super) fn finish(
+        &self,
+        id: RequestId,
+        verified: Option<std::path::PathBuf>,
+    ) -> Option<TransferState> {
         use TransferState::*;
         let mut ledger = self.ledger.lock();
-        let Some(index) = ledger.active.iter().position(|e| e.row.id == id) else {
-            return;
-        };
+        let index = ledger.active.iter().position(|e| e.row.id == id)?;
         let mut row = ledger.active.remove(index).row;
         // A confirmed file wins a race with a late local cancellation.
         row.saved_path = verified.map(Arc::from);
@@ -186,9 +188,11 @@ impl Desk {
             Expired => Expired,
             _ => Failed,
         };
+        let status = row.status;
         ledger.recent.push_front(row);
         ledger.recent.truncate(RECENT);
         drop(ledger);
         self.notify();
+        Some(status)
     }
 }

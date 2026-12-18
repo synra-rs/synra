@@ -4,6 +4,7 @@
 )]
 
 mod art;
+mod diagnostics;
 mod live;
 mod model;
 #[cfg(windows)]

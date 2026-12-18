@@ -5,14 +5,14 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-smoke = ["gpui/test-support", "gpui_platform/test-support", "dep:tempfile", "synra-host/test-peer"]
+smoke = ["gpui/test-support", "gpui_platform/test-support", "synra-host/test-peer"]
 
 [dependencies]
 anyhow.workspace = true
 async-channel.workspace = true
 parking_lot.workspace = true
 dirs = "6"
-tempfile = { version = "3", optional = true }
+tempfile = "3"
 gpui.workspace = true
 gpui_platform.workspace = true
 synra-host.workspace = true

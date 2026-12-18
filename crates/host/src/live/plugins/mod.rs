@@ -119,7 +119,19 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
             Command::Samples(delivery) => delivery.run(&manager),
             Command::Sweep => {}
             Command::Manage(action, reply) => {
+                let changed = !matches!(
+                    action,
+                    PluginAction::Refresh
+                        | PluginAction::Review(_)
+                        | PluginAction::ReviewReceived(_)
+                        | PluginAction::Discard(_)
+                );
                 let outcome = manager.apply(state, action);
+                if outcome.is_err() {
+                    state.journal.record(super::Event::PluginFailed);
+                } else if changed {
+                    state.journal.record(super::Event::PluginChanged);
+                }
                 publish(state, manager.catalog());
                 let _ = reply.try_send(outcome);
             }
@@ -132,6 +144,9 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
 }
 
 fn publish(state: &State, snapshot: Result<PluginLibrary>) {
+    if snapshot.is_err() {
+        state.journal.record(super::Event::PluginRead);
+    }
     let mut snapshot = snapshot.unwrap_or_else(|error| PluginLibrary {
         error: Some(format!("{error:#}")),
         ..Default::default()

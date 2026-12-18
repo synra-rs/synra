@@ -5,7 +5,7 @@ use async_channel::{Receiver, Sender};
 use parking_lot::Mutex;
 use synra_store::sqlite::now_ms;
 
-use super::{Ordering, State, Transfer};
+use super::{Event, Ordering, State, Transfer};
 use crate::{DeviceCard, DeviceId, Pairing, RequestId, devices::stored_cards};
 
 /// Each delivery is a complete replacement. Slow consumers never need to
@@ -173,7 +173,10 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             .as_ref()
             .is_ok_and(|next| watching && baseline.visible_targets().ne(next.visible_targets()));
         let failed = read.is_err();
-        let next = read.unwrap_or_else(|e| Snapshot {
+        if failed {
+            state.journal.record(Event::DeviceRead);
+        }
+        let next = read.unwrap_or_else(|_| Snapshot {
             revision,
             devices: Arc::default(),
             paired_count: 0,
@@ -182,11 +185,12 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             plugins: state.library.lock().clone(),
             pairing: None,
             pointer: state.pointer_snapshot(),
-            notice: Some(format!("无法读取设备资料 · {e}")),
+            notice: Some(Event::DeviceRead.describe().message.into()),
             ..(*previous).clone()
         });
         hub.lock().publish(next);
         if changed && let Err(error) = state.events.notify_devices_changed(previous.local_id) {
+            state.journal.record(Event::DeviceEvent);
             pending = Some(baseline);
             tracing::warn!(
                 code = error.code.as_str(),

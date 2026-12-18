@@ -1,11 +1,13 @@
 //! Edits stay local until the user commits the name they actually saw.
 use super::{Page, Source, Workspace};
+use crate::diagnostics::Diagnostics;
 use gpui::{App, Context, Entity, Focusable, Subscription, Task, Window, prelude::*};
 use synra_host::{Host, Snapshot};
 use synra_ui::TextField;
 
 #[derive(Default)]
 pub(crate) struct Settings {
+    pub diagnostics: Option<Entity<Diagnostics>>,
     pub editor: Option<NameEditor>,
     pub destination: Option<Page>,
     pub error: Option<String>,
@@ -36,13 +38,46 @@ impl NameEditor {
 
 impl Settings {
     pub fn composing(&self, cx: &App) -> bool {
-        self.editor
+        self.diagnostics
             .as_ref()
-            .is_some_and(|e| e.field.read(cx).composing())
+            .is_some_and(|log| log.read(cx).composing(cx))
+            || self
+                .editor
+                .as_ref()
+                .is_some_and(|e| e.field.read(cx).composing())
     }
 }
 
 impl Workspace {
+    pub(crate) fn open_diagnostics(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.editor.is_some() || self.page != Page::Settings {
+            return;
+        }
+        let Source::Live(_, slot) = &self.source else {
+            return;
+        };
+        let Some(host) = slot.get() else { return };
+        let log = self
+            .settings
+            .diagnostics
+            .get_or_insert_with(|| cx.new(|cx| Diagnostics::new(host.diagnostics(), cx)));
+        log.read(cx).search.focus_handle(cx).focus(window, cx);
+        cx.notify();
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn show_diagnostics(&self, visible: bool, cx: &mut Context<Self>) {
+        if let Some(log) = &self.settings.diagnostics {
+            log.update(cx, |panel, cx| panel.set_visible(visible, cx));
+        }
+    }
+
+    pub(crate) fn close_diagnostics(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings.diagnostics = None;
+        self.focus_page(window, cx);
+        cx.notify();
+    }
+
     pub(crate) fn edit_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(snapshot) = self.live.snapshot.as_deref() else {
             return;

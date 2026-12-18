@@ -5,7 +5,7 @@ use synra_core::pairing_dial::{self, Finished};
 use synra_protocol::session::PlatformKind;
 use synra_store::{Paired, sqlite::now_ms};
 
-use super::{Host, Running, network::platform};
+use super::{Event, Host, Running, network::platform};
 use crate::{DeviceId, RequestId};
 
 /// A response always names the exact local request displayed to the user.
@@ -46,7 +46,7 @@ impl Host {
         ensure!(!state.stop.is_cancelled(), "宿主正在停止");
         let window = synra_protocol::limits::SCAN_PASSIVE;
         state.deadline.store(deadline(window), Ordering::Relaxed);
-        state.report("已发起局域网扫描");
+        state.report(Event::Scan);
         Ok(())
     }
 
@@ -62,7 +62,7 @@ impl Host {
             PairingAction::Cancel(id) => {
                 desk.cancel_offer(id)
                     .map_err(|_| anyhow::anyhow!("请求已失效"))?;
-                state.report("已撤回配对");
+                state.report(Event::Cancelled);
             }
             PairingAction::Accept(id) | PairingAction::Decline(id) | PairingAction::Block(id) => {
                 let ask = desk
@@ -91,9 +91,9 @@ impl Host {
                         address: None,
                         paired_at_ms: now_ms(),
                     })?;
-                    state.report("已屏蔽设备");
+                    state.report(Event::Blocked);
                 } else if !accept {
-                    state.report("已拒绝配对");
+                    state.report(Event::Declined);
                 }
             }
             PairingAction::Forget(peer) | PairingAction::Unblock(peer) => {
@@ -110,9 +110,9 @@ impl Host {
                 drop(db);
                 state.stop_pointer_if(|request| request.peer == peer);
                 state.report(if blocked {
-                    "已解除屏蔽"
+                    Event::Unblocked
                 } else {
-                    "已解除本机配对"
+                    Event::Forgotten
                 });
             }
         }
@@ -154,12 +154,12 @@ impl Running {
         if let Err(error) = self.spawn("pair", move |state| {
             let outcome = pairing_dial::dial(&state.kernel, address, &offer, &state.directory);
             match outcome {
-                Ok(Finished::Paired) => state.report("已完成配对"),
-                Ok(Finished::Cancelled) => state.report("已撤回配对"),
-                Ok(Finished::Refused) => state.report("对方拒绝了配对"),
-                Ok(Finished::TimedOut) => state.report("配对请求已超时"),
-                Err(pairing_dial::DialError::Store) => state.report("无法保存配对记录"),
-                Err(_) => state.report("配对连接失败，请检查对方设备"),
+                Ok(Finished::Paired) => state.report(Event::Paired),
+                Ok(Finished::Cancelled) => state.report(Event::Cancelled),
+                Ok(Finished::Refused) => state.report(Event::Refused),
+                Ok(Finished::TimedOut) => state.report(Event::PairTimeout),
+                Err(pairing_dial::DialError::Store) => state.report(Event::PairStore),
+                Err(_) => state.report(Event::PairConnect),
             }
         }) {
             let _ = desk.cancel_offer(id);

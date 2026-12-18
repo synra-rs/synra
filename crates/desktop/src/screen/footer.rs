@@ -12,6 +12,10 @@ impl Workspace {
             "Tab  切换控件      Esc  取消发送"
         } else if self.plugins.surface.is_some() {
             "Tab  切换控件      Esc  返回插件详情"
+        } else if self.settings.diagnostics.is_some() {
+            "Ctrl + F  搜索事件      Esc  返回设置"
+        } else if self.page == Page::Settings {
+            "Ctrl + S  保存名称      Ctrl + 1  首页"
         } else if self.page == Page::Plugins {
             "Ctrl + 1  首页      Esc  取消编辑"
         } else {
