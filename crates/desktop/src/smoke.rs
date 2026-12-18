@@ -8,6 +8,38 @@ use anyhow::{Result, ensure};
 use gpui::{AnyWindowHandle, AsyncApp, EntityInputHandler, Keystroke, WindowHandle, px, size};
 use std::{path::PathBuf, time::Duration};
 
+/// Count content controls from the end of the header. Verify actual keyboard
+/// traversal whenever a page action has restored focus to its navigation tab.
+fn activate(
+    view: WindowHandle<Workspace>,
+    cx: &mut AsyncApp,
+    key: &impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
+    steps: usize,
+) -> Result<()> {
+    let header = view.update(cx, |v, w, _| {
+        if v.home_focus.is_focused(w) {
+            3
+        } else if v.plugin_focus.is_focused(w) {
+            1
+        } else {
+            0
+        }
+    })?;
+    for _ in 0..header {
+        key(cx, "tab")?;
+    }
+    if header != 0 {
+        ensure!(
+            view.update(cx, |v, w, _| v.settings_focus.is_focused(w))?,
+            "unexpected header focus order"
+        );
+    }
+    for _ in 0..steps {
+        key(cx, "tab")?;
+    }
+    key(cx, "enter")
+}
+
 pub fn source(capture: bool) -> Result<(crate::Source, Option<std::sync::Arc<tempfile::TempDir>>)> {
     let pair = std::env::args_os().skip(1).eq(["--smoke-pair"]);
     #[cfg(windows)]
@@ -71,10 +103,14 @@ pub async fn run(
             "unexpected render size {:?}",
             image.dimensions()
         );
-        ensure!(
-            image.pixels().any(|p| p[0] > 160 && p[2] > 160),
-            "no foreground pixels"
-        );
+        let ui = cx.update(|cx| synra_ui::palette::current(cx));
+        for color in [ui.screen, ui.primary_deep] {
+            let rgb = color.to_be_bytes();
+            ensure!(
+                image.pixels().any(|p| p.0[..3] == rgb[1..]),
+                "{name}: missing palette color {color:06x}"
+            );
+        }
         image.save(path.join(name))?;
         Ok(())
     };
@@ -118,6 +154,22 @@ pub async fn run(
         "search failed"
     );
     draw(cx, "search.png")?;
+    if handle.read_with(cx, |v, _| v.theme.forced == Some(synra_host::Theme::System))? {
+        let selection = |v: &Workspace| (v.devices.len(), v.devices.current().map(|c| c.device_id));
+        let before = handle.read_with(cx, |v, _| selection(v))?;
+        ensure!(before.1.is_some());
+        let original = handle.update(cx, |_, w, _| w.appearance())?;
+        for (appearance, name) in [
+            (gpui::WindowAppearance::Dark, "search-dark.png"),
+            (gpui::WindowAppearance::Light, "search-light.png"),
+        ] {
+            handle.update(cx, |v, _, cx| v.system_theme_changed(appearance, cx))?;
+            draw(cx, name)?;
+            ensure!(handle.read_with(cx, |v, _| selection(v))? == before);
+        }
+        handle.update(cx, |v, _, cx| v.system_theme_changed(original, cx))?;
+        println!("OK: selected device and query survived simulated system changes");
+    }
     key(cx, "escape")?;
     ensure!(
         handle.read_with(cx, |view, _| view.devices.len() == count)?,

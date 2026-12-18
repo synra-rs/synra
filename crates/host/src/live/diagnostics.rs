@@ -23,6 +23,8 @@ pub enum Event {
     Scan,
     Rename,
     RenameFailed,
+    ThemeChanged,
+    ThemeFailed,
     Paired,
     Cancelled,
     Blocked,
@@ -64,6 +66,8 @@ impl Event {
             Self::Stopped => (Info, "宿主已停止", "连接与后台任务已退出。"),
             Self::Scan => (Info, "已发起局域网扫描", "扫描由已有的发现服务执行。"),
             Self::Rename => (Info, "已更新本机名称", "新名称会用于后续的发现和配对。"),
+            Self::ThemeChanged => (Info, "已更新主题", "外观偏好保存在当前资料中。"),
+            Self::ThemeFailed => (Error, "主题保存失败", "检查资料目录和可用空间。"),
             Self::RenameFailed => (
                 Error,
                 "设备名称保存失败",

@@ -16,7 +16,7 @@ use crate::{
 };
 use gpui::{Context, Div, FontWeight, Window, div, prelude::*, px, rgb};
 use synra_host::{Catalog, DeviceCard};
-use synra_ui::{ButtonStyle, Tone, button, caption, column, palette::*, row, status, text};
+use synra_ui::{ButtonStyle, Tone, column, palette::*, row};
 
 pub const ROW_HEIGHT: f32 = 72.;
 
@@ -30,17 +30,17 @@ fn trust(card: &DeviceCard) -> (&'static str, Tone) {
     }
 }
 
-fn panel() -> Div {
+fn panel(ui: &Palette) -> Div {
     column()
         .min_h_0()
-        .bg(rgb(SURFACE))
+        .bg(rgb(ui.surface))
         .border_1()
-        .border_color(rgb(LINE))
+        .border_color(rgb(ui.line))
         .rounded(px(16.))
 }
 
-fn title(value: impl Into<gpui::SharedString>) -> Div {
-    text(value)
+fn title(ui: &Palette, value: impl Into<gpui::SharedString>) -> Div {
+    ui.text(value)
         .text_size(px(22.))
         .font_weight(FontWeight::SEMIBOLD)
 }
@@ -55,6 +55,7 @@ fn option(selected: bool) -> ButtonStyle {
 
 impl Workspace {
     fn header(&self, cx: &mut Context<Self>) -> Div {
+        let ui = current(cx);
         let live = matches!(self.source, crate::Source::Live(..));
         let pending = self.live.snapshot.as_ref().map_or(0, |s| {
             s.transfers
@@ -67,8 +68,8 @@ impl Workspace {
             .h(px(78.))
             .flex_none()
             .gap(px(12.))
-            .child(art::logo())
-            .child(title("Synra").mr(px(16.)))
+            .child(art::logo(ui))
+            .child(title(ui, "Synra").mr(px(16.)))
             .when(live, |el| {
                 let label = if pending > 0 {
                     format!("首页 · {pending} 待确认")
@@ -76,25 +77,25 @@ impl Workspace {
                     "首页".to_owned()
                 };
                 el.child(
-                    button("home", label, option(self.page == Page::Home))
+                    ui.button("home", label, option(self.page == Page::Home))
                         .track_focus(&self.home_focus)
                         .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Home, w, cx))),
                 )
             })
             .child(
-                button("devices", "设备", option(self.page == Page::Devices))
+                ui.button("devices", "设备", option(self.page == Page::Devices))
                     .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Devices, w, cx))),
             )
             .when(live, |el| {
                 el.child(
-                    button("plugins", "插件", option(self.page == Page::Plugins))
+                    ui.button("plugins", "插件", option(self.page == Page::Plugins))
                         .track_focus(&self.plugin_focus)
                         .on_click(
                             cx.listener(|this, _, w, cx| this.navigate(Page::Plugins, w, cx)),
                         ),
                 )
                 .child(
-                    button("settings", "设置", option(self.page == Page::Settings))
+                    ui.button("settings", "设置", option(self.page == Page::Settings))
                         .track_focus(&self.settings_focus)
                         .on_click(
                             cx.listener(|this, _, w, cx| this.navigate(Page::Settings, w, cx)),
@@ -103,7 +104,7 @@ impl Workspace {
             })
             .when(sample, |el| {
                 el.child(
-                    button("preview", "插件预览", option(self.page == Page::Preview))
+                    ui.button("preview", "插件预览", option(self.page == Page::Preview))
                         .track_focus(&self.preview_focus)
                         .on_click(
                             cx.listener(|this, _, w, cx| this.navigate(Page::Preview, w, cx)),
@@ -113,12 +114,12 @@ impl Workspace {
             .child(div().flex_1())
             .when_some(self.live.snapshot.as_ref(), |el, snapshot| {
                 el.child(
-                    caption(format!("本机 · {}", snapshot.local_name))
+                    ui.caption(format!("本机 · {}", snapshot.local_name))
                         .max_w(px(220.))
                         .truncate(),
                 )
             })
-            .child(status(
+            .child(ui.status(
                 match &self.source {
                     crate::Source::Local(Catalog::Sample(_)) => "演示数据",
                     crate::Source::Local(_) => "只读快照",
@@ -138,21 +139,22 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ui = current(cx);
         #[cfg(windows)]
         if self.controls.as_ref().is_some_and(|c| c.signals.stopping()) {
             return column()
                 .size_full()
                 .items_center()
                 .justify_center()
-                .bg(rgb(SCREEN))
-                .child(caption("正在关闭设备服务…"));
+                .bg(rgb(ui.screen))
+                .child(ui.caption("正在关闭设备服务…"));
         }
         let mut root = column()
             .when(cfg!(windows), |el| el.font_family("Microsoft YaHei UI"))
             .size_full()
             .px(px(28.))
-            .bg(rgb(SCREEN))
-            .text_color(rgb(INK))
+            .bg(rgb(ui.screen))
+            .text_color(rgb(ui.ink))
             .on_key_down(cx.listener(Self::key))
             .child(self.header(cx));
         if let Some(banner) = self.pointer_banner(cx) {
@@ -186,6 +188,6 @@ impl Render for Workspace {
                     .child(self.detail(cx)),
             );
         }
-        root.child(self.footer())
+        root.child(self.footer(ui))
     }
 }

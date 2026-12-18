@@ -3,7 +3,7 @@ use crate::{renderer, workspace::Workspace};
 use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb};
 use synra_host::view::{Component, Node, Tree};
 use synra_host::{Activation, ViewSession};
-use synra_ui::{ButtonStyle, button, caption, column, palette::*, row, text};
+use synra_ui::{ButtonStyle, column, palette::*, row};
 
 pub struct Preview {
     session: ViewSession,
@@ -63,9 +63,11 @@ impl Preview {
     }
 
     pub fn render(&self, cx: &mut Context<Workspace>) -> Div {
+        let ui = current(cx);
         let weak = cx.weak_entity();
         let active = self.session.view().is_some();
         let panel = renderer::content(
+            ui,
             &self.session,
             &renderer::Editors::default(),
             move |event, _, cx| {
@@ -81,7 +83,7 @@ impl Preview {
             .justify_center()
             .flex_1()
             .rounded(px(16.))
-            .bg(rgb(SURFACE))
+            .bg(rgb(ui.surface))
             .child(
                 column()
                     .w(px(492.))
@@ -90,12 +92,12 @@ impl Preview {
                         row()
                             .justify_between()
                             .child(
-                                text("计数器")
+                                ui.text("计数器")
                                     .text_size(px(22.))
                                     .font_weight(FontWeight::SEMIBOLD),
                             )
                             .child(
-                                button(
+                                ui.button(
                                     "revoke",
                                     if active {
                                         "撤销会话"
@@ -124,16 +126,16 @@ impl Preview {
                             .overflow_y_scroll()
                             .h(px(205.))
                             .p(px(24.))
-                            .bg(rgb(SCREEN))
+                            .bg(rgb(ui.screen))
                             .border_1()
-                            .border_color(rgb(LINE))
+                            .border_color(rgb(ui.line))
                             .rounded(px(12.))
                             .when(active, |el| el.child(panel))
                             .when(!active, |el| {
-                                el.child(caption("会话已撤销，原控件已失效。"))
+                                el.child(ui.caption("会话已撤销，原控件已失效。"))
                             }),
                     )
-                    .child(caption("本地组件示例 · 未加载 Wasm 插件")),
+                    .child(ui.caption("本地组件示例 · 未加载 Wasm 插件")),
             )
     }
 }

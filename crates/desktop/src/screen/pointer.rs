@@ -45,6 +45,7 @@ impl Workspace {
     }
 
     pub(super) fn pointer_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let ui = current(cx);
         let session = self.pointer_session()?;
         let id = session.session;
         let pending = session.phase == PointerPhase::Pending;
@@ -66,30 +67,29 @@ impl Workspace {
             .min_w_0()
             .gap(px(3.))
             .child(
-                text(format!(
+                ui.text(format!(
                     "{} · {}",
                     session.peer_name,
                     session.plugin_id.as_str()
                 ))
                 .truncate(),
             )
-            .child(caption(session.peer.to_string()));
+            .child(ui.caption(session.peer.to_string()));
         let bar = row()
             .gap(px(12.))
-            .child(status(heading, Tone::Warning))
+            .child(ui.status(heading, Tone::Warning))
             .child(peer)
-            .child(caption("Esc"))
+            .child(ui.caption("Esc"))
             .child(
-                button(format!("pointer-stop-{id}"), stop, ButtonStyle::Quiet).on_click(
-                    cx.listener(move |this, _, w, cx| {
+                ui.button(format!("pointer-stop-{id}"), stop, ButtonStyle::Quiet)
+                    .on_click(cx.listener(move |this, _, w, cx| {
                         this.focus_page(w, cx);
                         this.decide_pointer(action, cx);
-                    }),
-                ),
+                    })),
             )
             .when(pending && !review, |el| {
                 el.child(
-                    button(
+                    ui.button(
                         format!("pointer-review-{id}"),
                         "核对请求",
                         ButtonStyle::Primary,
@@ -106,7 +106,7 @@ impl Workspace {
                     })),
                 )
             });
-        let banner = panel()
+        let banner = panel(ui)
             .flex_none()
             .px(px(16.))
             .py(px(12.))
@@ -121,24 +121,25 @@ impl Workspace {
             .min_w_0()
             .flex_1()
             .gap(px(4.))
-            .child(text(format!(
+            .child(ui.text(format!(
                 "允许 {} 移动、点击、滚动和拖拽？",
                 session.plugin_id.as_str()
             )))
-            .child(caption(
-                "连接未加密，设备 ID 无法证明身份。请当面核对，仅在可信网络中允许。",
-            ));
-        let accept = button(
-            format!("pointer-accept-{id}"),
-            "仅允许本次",
-            ButtonStyle::Primary,
-        )
-        .on_click(cx.listener(move |this, _, w, cx| {
-            this.focus_page(w, cx);
-            if this.live.pointer_review == Some(id) {
-                this.decide_pointer(PointerAction::Accept(id), cx);
-            }
-        }));
+            .child(
+                ui.caption("连接未加密，设备 ID 无法证明身份。请当面核对，仅在可信网络中允许。"),
+            );
+        let accept = ui
+            .button(
+                format!("pointer-accept-{id}"),
+                "仅允许本次",
+                ButtonStyle::Primary,
+            )
+            .on_click(cx.listener(move |this, _, w, cx| {
+                this.focus_page(w, cx);
+                if this.live.pointer_review == Some(id) {
+                    this.decide_pointer(PointerAction::Accept(id), cx);
+                }
+            }));
         Some(banner.child(row().gap(px(12.)).child(warning).child(accept)))
     }
 }

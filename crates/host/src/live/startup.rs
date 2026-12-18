@@ -15,7 +15,12 @@ impl Host {
             .start()
     }
 
-    pub(super) fn open(config: HostConfig, lease: Arc<File>) -> Result<Self> {
+    pub(super) fn open(
+        config: HostConfig,
+        lease: Arc<File>,
+        system_dark: bool,
+        forced: Option<Theme>,
+    ) -> Result<Self> {
         let HostConfig {
             directory,
             network,
@@ -24,6 +29,7 @@ impl Host {
         let db_path = directory.join(DB_FILE_NAME);
         let mut db = SynraDb::open(&db_path)?;
         db.migrate()?;
+        let appearance = Arc::new(Appearance::load(&db, system_dark, forced)?);
         let os = std::env::consts::OS;
         let first_start = db.identity()?.is_none();
         let mut identity = Identity::load(&db, os, now_ms())?;
@@ -71,6 +77,7 @@ impl Host {
         let journal = Journal::new();
         journal.record(Event::Started);
         let state = Arc::new(State {
+            appearance: appearance.clone(),
             journal: journal.clone(),
             #[cfg(any(test, feature = "test-peer"))]
             simulation: (network == Network::Loopback).then(simulation::Simulation::default),
@@ -119,6 +126,7 @@ impl Host {
         Ok(Self {
             running: Mutex::new(Some(running)),
             hub,
+            appearance,
             journal,
         })
     }

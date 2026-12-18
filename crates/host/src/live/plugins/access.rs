@@ -88,7 +88,7 @@ impl Host for NativeAccess {
         "zh-CN".into()
     }
     fn dark_mode(&self) -> bool {
-        true
+        self.0.upgrade().is_none_or(|s| s.appearance.dark())
     }
 
     fn can(&self, id: &PluginId, name: &str) -> bool {
@@ -213,3 +213,6 @@ impl Host for NativeAccess {
         unsupported("action-invoke")
     }
 }
+
+#[cfg(test)]
+mod theme_tests;

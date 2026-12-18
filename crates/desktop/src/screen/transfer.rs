@@ -11,7 +11,7 @@ pub(super) fn bytes(value: u64) -> String {
     }
 }
 
-fn badge(task: &Transfer) -> Div {
+fn badge(ui: &Palette, task: &Transfer) -> Div {
     let (label, tone) = match task.status {
         Pending => ("等待确认", Tone::Warning),
         Receiving if task.received == task.total && task.total > 0 => ("正在校验", Tone::Accent),
@@ -23,29 +23,25 @@ fn badge(task: &Transfer) -> Div {
         Cancelled => ("已取消", Tone::Neutral),
         Failed => ("接收失败", Tone::Warning),
     };
-    status(label, tone)
+    ui.status(label, tone)
 }
 
-fn progress(task: &Transfer) -> Div {
+fn progress(ui: &Palette, task: &Transfer) -> Div {
     let fraction = task.received as f32 / task.total.max(1) as f32;
     column()
         .gap(px(8.))
-        .child(caption(format!(
-            "{} / {}",
-            bytes(task.received),
-            bytes(task.total)
-        )))
+        .child(ui.caption(format!("{} / {}", bytes(task.received), bytes(task.total))))
         .child(
             div()
                 .h(px(6.))
-                .bg(rgb(LINE))
+                .bg(rgb(ui.line))
                 .rounded_full()
                 .overflow_hidden()
                 .child(
                     div()
                         .h_full()
                         .w(relative(fraction.clamp(0., 1.)))
-                        .bg(rgb(PRIMARY)),
+                        .bg(rgb(ui.primary)),
                 ),
         )
 }
@@ -57,7 +53,8 @@ fn action(
     style: ButtonStyle,
     cx: &mut Context<Workspace>,
 ) -> Stateful<Div> {
-    button(format!("{}-{label}", task.id), label, style)
+    let ui = current(cx);
+    ui.button(format!("{}-{label}", task.id), label, style)
         .aria_label(format!("{label} · {}", task.file_name))
         .on_click(cx.listener(move |this, _, window, cx| {
             this.focus_page(window, cx);
@@ -67,31 +64,32 @@ fn action(
 
 impl Workspace {
     pub(super) fn transfer_card(&self, task: &Transfer, cx: &mut Context<Self>) -> Div {
+        let ui = current(cx);
         let mut card = column()
             .flex_none()
             .gap(px(12.))
             .p(px(18.))
-            .bg(rgb(RAISED))
+            .bg(rgb(ui.raised))
             .border_1()
-            .border_color(rgb(LINE))
+            .border_color(rgb(ui.line))
             .rounded(px(12.))
             .child(
                 row()
                     .gap(px(8.))
                     .child(
-                        text(task.peer_name.to_string())
+                        ui.text(task.peer_name.to_string())
                             .font_weight(FontWeight::SEMIBOLD)
                             .truncate(),
                     )
-                    .child(caption(task.address.to_string()).flex_none())
+                    .child(ui.caption(task.address.to_string()).flex_none())
                     .child(div().flex_1())
-                    .child(badge(task)),
+                    .child(badge(ui, task)),
             )
-            .child(text(task.file_name.to_string()).text_size(px(18.)))
-            .child(caption(format!("设备 ID · {}", task.peer)));
+            .child(ui.text(task.file_name.to_string()).text_size(px(18.)))
+            .child(ui.caption(format!("设备 ID · {}", task.peer)));
         if task.status == Pending {
             card = card
-                .child(caption(format!(
+                .child(ui.caption(format!(
                     "{} · {}",
                     bytes(task.total),
                     if task.is_plugin() {
@@ -100,14 +98,12 @@ impl Workspace {
                         "仅接收本次附件，超时自动拒绝"
                     }
                 )))
-                .child(caption(
-                    "请先向对方核实来源。当前连接未加密，文件将保存到本机收件箱。",
-                ));
+                .child(ui.caption("请先向对方核实来源。当前连接未加密，文件将保存到本机收件箱。"));
         } else {
-            card = card.child(progress(task));
+            card = card.child(progress(ui, task));
         }
         if self.command_pending() {
-            return card.child(caption("正在处理…"));
+            return card.child(ui.caption("正在处理…"));
         }
         let actions = row().gap(px(10.)).justify_end();
         match task.status {
@@ -145,6 +141,7 @@ impl Workspace {
 }
 
 pub(super) fn history(task: &Transfer, available: bool, cx: &mut Context<Workspace>) -> Div {
+    let ui = current(cx);
     let at = task.started_at;
     let meta = format!(
         "{} · {} · {:02}:{:02}:{:02}",
@@ -159,33 +156,39 @@ pub(super) fn history(task: &Transfer, available: bool, cx: &mut Context<Workspa
         .gap(px(7.))
         .pb(px(14.))
         .border_b_1()
-        .border_color(rgb(LINE))
+        .border_color(rgb(ui.line))
         .child(
             row()
                 .gap(px(10.))
-                .child(text(task.file_name.to_string()).truncate().flex_1())
-                .child(badge(task)),
+                .child(ui.text(task.file_name.to_string()).truncate().flex_1())
+                .child(badge(ui, task)),
         )
-        .child(caption(meta).truncate())
+        .child(ui.caption(meta).truncate())
         .when(
             task.is_plugin() && task.status == Received && available,
             |card| {
                 let id = task.id;
-                card.child(row().child(
-                    button(format!("review-{id}"), "审核插件包", ButtonStyle::Quiet).on_click(
-                        cx.listener(move |this, _, window, cx| {
-                            this.navigate(Page::Plugins, window, cx);
-                            this.plugin_command(synra_host::PluginAction::ReviewReceived(id), cx);
-                        }),
+                card.child(
+                    row().child(
+                        ui.button(format!("review-{id}"), "审核插件包", ButtonStyle::Quiet)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.navigate(Page::Plugins, window, cx);
+                                this.plugin_command(
+                                    synra_host::PluginAction::ReviewReceived(id),
+                                    cx,
+                                );
+                            })),
                     ),
-                ))
+                )
             },
         )
         .when_some(task.saved_path.as_ref(), |card, path| {
-            card.child(caption(
-                path.to_string_lossy()
-                    .replace('\\', "\\\u{200b}")
-                    .replace('/', "/\u{200b}"),
-            ))
+            card.child(
+                ui.caption(
+                    path.to_string_lossy()
+                        .replace('\\', "\\\u{200b}")
+                        .replace('/', "/\u{200b}"),
+                ),
+            )
         })
 }

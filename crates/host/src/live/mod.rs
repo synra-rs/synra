@@ -17,6 +17,9 @@ mod simulation;
 pub use simulation::{PointerEvent, PointerProbe};
 mod startup;
 mod sync;
+mod theme;
+use theme::Appearance;
+pub use theme::Theme;
 mod transfers;
 mod workers;
 
@@ -61,6 +64,7 @@ pub struct HostConfig {
 }
 
 pub struct Host {
+    appearance: Arc<Appearance>,
     journal: Journal,
     running: Mutex<Option<Running>>,
     hub: Arc<Mutex<Hub>>,
@@ -73,6 +77,7 @@ struct Running {
 }
 
 struct State {
+    appearance: Arc<Appearance>,
     journal: Journal,
     #[cfg(any(test, feature = "test-peer"))]
     simulation: Option<simulation::Simulation>,

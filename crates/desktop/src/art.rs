@@ -2,13 +2,13 @@
 use gpui::{Div, div, prelude::*, px, rgb};
 use synra_ui::{column, palette::*, row};
 
-pub fn logo() -> Div {
+pub fn logo(ui: &Palette) -> Div {
     row()
         .relative()
         .justify_center()
         .size(px(34.))
         .rounded(px(10.))
-        .bg(rgb(PRIMARY_DEEP))
+        .bg(rgb(ui.primary_deep))
         .child(
             div()
                 .absolute()
@@ -17,7 +17,7 @@ pub fn logo() -> Div {
                 .size(px(14.))
                 .rounded_full()
                 .border_3()
-                .border_color(rgb(INK)),
+                .border_color(rgb(ui.on_primary)),
         )
         .child(
             div()
@@ -38,10 +38,10 @@ fn phone(platform: &str) -> bool {
     )
 }
 
-fn hardware(platform: &str, large: bool) -> Div {
+fn hardware(ui: &Palette, platform: &str, large: bool) -> Div {
     let mobile = phone(platform);
     let s = if large { 4. } else { 1. };
-    let ink = if large { 0xd5c9ff } else { LILAC };
+    let ink = if large { ui.illustration } else { ui.lilac };
     let (width, height) = if mobile { (13., 21.) } else { (22., 15.) };
     let panel = column()
         .justify_between()
@@ -51,7 +51,7 @@ fn hardware(platform: &str, large: bool) -> Div {
         .border(px(if large { 3. } else { 1.5 }))
         .rounded(px(if mobile { 3. * s } else { 2. * s }))
         .border_color(rgb(ink))
-        .bg(rgb(SELECTED))
+        .bg(rgb(ui.selected))
         .when(mobile, |el| {
             el.child(
                 div()
@@ -70,7 +70,7 @@ fn hardware(platform: &str, large: bool) -> Div {
                     .bg(rgb(ink)),
             )
         })
-        .when(!mobile && large, |el| el.justify_center().child(logo()));
+        .when(!mobile && large, |el| el.justify_center().child(logo(ui)));
     column()
         .items_center()
         .justify_center()
@@ -87,17 +87,17 @@ fn hardware(platform: &str, large: bool) -> Div {
         })
 }
 
-pub fn thumbnail(platform: &str) -> Div {
+pub fn thumbnail(ui: &Palette, platform: &str) -> Div {
     row()
         .size(px(40.))
         .rounded(px(11.))
         .justify_center()
         .flex_none()
-        .bg(rgb(SELECTED))
-        .child(hardware(platform, false))
+        .bg(rgb(ui.selected))
+        .child(hardware(ui, platform, false))
 }
 
-pub fn illustration(platform: &str) -> Div {
+pub fn illustration(ui: &Palette, platform: &str) -> Div {
     row()
         .w_full()
         .h(px(166.))
@@ -110,27 +110,30 @@ pub fn illustration(platform: &str) -> Div {
                 .size(px(160.))
                 .rounded_full()
                 .border_1()
-                .border_color(rgb(LINE))
+                .border_color(rgb(ui.line))
                 .child(
                     row()
                         .size(px(130.))
                         .justify_center()
                         .rounded_full()
-                        .bg(rgb(RAISED))
-                        .child(hardware(platform, true)),
+                        .bg(rgb(ui.raised))
+                        .child(hardware(ui, platform, true)),
                 )
                 .children(
-                    [(13., 31., LILAC), (128., 132., PRIMARY), (147., 39., OK)].map(
-                        |(x, y, color)| {
-                            div()
-                                .absolute()
-                                .left(px(x))
-                                .top(px(y))
-                                .size(px(7.))
-                                .rounded_full()
-                                .bg(rgb(color))
-                        },
-                    ),
+                    [
+                        (13., 31., ui.lilac),
+                        (128., 132., ui.primary),
+                        (147., 39., ui.ok),
+                    ]
+                    .map(|(x, y, color)| {
+                        div()
+                            .absolute()
+                            .left(px(x))
+                            .top(px(y))
+                            .size(px(7.))
+                            .rounded_full()
+                            .bg(rgb(color))
+                    }),
                 ),
         )
 }

@@ -1,11 +1,12 @@
 use super::{panel, title, trust};
 use crate::{art, workspace::Workspace};
 use gpui::{ClipboardItem, Context, Div, div, prelude::*, px, rgb};
-use synra_ui::{ButtonStyle, button, caption, column, palette::*, row, status, text};
+use synra_ui::{ButtonStyle, column, palette::*, row};
 
 impl Workspace {
     pub(super) fn detail(&self, cx: &mut Context<Self>) -> Div {
-        let detail = panel().w(px(352.)).flex_none().p(px(22.)).gap(px(14.));
+        let ui = current(cx);
+        let detail = panel(ui).w(px(352.)).flex_none().p(px(22.)).gap(px(14.));
         if let Some(pairing) = self.live.snapshot.as_ref().and_then(|s| s.pairing.as_ref()) {
             return self.pairing_prompt(detail, pairing, cx);
         }
@@ -16,7 +17,7 @@ impl Workspace {
             return detail
                 .items_center()
                 .justify_center()
-                .child(caption("选择设备查看详情"));
+                .child(ui.caption("选择设备查看详情"));
         };
         let (label, tone) = trust(card);
         let id = card.device_id;
@@ -25,18 +26,22 @@ impl Workspace {
             .child(
                 row()
                     .justify_between()
-                    .child(caption("设备详情"))
-                    .child(status(label, tone)),
+                    .child(ui.caption("设备详情"))
+                    .child(ui.status(label, tone)),
             )
-            .child(art::illustration(&card.platform))
-            .child(title(card.display_name.clone()).text_center().truncate())
-            .child(caption(card.platform.clone()).text_center().truncate())
-            .child(div().h(px(1.)).bg(rgb(LINE)).my(px(5.)))
+            .child(art::illustration(ui, &card.platform))
+            .child(
+                title(ui, card.display_name.clone())
+                    .text_center()
+                    .truncate(),
+            )
+            .child(ui.caption(card.platform.clone()).text_center().truncate())
+            .child(div().h(px(1.)).bg(rgb(ui.line)).my(px(5.)))
             .child(
                 row()
                     .justify_between()
-                    .child(caption("连接状态"))
-                    .child(text(match &self.live.snapshot {
+                    .child(ui.caption("连接状态"))
+                    .child(ui.text(match &self.live.snapshot {
                         None => "未检测",
                         Some(_) if card.blocked => "已屏蔽",
                         Some(_) if card.online => "已连接",
@@ -47,13 +52,13 @@ impl Workspace {
             .child(
                 column()
                     .gap(px(5.))
-                    .child(caption("设备 ID"))
-                    .child(text(id.to_string()).text_size(px(13.))),
+                    .child(ui.caption("设备 ID"))
+                    .child(ui.text(id.to_string()).text_size(px(13.))),
             )
             .child(div().flex_1())
             .when_some(self.device_action(card, cx), |el, action| el.child(action))
             .child(
-                button(
+                ui.button(
                     "copy-id",
                     if copied {
                         "已复制"

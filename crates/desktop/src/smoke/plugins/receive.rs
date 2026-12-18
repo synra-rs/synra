@@ -60,14 +60,14 @@ pub(super) async fn run(
     })
     .await?;
     draw(cx, "sync-incoming.png")?;
-    click(cx, 4)?;
+    click(cx, 2)?;
     until(view, cx, "plugin received", |v| {
         has(v, TransferState::Received)
     })
     .await?;
     sent.await?;
     draw(cx, "sync-received.png")?;
-    click(cx, 3)?;
+    click(cx, 1)?;
     ready(view, cx, "received package review", |p| {
         p.review.as_ref().is_some_and(|r| r.id.as_str() == ID)
     })

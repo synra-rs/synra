@@ -11,7 +11,7 @@ use synra_host::{PackageReview, PluginAction as Act, PluginCard, PluginLibrary};
 
 use super::*;
 
-fn ability(cap: &synra_host::Capability) -> Div {
+fn ability(ui: &Palette, cap: &synra_host::Capability) -> Div {
     use synra_host::CapabilityKind::*;
     let description = match cap.kind {
         ReadLocal => "读取此插件的本地数据",
@@ -32,26 +32,26 @@ fn ability(cap: &synra_host::Capability) -> Div {
     column()
         .min_w_0()
         .gap(px(4.))
-        .child(text(description))
-        .child(caption(if cap.optional {
+        .child(ui.text(description))
+        .child(ui.caption(if cap.optional {
             format!("可选 · {}", cap.name)
         } else {
             cap.name.clone()
         }))
         .when_some(cap.reason.as_ref(), |el, reason| {
-            el.child(caption(format!("插件说明 · {reason}")))
+            el.child(ui.caption(format!("插件说明 · {reason}")))
         })
 }
 
-fn state(card: &PluginCard) -> Div {
+fn state(ui: &Palette, card: &PluginCard) -> Div {
     if card.active {
-        status("运行中", Tone::Good)
+        ui.status("运行中", Tone::Good)
     } else if card.failure.is_some() {
-        status("加载失败", Tone::Warning)
+        ui.status("加载失败", Tone::Warning)
     } else if !card.approved {
-        status("待授权", Tone::Warning)
+        ui.status("待授权", Tone::Warning)
     } else {
-        status("已停用", Tone::Neutral)
+        ui.status("已停用", Tone::Neutral)
     }
 }
 
@@ -62,32 +62,38 @@ fn command(
     action: Act,
     cx: &mut Context<Workspace>,
 ) -> Stateful<Div> {
-    button(id, label, style).on_click(cx.listener(move |this, _, window, cx| {
-        this.focus_page(window, cx);
-        this.plugin_command(action.clone(), cx);
-    }))
+    let ui = current(cx);
+    ui.button(id, label, style)
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.focus_page(window, cx);
+            this.plugin_command(action.clone(), cx);
+        }))
 }
 
 impl Workspace {
     pub(super) fn plugin_page(&self, cx: &mut Context<Self>) -> Div {
+        let ui = current(cx);
         let Some(snapshot) = &self.live.snapshot else {
-            return panel().flex_1().p(px(20.)).child(text("设备服务尚未就绪"));
+            return panel(ui)
+                .flex_1()
+                .p(px(20.))
+                .child(ui.text("设备服务尚未就绪"));
         };
         let library = &snapshot.plugins;
-        let mut area = panel().flex_1().min_w_0().p(px(22.)).gap(px(14.));
+        let mut area = panel(ui).flex_1().min_w_0().p(px(22.)).gap(px(14.));
         if let Some(error) = self.plugins.error.as_ref().or(library.error.as_ref()) {
             area = area.child(
-                text(error.clone())
-                    .text_color(rgb(DANGER))
+                ui.text(error.clone())
+                    .text_color(rgb(ui.danger))
                     .max_h(px(68.))
                     .overflow_hidden(),
             );
         }
         if let Some(notice) = &self.plugins.notice {
-            area = area.child(text(notice.clone()).text_color(rgb(LILAC)));
+            area = area.child(ui.text(notice.clone()).text_color(rgb(ui.lilac)));
         }
         if !library.ready {
-            area = area.child(caption("正在读取本机插件…"));
+            area = area.child(ui.caption("正在读取本机插件…"));
         } else if let Some(review) = &library.review {
             area = area.child(self.package_review(review, cx));
         } else if let Some(key) = &self.plugins.choosing {
@@ -107,7 +113,7 @@ impl Workspace {
                 area = area.child(self.plugin_detail(card, cx));
             }
         } else {
-            area = area.child(empty());
+            area = area.child(empty(ui));
         }
         div()
             .flex()
@@ -119,6 +125,7 @@ impl Workspace {
     }
 
     fn plugin_list(&self, library: &PluginLibrary, cx: &mut Context<Self>) -> Div {
+        let ui = current(cx);
         let busy = self.plugins.busy();
         let selected = self.plugins.current(library).map(|card| &card.key);
         let rows = column()
@@ -135,7 +142,8 @@ impl Workspace {
                 } else {
                     option(current)
                 };
-                let item = button(format!("plugin-{id}"), card.title.clone(), style)
+                let item = ui
+                    .button(format!("plugin-{id}"), card.title.clone(), style)
                     .justify_start()
                     .overflow_hidden()
                     .flex_1()
@@ -153,9 +161,9 @@ impl Workspace {
                             cx.notify();
                         }))
                     }))
-                    .child(state(card))
+                    .child(state(ui, card))
             }));
-        panel()
+        panel(ui)
             .w(px(300.))
             .flex_none()
             .p(px(20.))
@@ -163,30 +171,31 @@ impl Workspace {
             .child(
                 row()
                     .justify_between()
-                    .child(title("插件"))
-                    .child(caption(format!("已安装 {} 个", library.installed.len()))),
+                    .child(title(ui, "插件"))
+                    .child(ui.caption(format!("已安装 {} 个", library.installed.len()))),
             )
             .when(!busy && library.ready && library.review.is_none(), |el| {
                 el.child(
-                    button("pick-package", "选择插件包", ButtonStyle::Selected).on_click(
-                        cx.listener(|this, _, window, cx| this.choose_plugin(window, cx)),
-                    ),
+                    ui.button("pick-package", "选择插件包", ButtonStyle::Selected)
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.choose_plugin(window, cx)),
+                        ),
                 )
             })
-            .when(busy, |el| el.child(caption("正在处理插件请求…")))
+            .when(busy, |el| el.child(ui.caption("正在处理插件请求…")))
             .child(rows)
-            .child(caption("本地安装 · .synra"))
+            .child(ui.caption("本地安装 · .synra"))
     }
 }
 
-fn empty() -> Div {
+fn empty(ui: &Palette) -> Div {
     column()
         .flex_1()
         .gap(px(14.))
         .justify_center()
         .items_center()
-        .child(art::logo())
-        .child(title("还没有安装插件"))
-        .child(caption("选择本地 .synra 包，核对来源和权限后再安装。"))
-        .child(caption("设备发现、配对和接收附件可以直接使用。"))
+        .child(art::logo(ui))
+        .child(title(ui, "还没有安装插件"))
+        .child(ui.caption("选择本地 .synra 包，核对来源和权限后再安装。"))
+        .child(ui.caption("设备发现、配对和接收附件可以直接使用。"))
 }

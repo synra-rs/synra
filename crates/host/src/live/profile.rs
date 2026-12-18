@@ -41,10 +41,19 @@ impl Profile {
     }
 
     pub fn start(&mut self) -> Result<Host> {
+        self.start_with_theme(true, None)
+    }
+
+    /// Resolve the system appearance before restoring any background plugins.
+    pub fn start_with_theme(
+        &mut self,
+        system_dark: bool,
+        forced: Option<super::Theme>,
+    ) -> Result<Host> {
         ensure!(
             Arc::strong_count(&self.lease) == 1,
             "宿主仍在使用该资料目录"
         );
-        Host::open(self.config.clone(), self.lease.clone())
+        Host::open(self.config.clone(), self.lease.clone(), system_dark, forced)
     }
 }

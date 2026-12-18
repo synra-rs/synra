@@ -23,10 +23,14 @@ impl HostSlot {
         self.host.get()
     }
 
-    pub(super) fn start(&self) -> Result<Subscription> {
+    pub(super) fn start(
+        &self,
+        system_dark: bool,
+        forced: Option<synra_host::Theme>,
+    ) -> Result<Subscription> {
         let mut gate = self.gate.lock();
         let profile = gate.as_mut().context("宿主正在退出")?;
-        let host = profile.start()?;
+        let host = profile.start_with_theme(system_dark, forced)?;
         let subscription = host.subscribe();
         self.host
             .set(host)
@@ -60,7 +64,7 @@ mod tests {
         let slot = HostSlot::default();
         slot.reserve(Profile::claim(config.clone())?.unwrap());
         slot.shutdown()?;
-        assert!(slot.start().is_err());
+        assert!(slot.start(true, None).is_err());
         slot.shutdown()?;
         assert!(Profile::claim(config)?.is_some());
         Ok(())

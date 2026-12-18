@@ -56,6 +56,7 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
             field.replace_text_in_range(None, "保留草稿", window, cx);
         });
     })?;
+    super::theme::exercise(main, cx).await?;
     key(main, "ctrl-f", cx)?;
     ensure!(main.read_with(cx, |v, _| v.page == Page::Settings
         && v.settings.destination == Some(Page::Devices))?);

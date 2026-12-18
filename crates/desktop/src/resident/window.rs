@@ -78,6 +78,7 @@ impl Desktop {
                         view.suspend_surface(cx);
                         view.show_diagnostics(true, cx);
                         view.resume_surface(cx);
+                        view.observe_appearance(window, cx);
                         view.focus_page(window, cx);
                     });
                     workspace

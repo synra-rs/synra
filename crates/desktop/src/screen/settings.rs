@@ -1,8 +1,9 @@
 //! Profile details and edits for the running host only.
+mod theme;
 use super::*;
 use synra_host::{Host, Snapshot, diagnostics::CAPACITY};
 
-fn health(snapshot: &Snapshot) -> Div {
+fn health(ui: &Palette, snapshot: &Snapshot) -> Div {
     let library = &snapshot.plugins;
     let receiving = snapshot
         .transfers
@@ -10,9 +11,9 @@ fn health(snapshot: &Snapshot) -> Div {
         .filter(|row| row.status.active())
         .count();
     let plugins = if library.error.is_some() {
-        status("插件列表读取失败", Tone::Warning)
+        ui.status("插件列表读取失败", Tone::Warning)
     } else if !library.ready {
-        status("插件加载中", Tone::Neutral)
+        ui.status("插件加载中", Tone::Neutral)
     } else {
         let active = library
             .installed
@@ -25,12 +26,12 @@ fn health(snapshot: &Snapshot) -> Div {
             .filter(|plugin| plugin.failure.is_some())
             .count();
         if failed == 0 {
-            status(
+            ui.status(
                 format!("运行中 {active} / {} 个插件", library.installed.len()),
                 Tone::Neutral,
             )
         } else {
-            status(
+            ui.status(
                 format!("{active} 个运行中  ·  {failed} 个插件异常"),
                 Tone::Warning,
             )
@@ -38,30 +39,31 @@ fn health(snapshot: &Snapshot) -> Div {
     };
     row()
         .gap(px(10.))
-        .child(status(
+        .child(ui.status(
             format!("已配对 {} 台", snapshot.paired_count),
             Tone::Neutral,
         ))
-        .child(status(format!("接收任务 {receiving} 项"), Tone::Neutral))
+        .child(ui.status(format!("接收任务 {receiving} 项"), Tone::Neutral))
         .child(plugins)
 }
 
 impl Workspace {
     pub(super) fn settings_page(&self, cx: &mut Context<Self>) -> Div {
+        let ui = current(cx);
         let Some(snapshot) = self.live.snapshot.as_deref() else {
             return self.home(cx);
         };
         if let Some(log) = &self.settings.diagnostics {
-            return panel()
+            return panel(ui)
                 .flex_1()
                 .p(px(20.))
                 .gap(px(16.))
                 .child(
                     row()
                         .gap(px(12.))
-                        .child(title("运行诊断"))
+                        .child(title(ui, "运行诊断"))
                         .child(
-                            caption(format!(
+                            ui.caption(format!(
                                 "仅本次运行  ·  最多 {CAPACITY} 条  ·  不记录名称、路径或输入内容"
                             ))
                             .min_w_0()
@@ -69,12 +71,13 @@ impl Workspace {
                             .truncate(),
                         )
                         .child(
-                            button("back-settings", "返回设置", ButtonStyle::Quiet).on_click(
-                                cx.listener(|this, _, w, cx| this.close_diagnostics(w, cx)),
-                            ),
+                            ui.button("back-settings", "返回设置", ButtonStyle::Quiet)
+                                .on_click(
+                                    cx.listener(|this, _, w, cx| this.close_diagnostics(w, cx)),
+                                ),
                         ),
                 )
-                .child(health(snapshot))
+                .child(health(ui, snapshot))
                 .child(log.clone());
         }
         let page =
@@ -84,42 +87,47 @@ impl Workspace {
                 .child(
                     row()
                         .gap(px(10.))
-                        .child(title("本机设置"))
-                        .child(status("当前资料", Tone::Accent))
+                        .child(title(ui, "本机设置"))
+                        .child(ui.status("当前资料", Tone::Accent))
                         .child(div().flex_1())
-                        .child(caption(format!("Synra  {}", env!("CARGO_PKG_VERSION")))),
+                        .child(ui.caption(format!("Synra  {}", env!("CARGO_PKG_VERSION")))),
                 )
+                .child(self.theme_controls(cx))
+                .child(div().h(px(1.)).bg(rgb(ui.line)))
                 .child(self.device_name(snapshot, cx))
-                .child(div().h(px(1.)).bg(rgb(LINE)))
+                .child(div().h(px(1.)).bg(rgb(ui.line)))
                 .child(
                     column()
                         .gap(px(9.))
-                        .child(text("设备 ID").font_weight(FontWeight::SEMIBOLD))
-                        .child(caption(snapshot.local_id.to_string()))
-                        .child(caption(format!(
+                        .child(ui.text("设备 ID").font_weight(FontWeight::SEMIBOLD))
+                        .child(ui.caption(snapshot.local_id.to_string()))
+                        .child(ui.caption(format!(
                             "已配对 {} 台设备  ·  改名不会改变设备 ID 或已有配对。",
                             snapshot.paired_count
                         ))),
                 )
                 .when(self.settings.editor.is_none(), |el| {
-                    el.child(div().h(px(1.)).bg(rgb(LINE))).child(
+                    el.child(div().h(px(1.)).bg(rgb(ui.line))).child(
                         row()
                             .gap(px(12.))
                             .child(
                                 column()
                                     .flex_1()
                                     .gap(px(8.))
-                                    .child(text("运行诊断").font_weight(FontWeight::SEMIBOLD))
-                                    .child(caption(
+                                    .child(ui.text("运行诊断").font_weight(FontWeight::SEMIBOLD))
+                                    .child(ui.caption(
                                         "查看本次运行的宿主事件，可按级别筛选、复制或导出。",
                                     )),
                             )
-                            .child(button("open-log", "查看事件", ButtonStyle::Quiet).on_click(
-                                cx.listener(|this, _, w, cx| this.open_diagnostics(w, cx)),
-                            )),
+                            .child(
+                                ui.button("open-log", "查看事件", ButtonStyle::Quiet)
+                                    .on_click(
+                                        cx.listener(|this, _, w, cx| this.open_diagnostics(w, cx)),
+                                    ),
+                            ),
                     )
                 });
-        panel().flex_1().child(
+        panel(ui).flex_1().child(
             div()
                 .id("settings-scroll")
                 .min_h_0()
@@ -130,39 +138,40 @@ impl Workspace {
     }
 
     fn device_name(&self, snapshot: &Snapshot, cx: &mut Context<Self>) -> Div {
+        let ui = current(cx);
         let mut card = column()
             .gap(px(12.))
-            .child(text("设备名称").font_weight(FontWeight::SEMIBOLD))
-            .child(caption("其他设备在局域网发现和配对时会看到这个名称。"));
+            .child(ui.text("设备名称").font_weight(FontWeight::SEMIBOLD))
+            .child(ui.caption("其他设备在局域网发现和配对时会看到这个名称。"));
         if snapshot.name_overridden {
             return card
-                .child(text(snapshot.local_name.clone()).truncate())
-                .child(status("启动配置指定 · 只读", Tone::Neutral));
+                .child(ui.text(snapshot.local_name.clone()).truncate())
+                .child(ui.status("启动配置指定 · 只读", Tone::Neutral));
         }
         let Some(edit) = &self.settings.editor else {
             return card.child(
                 row()
                     .gap(px(12.))
                     .child(
-                        text(snapshot.local_name.clone())
+                        ui.text(snapshot.local_name.clone())
                             .min_w_0()
                             .flex_1()
                             .truncate(),
                     )
                     .child(
-                        button("edit-name", "修改名称", ButtonStyle::Quiet)
+                        ui.button("edit-name", "修改名称", ButtonStyle::Quiet)
                             .on_click(cx.listener(|this, _, w, cx| this.edit_name(w, cx))),
                     ),
             );
         };
         if self.settings.saving.is_some() {
-            return card.child(status("正在保存…", Tone::Neutral));
+            return card.child(ui.status("正在保存…", Tone::Neutral));
         }
         let conflict = edit.baseline != snapshot.local_name;
         let leaving = self.settings.destination.is_some();
         let draft = edit.field.read(cx).draft();
         let can_save = !conflict && draft.is_some() && edit.dirty(cx);
-        card = card.child(edit.field.clone()).child(caption(format!(
+        card = card.child(edit.field.clone()).child(ui.caption(format!(
             "最多 {} 个 UTF-8 字节  ·  Ctrl + S 保存",
             Host::NAME_BYTES
         )));
@@ -170,48 +179,49 @@ impl Workspace {
             card = card.child(
                 row()
                     .gap(px(10.))
-                    .child(status("名称已更新", Tone::Warning))
+                    .child(ui.status("名称已更新", Tone::Warning))
                     .child(
-                        caption(snapshot.local_name.clone())
+                        ui.caption(snapshot.local_name.clone())
                             .min_w_0()
                             .flex_1()
                             .truncate(),
                     )
                     .child(
-                        button("reload-name", "载入新名称", ButtonStyle::Quiet)
+                        ui.button("reload-name", "载入新名称", ButtonStyle::Quiet)
                             .on_click(cx.listener(|this, _, w, cx| this.edit_name(w, cx))),
                     ),
             );
         } else if let Some(message) = &self.settings.error {
-            card = card.child(status(message.clone(), Tone::Warning));
+            card = card.child(ui.status(message.clone(), Tone::Warning));
         }
         if leaving {
-            card = card.child(text("名称尚未保存，离开设置前要保存吗？"));
+            card = card.child(ui.text("名称尚未保存，离开设置前要保存吗？"));
         }
-        let save = button(
-            "save-name",
-            if leaving { "保存并离开" } else { "保存" },
-            if can_save {
-                ButtonStyle::Primary
-            } else {
-                ButtonStyle::Disabled
-            },
-        )
-        .when(can_save, |button| {
-            button.on_click(cx.listener(|this, _, w, cx| this.save_name(w, cx)))
-        });
+        let save = ui
+            .button(
+                "save-name",
+                if leaving { "保存并离开" } else { "保存" },
+                if can_save {
+                    ButtonStyle::Primary
+                } else {
+                    ButtonStyle::Disabled
+                },
+            )
+            .when(can_save, |button| {
+                button.on_click(cx.listener(|this, _, w, cx| this.save_name(w, cx)))
+            });
         card.child(
             row()
                 .gap(px(10.))
                 .when(leaving, |row| {
                     row.child(
-                        button("stay-settings", "继续编辑", ButtonStyle::Quiet)
+                        ui.button("stay-settings", "继续编辑", ButtonStyle::Quiet)
                             .on_click(cx.listener(|this, _, w, cx| this.continue_edit(w, cx))),
                     )
                 })
                 .child(div().flex_1())
                 .child(
-                    button(
+                    ui.button(
                         "discard-name",
                         if leaving { "放弃并离开" } else { "取消" },
                         ButtonStyle::Quiet,

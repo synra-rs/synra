@@ -1,6 +1,6 @@
 use gpui::{Context, Window, div, list, prelude::*, px, rgb};
 use synra_host::diagnostics::{Entry, Level};
-use synra_ui::{ButtonStyle, Tone, button, caption, column, palette::*, row, status, text};
+use synra_ui::{ButtonStyle, Tone, column, palette::*, row};
 
 use super::{
     Diagnostics,
@@ -17,6 +17,7 @@ fn choice(active: bool) -> ButtonStyle {
 
 impl Diagnostics {
     fn tools(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let ui = current(cx);
         let levels = [
             None,
             Some(Level::Info),
@@ -34,16 +35,16 @@ impl Diagnostics {
             )
             .children(levels.map(|level| {
                 let name = level.map_or("全部", label);
-                button(
+                ui.button(
                     format!("log-{name}"),
                     name,
                     choice(self.rows.level == level),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| this.refilter(level, cx)))
             }))
-            .child(div().w(px(1.)).h(px(20.)).bg(rgb(LINE)))
+            .child(div().w(px(1.)).h(px(20.)).bg(rgb(ui.line)))
             .child(
-                button(
+                ui.button(
                     "pause-log",
                     if self.paused { "继续" } else { "暂停" },
                     choice(self.paused),
@@ -51,28 +52,36 @@ impl Diagnostics {
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_pause(cx))),
             )
             .child(
-                button("follow-log", "跟随最新", choice(self.following))
+                ui.button("follow-log", "跟随最新", choice(self.following))
                     .on_click(cx.listener(|this, _, _, cx| this.follow(cx))),
             )
     }
 
     fn item(&self, entry: Entry, cx: &Context<Self>) -> gpui::Div {
+        let ui = current(cx);
         let id = entry.id;
         let info = entry.event.describe();
         let expanded = self.expanded == Some(id);
         let color = match info.level {
-            Level::Info => LILAC,
-            Level::Warning => WARN,
-            Level::Error => DANGER,
+            Level::Info => ui.lilac,
+            Level::Warning => ui.warn,
+            Level::Error => ui.danger,
         };
         let line = row()
             .gap(px(12.))
-            .child(caption(format!("#{id}")).w(px(68.)).truncate())
-            .child(caption(format!("+{}", elapsed(entry.elapsed_ms))).w(px(112.)))
-            .child(caption(label(info.level)).w(px(40.)).text_color(rgb(color)))
-            .child(text(info.message).min_w_0().flex_1().truncate())
+            .child(ui.caption(format!("#{id}")).w(px(68.)).truncate())
             .child(
-                button(
+                ui.caption(format!("+{}", elapsed(entry.elapsed_ms)))
+                    .w(px(112.)),
+            )
+            .child(
+                ui.caption(label(info.level))
+                    .w(px(40.))
+                    .text_color(rgb(color)),
+            )
+            .child(ui.text(info.message).min_w_0().flex_1().truncate())
+            .child(
+                ui.button(
                     format!("event-{id}"),
                     if expanded { "收起" } else { "详情" },
                     choice(expanded),
@@ -84,15 +93,16 @@ impl Diagnostics {
             .px(px(12.))
             .py(px(5.))
             .border_b_1()
-            .border_color(rgb(LINE))
-            .when(expanded, |el| el.bg(rgb(RAISED)))
+            .border_color(rgb(ui.line))
+            .when(expanded, |el| el.bg(rgb(ui.raised)))
             .child(line)
             .when(expanded, |el| {
-                el.child(caption(info.detail).pl(px(256.)).pb(px(10.)))
+                el.child(ui.caption(info.detail).pl(px(256.)).pb(px(10.)))
             })
     }
 
     fn footer(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let ui = current(cx);
         let count = self.rows.visible.len();
         let dropped = self.rows.dropped();
         let summary = if self.lost_anchor {
@@ -104,12 +114,12 @@ impl Diagnostics {
         };
         row()
             .gap(px(10.))
-            .child(caption(summary).min_w_0().flex_1().truncate())
+            .child(ui.caption(summary).min_w_0().flex_1().truncate())
             .when_some(self.feedback, |el, message| {
-                el.child(status(message, Tone::Neutral))
+                el.child(ui.status(message, Tone::Neutral))
             })
             .child(
-                button(
+                ui.button(
                     "copy-log",
                     "复制结果",
                     if count > 0 {
@@ -123,7 +133,7 @@ impl Diagnostics {
                 }),
             )
             .child(
-                button(
+                ui.button(
                     "save-log",
                     if self.export.is_some() {
                         "导出中…"
@@ -145,11 +155,12 @@ impl Diagnostics {
 
 impl Render for Diagnostics {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ui = current(cx);
         let content = if self.rows.visible.is_empty() {
             row()
                 .flex_1()
                 .justify_center()
-                .child(caption("没有符合条件的事件"))
+                .child(ui.caption("没有符合条件的事件"))
         } else {
             div().flex_1().min_h_0().overflow_hidden().child(
                 list(

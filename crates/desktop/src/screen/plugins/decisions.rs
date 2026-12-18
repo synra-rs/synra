@@ -3,6 +3,7 @@ use synra_host::KeyDecision;
 
 impl Workspace {
     pub(super) fn decisions(&self, card: &PluginCard, cx: &mut Context<Self>) -> Div {
+        let ui = current(cx);
         let key = card.key.clone();
         let actions = row().gap(px(8.)).justify_end();
         if let Some((target, allowed)) = &self.plugins.draft
@@ -11,9 +12,7 @@ impl Workspace {
             let grants = allowed.iter().cloned().collect();
             return column()
                 .gap(px(8.))
-                .child(caption(
-                    "保存后允许此版本运行。插件保持停用，直至你选择启用。",
-                ))
+                .child(ui.caption("保存后允许此版本运行。插件保持停用，直至你选择启用。"))
                 .child(actions.child(cancel(cx)).child(command(
                     "permit",
                     "保存并允许运行",
@@ -46,7 +45,7 @@ impl Workspace {
             if let Some(message) = message {
                 return column()
                     .gap(px(8.))
-                    .child(text(message).text_color(rgb(WARN)))
+                    .child(ui.text(message).text_color(rgb(ui.warn)))
                     .child(actions.child(cancel(cx)).child(command(
                         "confirm-change",
                         if matches!(action, Act::Remove(_)) {
@@ -94,7 +93,7 @@ impl Workspace {
                     el.child(confirm("撤销权限", Act::Revoke(key.clone()), cx))
                 })
                 .child(
-                    button(
+                    ui.button(
                         "edit-grants",
                         if card.approved {
                             "调整授权"
@@ -128,11 +127,13 @@ impl Workspace {
 }
 
 fn cancel(cx: &mut Context<Workspace>) -> Stateful<Div> {
-    button("cancel-edit", "取消", ButtonStyle::Quiet).on_click(cx.listener(|this, _, w, cx| {
-        this.focus_page(w, cx);
-        this.plugins.clear_draft();
-        cx.notify();
-    }))
+    let ui = current(cx);
+    ui.button("cancel-edit", "取消", ButtonStyle::Quiet)
+        .on_click(cx.listener(|this, _, w, cx| {
+            this.focus_page(w, cx);
+            this.plugins.clear_draft();
+            cx.notify();
+        }))
 }
 
 pub(super) fn confirm(
@@ -140,9 +141,11 @@ pub(super) fn confirm(
     action: Act,
     cx: &mut Context<Workspace>,
 ) -> Stateful<Div> {
-    button(label, label, ButtonStyle::Quiet).on_click(cx.listener(move |this, _, w, cx| {
-        this.focus_page(w, cx);
-        this.plugins.confirm = Some(action.clone());
-        cx.notify();
-    }))
+    let ui = current(cx);
+    ui.button(label, label, ButtonStyle::Quiet)
+        .on_click(cx.listener(move |this, _, w, cx| {
+            this.focus_page(w, cx);
+            this.plugins.confirm = Some(action.clone());
+            cx.notify();
+        }))
 }

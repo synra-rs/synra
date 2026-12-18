@@ -43,12 +43,7 @@ pub(super) async fn run(
     draw: impl Fn(&mut AsyncApp, &str) -> Result<()>,
     key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
-    let click = |cx: &mut AsyncApp, tabs: usize| -> Result<()> {
-        for _ in 0..tabs {
-            key(cx, "tab")?;
-        }
-        key(cx, "enter")
-    };
+    let click = |cx: &mut AsyncApp, steps: usize| super::activate(view, cx, &key, steps);
     key(cx, "ctrl-3")?;
     ensure!(
         view.read_with(cx, |v, _| v.page == Page::Plugins)?,

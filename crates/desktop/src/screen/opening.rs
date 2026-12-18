@@ -87,25 +87,26 @@ impl Workspace {
     }
 
     pub(super) fn drop_warning(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let ui = current(cx);
         let error = self.drop_error.as_ref()?;
         Some(
             row()
                 .gap(px(12.))
                 .py(px(10.))
-                .child(status("无法打开", Tone::Warning))
-                .child(caption(error.clone()))
+                .child(ui.status("无法打开", Tone::Warning))
+                .child(ui.caption(error.clone()))
                 .child(
-                    button("dismiss-drop", "关闭", ButtonStyle::Quiet).on_click(cx.listener(
-                        |this, _, _, cx| {
+                    ui.button("dismiss-drop", "关闭", ButtonStyle::Quiet)
+                        .on_click(cx.listener(|this, _, _, cx| {
                             this.drop_error = None;
                             cx.notify();
-                        },
-                    )),
+                        })),
                 ),
         )
     }
 
     pub(super) fn open_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let ui = current(cx);
         let open = self.external_package()?;
         let id = open.id;
         let file = open.package.file_name()?.to_string_lossy().into_owned();
@@ -113,37 +114,39 @@ impl Workspace {
         let package = column()
             .flex_1()
             .min_w_0()
-            .child(text(file).truncate())
-            .child(caption(folder).truncate());
+            .child(ui.text(file).truncate())
+            .child(ui.caption(folder).truncate());
         let ready = self.ready_for_package();
-        let review = button(
-            format!("open-review-{id}"),
-            if ready {
-                "查看并审核"
-            } else {
-                "等待处理"
-            },
-            if ready {
-                ButtonStyle::Primary
-            } else {
-                ButtonStyle::Disabled
-            },
-        )
-        .when(ready, |button| {
-            button.on_click(cx.listener(move |this, _, w, cx| {
-                this.resolve_open(id, true, w, cx);
-            }))
-        });
+        let review = ui
+            .button(
+                format!("open-review-{id}"),
+                if ready {
+                    "查看并审核"
+                } else {
+                    "等待处理"
+                },
+                if ready {
+                    ButtonStyle::Primary
+                } else {
+                    ButtonStyle::Disabled
+                },
+            )
+            .when(ready, |button| {
+                button.on_click(cx.listener(move |this, _, w, cx| {
+                    this.resolve_open(id, true, w, cx);
+                }))
+            });
         Some(
             row()
                 .gap(px(12.))
                 .py(px(10.))
-                .child(status("打开插件包", Tone::Accent))
+                .child(ui.status("打开插件包", Tone::Accent))
                 .child(package)
                 .child(
-                    button(format!("open-dismiss-{id}"), "忽略", ButtonStyle::Quiet).on_click(
-                        cx.listener(move |this, _, w, cx| this.resolve_open(id, false, w, cx)),
-                    ),
+                    ui.button(format!("open-dismiss-{id}"), "忽略", ButtonStyle::Quiet)
+                        .on_click(
+                            cx.listener(move |this, _, w, cx| this.resolve_open(id, false, w, cx)),
+                        ),
                 )
                 .child(review),
         )

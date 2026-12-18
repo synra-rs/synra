@@ -1,7 +1,7 @@
 use super::*;
 
 impl Workspace {
-    pub(super) fn footer(&self) -> Div {
+    pub(super) fn footer(&self, ui: &Palette) -> Div {
         let help = if self.preview.is_some() {
             "Esc  返回设备"
         } else if self.page == Page::Home {
@@ -35,10 +35,10 @@ impl Workspace {
             .h(px(48.))
             .flex_none()
             .gap(px(16.))
-            .child(caption(help).flex_none())
+            .child(ui.caption(help).flex_none())
             .child(div().flex_1())
             .child(
-                caption(notice.unwrap_or_else(|| "Tab  切换焦点".into()))
+                ui.caption(notice.unwrap_or_else(|| "Tab  切换焦点".into()))
                     .min_w_0()
                     .truncate(),
             );
@@ -46,7 +46,7 @@ impl Workspace {
         let footer = footer.when_some(self.controls.as_ref(), |footer, controls| {
             let signals = controls.signals.clone();
             footer.child(
-                button("quit", "退出 Synra", ButtonStyle::Quiet)
+                ui.button("quit", "退出 Synra", ButtonStyle::Quiet)
                     .flex_none()
                     .on_click(move |_, _, _| signals.quit()),
             )

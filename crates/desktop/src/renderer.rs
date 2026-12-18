@@ -4,9 +4,10 @@ pub(crate) use editors::Editors;
 use gpui::{AnyElement, App, Div, Window, div, prelude::*, px};
 use synra_host::view::{Component, View};
 use synra_host::{Activation, ViewSession};
-use synra_ui::{ButtonStyle, Tone, button, column, row, status, text};
+use synra_ui::{ButtonStyle, Tone, column, palette::Palette, row};
 
 pub fn content(
+    ui: &Palette,
     session: &ViewSession,
     editors: &Editors,
     dispatch: impl Fn(Activation, &mut Window, &mut App) + 'static + Clone,
@@ -15,11 +16,19 @@ pub fn content(
     let Some(view) = session.view() else {
         return root;
     };
-    root.children(render_node(session, editors, view, view.root(), &dispatch))
+    root.children(render_node(
+        ui,
+        session,
+        editors,
+        view,
+        view.root(),
+        &dispatch,
+    ))
 }
 
 // Only validated trees can enter this traversal. Core bounds nesting to 24 levels.
 fn render_node(
+    ui: &Palette,
     session: &ViewSession,
     editors: &Editors,
     view: &View,
@@ -36,7 +45,7 @@ fn render_node(
             .children(
                 children
                     .iter()
-                    .filter_map(|&child| render_node(session, editors, view, child, dispatch)),
+                    .filter_map(|&child| render_node(ui, session, editors, view, child, dispatch)),
             )
             .into_any_element(),
         Component::Grid { columns, children } => {
@@ -47,7 +56,8 @@ fn render_node(
                 for index in 0..width {
                     let mut cell = column().min_w_0().flex_1();
                     if let Some(child) = cells.get(index) {
-                        cell = cell.children(render_node(session, editors, view, *child, dispatch));
+                        cell = cell
+                            .children(render_node(ui, session, editors, view, *child, dispatch));
                     }
                     line = line.child(cell);
                 }
@@ -55,11 +65,13 @@ fn render_node(
             }
             grid.into_any_element()
         }
-        Component::Text(body) => text(body.clone()).id(id).into_any_element(),
-        Component::Status(label) => status(label.clone(), Tone::Neutral)
+        Component::Text(body) => ui.text(body.clone()).id(id).into_any_element(),
+        Component::Status(label) => ui
+            .status(label.clone(), Tone::Neutral)
             .id(id)
             .into_any_element(),
-        Component::GestureSurface { .. } => status("请在手机上使用触摸区域", Tone::Neutral)
+        Component::GestureSurface { .. } => ui
+            .status("请在手机上使用触摸区域", Tone::Neutral)
             .id(id)
             .into_any_element(),
         Component::EditText { label, .. } => {
@@ -69,12 +81,12 @@ fn render_node(
                 .w_full()
                 .items_start()
                 .gap(px(8.))
-                .child(text(label.clone()))
+                .child(ui.text(label.clone()))
                 .child(field);
             if let Some(event) = session.activation(node) {
                 let dispatch = dispatch.clone();
                 form = form.child(
-                    button(("submit-text", node), "提交给插件", ButtonStyle::Primary)
+                    ui.button(("submit-text", node), "提交给插件", ButtonStyle::Primary)
                         .on_click(move |_, w, cx| dispatch(event.clone(), w, cx)),
                 );
             }
@@ -88,11 +100,12 @@ fn render_node(
             };
             if let Some(event) = session.activation(node) {
                 let dispatch = dispatch.clone();
-                button(id, label, ButtonStyle::Primary)
+                ui.button(id, label, ButtonStyle::Primary)
                     .on_click(move |_, w, cx| dispatch(event.clone(), w, cx))
                     .into_any_element()
             } else {
-                button(id, label, ButtonStyle::Disabled).into_any_element()
+                ui.button(id, label, ButtonStyle::Disabled)
+                    .into_any_element()
             }
         }
     })

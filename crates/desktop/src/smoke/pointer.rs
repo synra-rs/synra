@@ -84,16 +84,16 @@ pub(super) async fn run(
             phase(v) == Some(PointerPhase::Pending)
         })
         .await?;
+        // The simulated sender stays in the foreground throughout review.
+        // Poll at interaction boundaries, including CPU-heavy PNG captures.
+        probe.status()?;
         draw(cx, "pointer-request.png")?;
+        probe.status()?;
         view.update(cx, |v, w, cx| v.home_focus.focus(w, cx))?;
         key(cx, "enter")?;
         ensure!(view.read_with(cx, |v, _| phase(v))? == Some(PointerPhase::Pending));
-        let choose = |cx: &mut AsyncApp| -> Result<()> {
-            for _ in 0..if approve { 4 } else { 3 } {
-                key(cx, "tab")?;
-            }
-            key(cx, "enter")
-        };
+        let choose =
+            |cx: &mut AsyncApp| super::activate(view, cx, &key, if approve { 2 } else { 1 });
         choose(cx)?;
         if approve {
             ensure!(
@@ -104,7 +104,9 @@ pub(super) async fn run(
                 events.try_recv().is_err(),
                 "adapter created before approval"
             );
+            probe.status()?;
             draw(cx, "pointer-review.png")?;
+            probe.status()?;
             choose(cx)?;
             until(view, cx, "pointer active", |v| {
                 phase(v) == Some(PointerPhase::Active)
@@ -114,6 +116,7 @@ pub(super) async fn run(
             probe.status()?;
             key(cx, "ctrl-2")?;
             draw(cx, "pointer-active.png")?;
+            probe.status()?;
             key(cx, "escape")?;
         }
         until(view, cx, "pointer ended", |v| {

@@ -51,13 +51,7 @@ pub(super) async fn run(
         if accept {
             draw(cx, "attachment.png")?;
         }
-        key(cx, "tab")?;
-        key(cx, "tab")?;
-        key(cx, "tab")?;
-        if accept {
-            key(cx, "tab")?;
-        }
-        key(cx, "enter")?;
+        super::activate(view, cx, &key, if accept { 2 } else { 1 })?;
         let expected = if accept {
             TransferState::Received
         } else {

@@ -158,6 +158,7 @@ impl TextField {
 
 impl Render for TextField {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ui = current(cx);
         let field = row()
             .id("text-field")
             .w_full()
@@ -170,12 +171,12 @@ impl Render for TextField {
             .track_focus(&self.focus)
             .cursor(gpui::CursorStyle::IBeam)
             .text_size(px(14.))
-            .text_color(rgb(INK))
+            .text_color(rgb(ui.ink))
             .border_1()
-            .border_color(rgb(LINE))
+            .border_color(rgb(ui.line))
             .rounded(px(10.))
-            .bg(rgb(SCREEN))
-            .focus(|s| s.border_color(rgb(PRIMARY)))
+            .bg(rgb(ui.screen))
+            .focus(|s| s.border_color(rgb(ui.primary)))
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(
                 MouseButton::Left,
@@ -208,7 +209,7 @@ impl Render for TextField {
                 MouseButton::Left,
                 cx.listener(|this, _, _, _| this.dragging = false),
             )
-            .when(self.limit.is_none(), |row| row.child(paint::lens()))
+            .when(self.limit.is_none(), |row| row.child(paint::lens(ui)))
             .child(
                 gpui::div()
                     .flex_1()
@@ -220,7 +221,7 @@ impl Render for TextField {
             crate::column()
                 .w_full()
                 .child(field)
-                .child(crate::caption(error.clone()))
+                .child(ui.caption(error.clone()))
                 .into_any_element()
         } else {
             field.into_any_element()

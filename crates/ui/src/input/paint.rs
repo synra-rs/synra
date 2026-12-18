@@ -16,7 +16,7 @@ impl Layout {
     }
 }
 
-pub(super) fn lens() -> impl IntoElement {
+pub(super) fn lens(ui: &'static Palette) -> impl IntoElement {
     div()
         .relative()
         .size(px(16.))
@@ -25,7 +25,7 @@ pub(super) fn lens() -> impl IntoElement {
             div()
                 .size(px(12.))
                 .border_2()
-                .border_color(rgb(MUTED))
+                .border_color(rgb(ui.muted))
                 .rounded_full(),
         )
         .children((0..4).map(|i| {
@@ -34,7 +34,7 @@ pub(super) fn lens() -> impl IntoElement {
                 .size(px(2.))
                 .left(px(10. + i as f32))
                 .top(px(10. + i as f32))
-                .bg(rgb(MUTED))
+                .bg(rgb(ui.muted))
         }))
 }
 
@@ -42,6 +42,7 @@ pub(super) fn line(field: Entity<TextField>) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, _, window, cx| {
+            let ui = current(cx);
             let state = field.read(cx);
             let focus = state.focus.clone();
             let buffer = &state.buffer;
@@ -55,7 +56,7 @@ pub(super) fn line(field: Entity<TextField>) -> impl IntoElement {
             let run = TextRun {
                 len: display.len(),
                 font: style.font(),
-                color: rgb(if empty { MUTED } else { INK }).into(),
+                color: rgb(if empty { ui.muted } else { ui.ink }).into(),
                 background_color: None,
                 underline: None,
                 strikethrough: None,
@@ -78,7 +79,7 @@ pub(super) fn line(field: Entity<TextField>) -> impl IntoElement {
                             point(layout.left + caret, bounds.top()),
                             size(px(1.5), bounds.size.height),
                         ),
-                        rgb(LILAC),
+                        rgb(ui.lilac),
                     ));
                 } else {
                     window.paint_quad(fill(
@@ -86,7 +87,7 @@ pub(super) fn line(field: Entity<TextField>) -> impl IntoElement {
                             point(layout.x(selection.start), bounds.top()),
                             point(layout.x(selection.end), bounds.bottom()),
                         ),
-                        rgba(0x7c5cff70),
+                        rgba(ui.selection),
                     ));
                 }
                 if let Some(mark) = &buffer.marked {
@@ -95,7 +96,7 @@ pub(super) fn line(field: Entity<TextField>) -> impl IntoElement {
                             point(layout.x(mark.start), bounds.bottom() - px(1.)),
                             point(layout.x(mark.end), bounds.bottom()),
                         ),
-                        rgb(LILAC),
+                        rgb(ui.lilac),
                     ));
                 }
             }

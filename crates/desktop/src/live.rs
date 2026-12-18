@@ -37,14 +37,21 @@ impl Workspace {
         self.live.starting = true;
         self.error = None;
         let slot = slot.clone();
-        let worker = cx.background_executor().spawn(async move { slot.start() });
+        let system = self.theme.system_dark;
+        let forced = self.theme.forced;
+        let worker = cx
+            .background_executor()
+            .spawn(async move { slot.start(system, forced) });
         self.live.subscription = Some(cx.spawn(async move |weak, cx| {
             let result = worker.await;
             let updates = weak.update(cx, |this, cx| {
                 this.live.starting = false;
                 cx.notify();
                 match result {
-                    Ok(updates) => Some(updates),
+                    Ok(updates) => {
+                        this.refresh_theme(cx);
+                        Some(updates)
+                    }
                     Err(error) => {
                         this.error = Some(format!("{error:#}"));
                         None

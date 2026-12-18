@@ -9,18 +9,19 @@ impl Workspace {
         key: &PluginKey,
         cx: &mut Context<Self>,
     ) -> Div {
-        let cancel = button("cancel-sync", "取消", ButtonStyle::Quiet).on_click(cx.listener(
-            |this, _, window, cx| {
+        let ui = current(cx);
+        let cancel = ui
+            .button("cancel-sync", "取消", ButtonStyle::Quiet)
+            .on_click(cx.listener(|this, _, window, cx| {
                 this.focus_page(window, cx);
                 this.cancel_sync(cx);
-            },
-        ));
+            }));
         let body = column()
             .gap(px(14.))
             .flex_1()
             .min_h_0()
-            .child(title("同步插件"))
-            .child(text(key.id.to_string()));
+            .child(title(ui, "同步插件"))
+            .child(ui.text(key.id.to_string()));
         if self.plugins.surface.as_ref().is_some_and(|page| {
             page.key() != key
                 || page.session().is_none()
@@ -33,7 +34,7 @@ impl Workspace {
             .any(|p| p.key == *key && p.active)
         {
             return body
-                .child(caption("插件状态已变化，请重新选择"))
+                .child(ui.caption("插件状态已变化，请重新选择"))
                 .child(cancel);
         }
         if let Some(plan) = &self.plugins.sync {
@@ -42,21 +43,22 @@ impl Workspace {
                     .devices
                     .iter()
                     .any(|d| d.device_id == plan.target() && d.paired && !d.blocked);
-            let confirm = button("confirm-sync", "确认发送", ButtonStyle::Primary).on_click(
-                cx.listener(|this, _, window, cx| {
+            let confirm = ui
+                .button("confirm-sync", "确认发送", ButtonStyle::Primary)
+                .on_click(cx.listener(|this, _, window, cx| {
                     this.focus_page(window, cx);
                     this.confirm_sync(cx);
-                }),
-            );
+                }));
             return body
-                .child(caption(format!("版本 · {}", plan.version())))
-                .child(text(format!("发送到 · {}", plan.device_name())).truncate())
-                .child(caption(format!("设备 ID · {}", plan.target())))
-                .child(caption(
-                    "仅发送插件包。设置和授权留在本机，安装和启用由对方决定。",
-                ))
-                .child(status("连接未加密，请先与对方核实设备", Tone::Warning))
-                .when(!online, |el| el.child(caption("设备离线或配对已变化")))
+                .child(ui.caption(format!("版本 · {}", plan.version())))
+                .child(
+                    ui.text(format!("发送到 · {}", plan.device_name()))
+                        .truncate(),
+                )
+                .child(ui.caption(format!("设备 ID · {}", plan.target())))
+                .child(ui.caption("仅发送插件包。设置和授权留在本机，安装和启用由对方决定。"))
+                .child(ui.status("连接未加密，请先与对方核实设备", Tone::Warning))
+                .when(!online, |el| el.child(ui.caption("设备离线或配对已变化")))
                 .child(
                     row()
                         .gap(px(8.))
@@ -66,7 +68,9 @@ impl Workspace {
                 );
         }
         if self.plugins.busy() {
-            return body.child(caption("正在检查对端安装状态…")).child(cancel);
+            return body
+                .child(ui.caption("正在检查对端安装状态…"))
+                .child(cancel);
         }
         let mut peers = snapshot
             .devices
@@ -82,7 +86,8 @@ impl Workspace {
             .children(peers.map(|device| {
                 let peer = device.device_id;
                 let key = key.clone();
-                let select = button(format!("select-sync-{peer}"), "检查", ButtonStyle::Quiet)
+                let select = ui
+                    .button(format!("select-sync-{peer}"), "检查", ButtonStyle::Quiet)
                     .aria_label(format!("检查 {} 上的安装状态", device.display_name))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.focus_page(window, cx);
@@ -96,12 +101,12 @@ impl Workspace {
                             .flex_1()
                             .min_w_0()
                             .gap(px(4.))
-                            .child(text(device.display_name.clone()).truncate())
-                            .child(caption(peer.to_string())),
+                            .child(ui.text(device.display_name.clone()).truncate())
+                            .child(ui.caption(peer.to_string())),
                     )
                     .child(select)
             }));
-        body.child(caption(if empty {
+        body.child(ui.caption(if empty {
             "暂无在线的已配对设备"
         } else {
             "选择一台已配对设备，先检查是否已安装"

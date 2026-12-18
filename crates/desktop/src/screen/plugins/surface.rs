@@ -9,9 +9,13 @@ impl Workspace {
         session: &ViewSession,
         cx: &mut Context<Self>,
     ) -> Div {
+        let ui = current(cx);
         let weak = cx.weak_entity();
-        let guest =
-            crate::renderer::content(session, &self.plugins.editors, move |event, window, cx| {
+        let guest = crate::renderer::content(
+            ui,
+            session,
+            &self.plugins.editors,
+            move |event, window, cx| {
                 let _ = weak.update(cx, |this, cx| {
                     if this.plugins.editors.composing(window, cx) {
                         return;
@@ -19,7 +23,8 @@ impl Workspace {
                     this.focus_page(window, cx);
                     this.activate_surface(&event, cx);
                 });
-            });
+            },
+        );
         column()
             .flex_1()
             .min_h_0()
@@ -32,26 +37,26 @@ impl Workspace {
                             .flex_1()
                             .min_w_0()
                             .overflow_hidden()
-                            .child(title(card.title.clone()).truncate())
-                            .child(caption(card.key.id.to_string()).truncate()),
+                            .child(title(ui, card.title.clone()).truncate())
+                            .child(ui.caption(card.key.id.to_string()).truncate()),
                     )
                     .when(!self.plugins.busy(), |el| {
-                        el.child(button("refresh-view", "刷新", ButtonStyle::Quiet).on_click(
-                            cx.listener(|this, _, window, cx| {
-                                this.focus_page(window, cx);
-                                this.refresh_surface(cx);
-                            }),
-                        ))
+                        el.child(
+                            ui.button("refresh-view", "刷新", ButtonStyle::Quiet)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.focus_page(window, cx);
+                                    this.refresh_surface(cx);
+                                })),
+                        )
                     })
                     .child(
-                        button("close-view", "返回详情", ButtonStyle::Selected).on_click(
-                            cx.listener(|this, _, window, cx| {
+                        ui.button("close-view", "返回详情", ButtonStyle::Selected)
+                            .on_click(cx.listener(|this, _, window, cx| {
                                 this.plugins.clear_draft();
                                 this.plugins.error = None;
                                 this.focus_page(window, cx);
                                 cx.notify();
-                            }),
-                        ),
+                            })),
                     ),
             )
             .child(
@@ -61,7 +66,7 @@ impl Workspace {
                     .min_h_0()
                     .overflow_y_scroll()
                     .rounded(px(12.))
-                    .bg(rgb(SCREEN))
+                    .bg(rgb(ui.screen))
                     .p(px(24.))
                     .child(guest),
             )

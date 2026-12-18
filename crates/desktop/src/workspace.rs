@@ -1,3 +1,4 @@
+mod appearance;
 mod navigation;
 mod plugins;
 mod settings;
@@ -32,6 +33,7 @@ impl Drop for Pending {
 pub struct Workspace {
     pub(super) page: Page,
     pub(super) home_focus: FocusHandle,
+    pub(super) theme: appearance::ThemeState,
     pub(super) settings_focus: FocusHandle,
     pub(super) settings: settings::Settings,
     pub(super) plugin_focus: FocusHandle,
@@ -78,6 +80,7 @@ impl Workspace {
             open_timer: None,
             page,
             home_focus: cx.focus_handle().tab_stop(true),
+            theme: Default::default(),
             settings_focus: cx.focus_handle().tab_stop(true),
             settings: settings::Settings::default(),
             plugin_focus: cx.focus_handle().tab_stop(true),
@@ -95,6 +98,7 @@ impl Workspace {
             pending: None,
             _query: query,
         };
+        view.observe_appearance(window, cx);
         view.focus_page(window, cx);
         view.refresh(cx);
         #[cfg(windows)]

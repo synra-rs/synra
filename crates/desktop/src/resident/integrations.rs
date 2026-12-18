@@ -103,7 +103,7 @@ impl Drop for Integrations {
 }
 
 fn icon() -> Result<Icon> {
-    use synra_ui::palette::{INK, PRIMARY_DEEP};
+    use synra_ui::palette::DARK;
     let mut pixels = Vec::with_capacity(34 * 34 * 4);
     for y in 0..34_i32 {
         for x in 0..34_i32 {
@@ -111,9 +111,9 @@ fn icon() -> Result<Icon> {
             let color = if ring(21, 20) {
                 0xc9baff
             } else if ring(13, 14) {
-                INK
+                DARK.ink
             } else {
-                PRIMARY_DEEP
+                DARK.primary_deep
             };
             let corner = (x - x.clamp(10, 23)).pow(2) + (y - y.clamp(10, 23)).pow(2);
             pixels.extend_from_slice(&color.to_be_bytes()[1..]);

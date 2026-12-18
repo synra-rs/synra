@@ -18,7 +18,7 @@ pub use live::plugins::{CapabilityKind, GestureConnection, GestureOffer, Gesture
 pub use live::plugins::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
 pub use live::{
     Host, HostConfig, Network, PairingAction, PluginSyncPlan, Profile, SavedFile, Snapshot,
-    Subscription, Transfer, TransferAction, TransferState,
+    Subscription, Theme, Transfer, TransferAction, TransferState,
 };
 #[cfg(any(test, feature = "test-peer"))]
 pub use live::{PointerEvent, PointerProbe};

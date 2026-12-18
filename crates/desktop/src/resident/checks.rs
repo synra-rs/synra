@@ -3,6 +3,7 @@ pub(super) mod exit;
 mod incoming;
 mod packages;
 mod settings;
+mod theme;
 mod visibility;
 
 use std::time::{Duration, Instant};
