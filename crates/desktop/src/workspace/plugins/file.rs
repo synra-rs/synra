@@ -9,6 +9,7 @@ async fn choose(
     request: FileRequest,
     #[cfg(feature = "smoke")] fixture: Option<PathBuf>,
 ) -> Result<Option<FileChoice>> {
+    let lang = cx.update(|cx| crate::language::language(cx));
     let dialog = cx
         .background_executor()
         .spawn(async move { request.prepare() })
@@ -26,16 +27,19 @@ async fn choose(
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("选择文件".into()),
+            prompt: Some(lang.text("选择文件", "Choose file").into()),
         })
     });
     let Some(mut paths): Option<Vec<PathBuf>> = picker
         .await
-        .map_err(|_| anyhow::anyhow!("文件选择器已关闭"))??
+        .map_err(|_| anyhow::anyhow!(lang.text("文件选择器已关闭", "File picker closed")))??
     else {
         return Ok(None);
     };
-    ensure!(paths.len() == 1, "请选择一个文件");
+    ensure!(
+        paths.len() == 1,
+        lang.text("请选择一个文件", "Select one file")
+    );
     let path = paths.remove(0);
     cx.background_executor()
         .spawn(async move { dialog.choose(&path) })
@@ -70,13 +74,20 @@ impl Workspace {
     }
 
     fn review_attachment(&mut self, file: FileChoice, cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
         let timeout = cx.background_executor().timer(file.remaining());
         self.plugins.file = Some(file);
         self.plugins.file_expiry = Some(cx.spawn(async move |weak, cx| {
             timeout.await;
             let _ = weak.update(cx, |this, cx| {
                 this.plugins.file = None;
-                this.plugins.error = Some("文件选择已过期，请刷新页面后重试".into());
+                this.plugins.error = Some(
+                    lang.text(
+                        "文件选择已过期，请刷新页面后重试",
+                        "Selection expired. Refresh the page and try again.",
+                    )
+                    .into(),
+                );
                 cx.notify();
             });
         }));

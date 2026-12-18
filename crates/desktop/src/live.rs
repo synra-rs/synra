@@ -40,11 +40,11 @@ impl Workspace {
         self.live.starting = true;
         self.error = None;
         let slot = slot.clone();
-        let system = self.theme.system_dark;
-        let forced = self.theme.forced;
+        let mut startup = cx.global::<crate::language::Startup>().0;
+        startup.system_dark = self.theme.system_dark;
         let worker = cx
             .background_executor()
-            .spawn(async move { slot.start(system, forced) });
+            .spawn(async move { slot.start(startup) });
         self.live.subscription = Some(cx.spawn(async move |weak, cx| {
             let result = worker.await;
             let updates = weak.update(cx, |this, cx| {
@@ -53,6 +53,7 @@ impl Workspace {
                 match result {
                     Ok((updates, recovery)) => {
                         this.live.recovery = recovery;
+                        this.refresh_language(cx);
                         this.refresh_theme(cx);
                         Some(updates)
                     }

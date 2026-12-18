@@ -12,6 +12,13 @@ use gpui::{
     Window, prelude::*, px, rgb,
 };
 
+/// Application-supplied messages keep language selection out of the input buffer.
+pub struct InputMessages {
+    pub invalid_line: fn(usize, &App) -> String,
+}
+
+impl gpui::Global for InputMessages {}
+
 pub struct QueryChanged(pub String);
 
 pub struct TextField {
@@ -23,7 +30,7 @@ pub struct TextField {
     redo: Vec<Buffer>,
     dragging: bool,
     limit: Option<usize>,
-    error: Option<String>,
+    error: Option<usize>,
 }
 
 impl EventEmitter<QueryChanged> for TextField {}
@@ -35,6 +42,12 @@ impl Focusable for TextField {
 }
 
 impl TextField {
+    /// Relabel a field without resetting composition, selection or history.
+    pub fn set_label(&mut self, label: &'static str, cx: &mut Context<Self>) {
+        self.label = label.into();
+        cx.notify();
+    }
+
     pub fn search(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self::new(label, None, cx)
     }
@@ -61,7 +74,7 @@ impl TextField {
         let Some(limit) = self.limit else { return };
         let mut buffer = Buffer::default();
         if !buffer.fits(None, value, limit) {
-            self.error = Some(format!("请输入不超过 {limit} 字节的单行文本"));
+            self.error = Some(limit);
             cx.notify();
             return;
         }
@@ -109,7 +122,7 @@ impl TextField {
         if let Some(limit) = self.limit
             && !self.buffer.fits(range.clone(), value, limit)
         {
-            self.error = Some(format!("修改未应用，请输入不超过 {limit} 字节的单行文本"));
+            self.error = Some(limit);
             cx.notify();
             return false;
         }
@@ -217,11 +230,15 @@ impl Render for TextField {
                     .overflow_hidden()
                     .child(paint::line(cx.entity())),
             );
-        if let Some(error) = &self.error {
+        if let Some(limit) = self.error {
+            let message = cx.try_global::<InputMessages>().map_or_else(
+                || format!("Enter a single line of up to {limit} bytes."),
+                |messages| (messages.invalid_line)(limit, cx),
+            );
             crate::column()
                 .w_full()
                 .child(field)
-                .child(ui.caption(error.clone()))
+                .child(ui.caption(message))
                 .into_any_element()
         } else {
             field.into_any_element()

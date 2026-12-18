@@ -85,7 +85,12 @@ impl Host for NativeAccess {
         super::HOST_KIND.into()
     }
     fn locale(&self) -> String {
-        "zh-CN".into()
+        self.0
+            .upgrade()
+            .map(|s| s.appearance.language())
+            .unwrap_or_default()
+            .code()
+            .into()
     }
     fn dark_mode(&self) -> bool {
         self.0.upgrade().is_none_or(|s| s.appearance.dark())
@@ -214,5 +219,7 @@ impl Host for NativeAccess {
     }
 }
 
+#[cfg(test)]
+mod locale_tests;
 #[cfg(test)]
 mod theme_tests;

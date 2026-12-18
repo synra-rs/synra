@@ -5,6 +5,8 @@
 
 mod art;
 mod diagnostics;
+mod language;
+use language::localized;
 mod live;
 mod model;
 #[cfg(windows)]
@@ -30,21 +32,6 @@ use source::{Source, options, reserve};
 use std::sync::Arc;
 use synra_host::{Catalog, HostConfig, Network};
 use workspace::Workspace;
-
-struct ThemeOverride(Option<synra_host::Theme>);
-impl gpui::Global for ThemeOverride {}
-
-fn theme_override() -> Result<ThemeOverride> {
-    let theme = std::env::var_os("SYNRA_THEME")
-        .map(|value| {
-            value
-                .to_str()
-                .and_then(synra_host::Theme::parse)
-                .ok_or_else(|| anyhow::anyhow!("SYNRA_THEME 仅支持 system、light 或 dark"))
-        })
-        .transpose()?;
-    Ok(ThemeOverride(theme))
-}
 
 fn settings(hidden: bool, cx: &gpui::App) -> WindowOptions {
     let bounds = Bounds::centered(None, size(px(1040.), px(720.)), cx);
@@ -83,14 +70,7 @@ fn run() -> Result<()> {
     #[cfg(not(feature = "smoke"))]
     let capture: Option<std::path::PathBuf> = None;
     let hidden = capture.is_some();
-    let theme = theme_override()?;
-    // The Windows lifecycle fixture asserts the profile's default before edits.
-    #[cfg(windows)]
-    let theme = if smoke_lifecycle() {
-        ThemeOverride(None)
-    } else {
-        theme
-    };
+    let preferences = language::startup()?;
     ensure!(
         !hidden
             || matches!(
@@ -127,7 +107,17 @@ fn run() -> Result<()> {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx| {
-            cx.set_global(theme);
+            cx.set_global(language::Current(preferences.0.language()));
+            cx.set_global(preferences);
+            cx.set_global(synra_ui::InputMessages {
+                invalid_line: |limit, cx| {
+                    localized!(
+                        language::language(cx),
+                        "修改未应用，请输入不超过 {limit} 字节的单行文本",
+                        "Edit rejected. Enter a single line of up to {limit} bytes."
+                    )
+                },
+            });
             cx.spawn(async move |cx| {
                 #[cfg(windows)]
                 if let Some(resident) = resident {

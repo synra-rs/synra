@@ -33,6 +33,7 @@ impl Drop for Pending {
 pub struct Workspace {
     pub(super) page: Page,
     pub(super) home_focus: FocusHandle,
+    pub(super) language: crate::language::LanguageState,
     pub(super) theme: appearance::ThemeState,
     pub(super) settings_focus: FocusHandle,
     pub(super) settings: settings::Settings,
@@ -60,7 +61,12 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn new(source: Source, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| TextField::search("搜索名称、平台或设备 ID", cx));
+        let field = cx.new(|cx| {
+            TextField::search(
+                crate::language::search_label(crate::language::language(cx)),
+                cx,
+            )
+        });
         let query = cx.subscribe(&field, |this, _field, event: &QueryChanged, cx| {
             this.devices.search(&event.0);
             this.show_selection();
@@ -80,6 +86,7 @@ impl Workspace {
             open_timer: None,
             page,
             home_focus: cx.focus_handle().tab_stop(true),
+            language: Default::default(),
             theme: Default::default(),
             settings_focus: cx.focus_handle().tab_stop(true),
             settings: settings::Settings::default(),

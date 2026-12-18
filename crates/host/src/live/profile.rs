@@ -43,7 +43,10 @@ impl Profile {
     }
 
     pub fn start(&mut self) -> Result<Host> {
-        self.start_with_theme(true, None)
+        self.start_with_preferences(super::StartupPreferences {
+            system_dark: true,
+            ..Default::default()
+        })
     }
 
     /// A retry in the same process must never count as another interrupted launch.
@@ -71,11 +74,7 @@ impl Profile {
     }
 
     /// Resolve the system appearance before restoring any background plugins.
-    pub fn start_with_theme(
-        &mut self,
-        system_dark: bool,
-        forced: Option<super::Theme>,
-    ) -> Result<Host> {
+    pub fn start_with_preferences(&mut self, startup: super::StartupPreferences) -> Result<Host> {
         ensure!(
             Arc::strong_count(&self.lease) == 1,
             "宿主仍在使用该资料目录"
@@ -85,12 +84,6 @@ impl Profile {
             .as_ref()
             .map(Session::status)
             .unwrap_or_default();
-        Host::open(
-            self.config.clone(),
-            self.lease.clone(),
-            system_dark,
-            forced,
-            recovery,
-        )
+        Host::open(self.config.clone(), self.lease.clone(), startup, recovery)
     }
 }

@@ -6021,6 +6021,7 @@ dependencies = [
  "serde_json",
  "synra-host",
  "synra-ui",
+ "sys-locale",
  "tempfile",
  "tray-icon",
  "widestring",

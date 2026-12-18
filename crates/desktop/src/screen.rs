@@ -21,13 +21,13 @@ use synra_ui::{ButtonStyle, Tone, column, palette::*, row};
 
 pub const ROW_HEIGHT: f32 = 72.;
 
-fn trust(card: &DeviceCard) -> (&'static str, Tone) {
+fn trust(card: &DeviceCard, lang: synra_host::Language) -> (&'static str, Tone) {
     if card.blocked {
-        ("已屏蔽", Tone::Warning)
+        (lang.text("已屏蔽", "Blocked"), Tone::Warning)
     } else if card.paired {
-        ("已配对", Tone::Good)
+        (lang.text("已配对", "Paired"), Tone::Good)
     } else {
-        ("未配对", Tone::Neutral)
+        (lang.text("未配对", "Unpaired"), Tone::Neutral)
     }
 }
 
@@ -56,6 +56,7 @@ fn option(selected: bool) -> ButtonStyle {
 
 impl Workspace {
     fn header(&self, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let live = matches!(self.source, crate::Source::Live(..));
         let pending = self.live.snapshot.as_ref().map_or(0, |s| {
@@ -73,9 +74,9 @@ impl Workspace {
             .child(title(ui, "Synra").mr(px(16.)))
             .when(live, |el| {
                 let label = if pending > 0 {
-                    format!("首页 · {pending} 待确认")
+                    crate::localized!(lang, "首页 · {pending} 待确认", "Home · {pending} pending")
                 } else {
-                    "首页".to_owned()
+                    lang.text("首页", "Home").to_owned()
                 };
                 el.child(
                     ui.button("home", label, option(self.page == Page::Home))
@@ -84,54 +85,73 @@ impl Workspace {
                 )
             })
             .child(
-                ui.button("devices", "设备", option(self.page == Page::Devices))
-                    .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Devices, w, cx))),
+                ui.button(
+                    "devices",
+                    lang.text("设备", "Devices"),
+                    option(self.page == Page::Devices),
+                )
+                .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Devices, w, cx))),
             )
             .when(live, |el| {
                 el.child(
-                    ui.button("plugins", "插件", option(self.page == Page::Plugins))
-                        .track_focus(&self.plugin_focus)
-                        .on_click(
-                            cx.listener(|this, _, w, cx| this.navigate(Page::Plugins, w, cx)),
-                        ),
+                    ui.button(
+                        "plugins",
+                        lang.text("插件", "Plugins"),
+                        option(self.page == Page::Plugins),
+                    )
+                    .track_focus(&self.plugin_focus)
+                    .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Plugins, w, cx))),
                 )
                 .child(
-                    ui.button("settings", "设置", option(self.page == Page::Settings))
-                        .track_focus(&self.settings_focus)
-                        .on_click(
-                            cx.listener(|this, _, w, cx| this.navigate(Page::Settings, w, cx)),
-                        ),
+                    ui.button(
+                        "settings",
+                        lang.text("设置", "Settings"),
+                        option(self.page == Page::Settings),
+                    )
+                    .track_focus(&self.settings_focus)
+                    .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Settings, w, cx))),
                 )
             })
             .when(sample, |el| {
                 el.child(
-                    ui.button("preview", "插件预览", option(self.page == Page::Preview))
-                        .track_focus(&self.preview_focus)
-                        .on_click(
-                            cx.listener(|this, _, w, cx| this.navigate(Page::Preview, w, cx)),
-                        ),
+                    ui.button(
+                        "preview",
+                        lang.text("插件预览", "Preview"),
+                        option(self.page == Page::Preview),
+                    )
+                    .track_focus(&self.preview_focus)
+                    .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Preview, w, cx))),
                 )
             })
             .child(div().flex_1())
             .when_some(self.live.snapshot.as_ref(), |el, snapshot| {
                 el.child(
-                    ui.caption(format!("本机 · {}", snapshot.local_name))
-                        .max_w(px(220.))
-                        .truncate(),
+                    ui.caption(crate::localized!(
+                        lang,
+                        "本机 · {}",
+                        "This device · {}",
+                        snapshot.local_name
+                    ))
+                    .max_w(px(220.))
+                    .truncate(),
                 )
             })
             .child(ui.status(
                 match &self.source {
-                    crate::Source::Local(Catalog::Sample(_)) => "演示数据",
-                    crate::Source::Local(_) => "只读快照",
-                    crate::Source::Live(..) if self.live.starting => "正在启动",
-                    crate::Source::Live(..) if self.live.snapshot.is_none() => "启动失败",
+                    crate::Source::Local(Catalog::Sample(_)) => lang.text("演示数据", "Demo"),
+                    crate::Source::Local(_) => lang.text("只读快照", "Read-only snapshot"),
+                    crate::Source::Live(..) if self.live.starting => {
+                        lang.text("正在启动", "Starting")
+                    }
+                    crate::Source::Live(..) if self.live.snapshot.is_none() => {
+                        lang.text("启动失败", "Startup failed")
+                    }
                     crate::Source::Live(config, _)
                         if config.network == synra_host::Network::Loopback =>
                     {
-                        "本机回环"
+                        lang.text("本机回环", "Loopback")
                     }
-                    crate::Source::Live(..) => "局域网",
+                    crate::Source::Live(..) => lang.text("局域网", "LAN"),
                 },
                 Tone::Accent,
             ))
@@ -139,7 +159,8 @@ impl Workspace {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         #[cfg(windows)]
         if self.controls.as_ref().is_some_and(|c| c.signals.stopping()) {
@@ -148,7 +169,7 @@ impl Render for Workspace {
                 .items_center()
                 .justify_center()
                 .bg(rgb(ui.screen))
-                .child(ui.caption("正在关闭设备服务…"));
+                .child(ui.caption(lang.text("正在关闭设备服务…", "Stopping device services…")));
         }
         let mut root = column()
             .when(cfg!(windows), |el| el.font_family("Microsoft YaHei UI"))
@@ -174,7 +195,7 @@ impl Render for Workspace {
         if self.page == Page::Home {
             root = root.child(self.home(cx));
         } else if self.page == Page::Settings {
-            root = root.child(self.settings_page(cx));
+            root = root.child(self.settings_page(window.viewport_size().height < px(706.), cx));
         } else if self.page == Page::Plugins {
             root = root.child(self.plugin_page(cx));
         } else if let Some(preview) = &self.preview {
@@ -190,6 +211,6 @@ impl Render for Workspace {
                     .child(self.detail(cx)),
             );
         }
-        root.child(self.footer(ui))
+        root.child(self.footer(ui, lang))
     }
 }

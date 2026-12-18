@@ -7,6 +7,7 @@ use synra_host::{Activation, ViewSession};
 use synra_ui::{ButtonStyle, Tone, column, palette::Palette, row};
 
 pub fn content(
+    lang: synra_host::Language,
     ui: &Palette,
     session: &ViewSession,
     editors: &Editors,
@@ -17,6 +18,7 @@ pub fn content(
         return root;
     };
     root.children(render_node(
+        lang,
         ui,
         session,
         editors,
@@ -28,6 +30,7 @@ pub fn content(
 
 // Only validated trees can enter this traversal. Core bounds nesting to 24 levels.
 fn render_node(
+    lang: synra_host::Language,
     ui: &Palette,
     session: &ViewSession,
     editors: &Editors,
@@ -42,11 +45,9 @@ fn render_node(
             .items_start()
             .gap(px(16.))
             .w_full()
-            .children(
-                children
-                    .iter()
-                    .filter_map(|&child| render_node(ui, session, editors, view, child, dispatch)),
-            )
+            .children(children.iter().filter_map(|&child| {
+                render_node(lang, ui, session, editors, view, child, dispatch)
+            }))
             .into_any_element(),
         Component::Grid { columns, children } => {
             let width = usize::from(*columns);
@@ -56,8 +57,9 @@ fn render_node(
                 for index in 0..width {
                     let mut cell = column().min_w_0().flex_1();
                     if let Some(child) = cells.get(index) {
-                        cell = cell
-                            .children(render_node(ui, session, editors, view, *child, dispatch));
+                        cell = cell.children(render_node(
+                            lang, ui, session, editors, view, *child, dispatch,
+                        ));
                     }
                     line = line.child(cell);
                 }
@@ -71,7 +73,10 @@ fn render_node(
             .id(id)
             .into_any_element(),
         Component::GestureSurface { .. } => ui
-            .status("请在手机上使用触摸区域", Tone::Neutral)
+            .status(
+                lang.text("请在手机上使用触摸区域", "Use the touch area on your phone"),
+                Tone::Neutral,
+            )
             .id(id)
             .into_any_element(),
         Component::EditText { label, .. } => {
@@ -86,8 +91,12 @@ fn render_node(
             if let Some(event) = session.activation(node) {
                 let dispatch = dispatch.clone();
                 form = form.child(
-                    ui.button(("submit-text", node), "提交给插件", ButtonStyle::Primary)
-                        .on_click(move |_, w, cx| dispatch(event.clone(), w, cx)),
+                    ui.button(
+                        ("submit-text", node),
+                        lang.text("提交给插件", "Submit to plugin"),
+                        ButtonStyle::Primary,
+                    )
+                    .on_click(move |_, w, cx| dispatch(event.clone(), w, cx)),
                 );
             }
             form.into_any_element()
@@ -96,7 +105,7 @@ fn render_node(
             let label = if let Component::Button { label, .. } = control {
                 label.clone()
             } else {
-                "选择文件…".into()
+                lang.text("选择文件…", "Choose file…").into()
             };
             if let Some(event) = session.activation(node) {
                 let dispatch = dispatch.clone();

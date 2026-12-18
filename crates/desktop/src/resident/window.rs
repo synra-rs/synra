@@ -3,6 +3,28 @@ use gpui::{App, Entity, QuitMode, Window};
 
 use super::*;
 
+impl Controls {
+    pub(crate) fn hint(&self, lang: synra_host::Language) -> &'static str {
+        match (self.tray, self.shortcut) {
+            (true, true) => lang.text(
+                "关闭后留在托盘 · Ctrl + Shift + Space 唤醒",
+                "Close to tray · Ctrl + Shift + Space to show",
+            ),
+            (true, false) => lang.text(
+                "关闭后留在托盘 · 全局快捷键注册失败",
+                "Close to tray · Shortcut unavailable",
+            ),
+            (false, true) => lang.text(
+                "托盘不可用 · 关闭窗口将退出",
+                "Tray unavailable · Closing quits Synra",
+            ),
+            (false, false) => lang.text(
+                "托盘与全局快捷键不可用 · 关窗退出",
+                "Tray and shortcut unavailable · Closing quits Synra",
+            ),
+        }
+    }
+}
 impl Desktop {
     pub(super) fn set_mode(&self, enabled: bool, cx: &mut App) {
         self.resident.set(enabled);
@@ -14,15 +36,10 @@ impl Desktop {
     }
 
     fn controls(&self) -> Controls {
-        let hint = match (self.resident.get(), self.entries.shortcut_enabled()) {
-            (true, true) => "关闭后留在托盘 · Ctrl + Shift + Space 唤醒",
-            (true, false) => "关闭后留在托盘 · 全局快捷键注册失败",
-            (false, true) => "托盘不可用 · 关闭窗口将退出",
-            (false, false) => "托盘与全局快捷键不可用 · 关窗退出",
-        };
         Controls {
             signals: self.signals.clone(),
-            hint,
+            tray: self.resident.get(),
+            shortcut: self.entries.shortcut_enabled(),
         }
     }
 

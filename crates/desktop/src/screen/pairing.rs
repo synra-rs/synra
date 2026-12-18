@@ -31,15 +31,16 @@ impl Workspace {
         card: &DeviceCard,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let snapshot = self.live.snapshot.as_ref()?;
         let id = card.device_id;
         let (label, action) = if card.blocked {
-            ("解除屏蔽", Unblock(id))
+            (lang.text("解除屏蔽", "Unblock"), Unblock(id))
         } else if card.paired {
-            ("解除配对", Forget(id))
+            (lang.text("解除配对", "Unpair"), Forget(id))
         } else if snapshot.nearby.contains(&id) {
-            return Some(self.operation("发起配对", Start(id), true, cx));
+            return Some(self.operation(lang.text("发起配对", "Pair"), Start(id), true, cx));
         } else {
             return None;
         };
@@ -60,6 +61,7 @@ impl Workspace {
         pending: &Pairing,
         cx: &mut Context<Self>,
     ) -> Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let (name, code, id, incoming) = match pending {
             Pairing::Outgoing(offer) => (&offer.peer_name, offer.code, offer.peer, false),
@@ -67,9 +69,9 @@ impl Workspace {
         };
         let body = detail
             .child(ui.caption(if incoming {
-                "收到配对请求"
+                lang.text("收到配对请求", "Pairing request")
             } else {
-                "等待对方确认"
+                lang.text("等待对方确认", "Waiting for confirmation")
             }))
             .child(title(ui, name.clone()).truncate())
             .child(ui.caption(id.to_string()).truncate())
@@ -81,15 +83,35 @@ impl Workspace {
                     .text_center()
                     .text_color(rgb(ui.lilac)),
             )
-            .child(ui.text("请核对两台设备上的六位数字。只有数字一致且你认识对方时才确认。"))
-            .child(ui.caption("配对不会自动授予插件权限。"))
+            .child(ui.text(lang.text("请核对两台设备上的六位数字。只有数字一致且你认识对方时才确认。", "Compare all six digits on both devices. Confirm only if they match and you recognize the other device.")))
+            .child(ui.caption(lang.text("配对不会自动授予插件权限。", "Pairing does not grant plugin permissions.")))
             .child(div().flex_1());
         if incoming {
-            body.child(self.operation("数字一致，确认配对", Accept(pending.id()), true, cx))
-                .child(self.operation("拒绝", Decline(pending.id()), false, cx))
-                .child(self.operation("拒绝并屏蔽", Block(pending.id()), false, cx))
+            body.child(self.operation(
+                lang.text("数字一致，确认配对", "Codes match, pair"),
+                Accept(pending.id()),
+                true,
+                cx,
+            ))
+            .child(self.operation(
+                lang.text("拒绝", "Decline"),
+                Decline(pending.id()),
+                false,
+                cx,
+            ))
+            .child(self.operation(
+                lang.text("拒绝并屏蔽", "Decline and block"),
+                Block(pending.id()),
+                false,
+                cx,
+            ))
         } else {
-            body.child(self.operation("撤回配对", Cancel(pending.id()), false, cx))
+            body.child(self.operation(
+                lang.text("撤回配对", "Cancel request"),
+                Cancel(pending.id()),
+                false,
+                cx,
+            ))
         }
     }
 
@@ -99,14 +121,15 @@ impl Workspace {
         action: PairingAction,
         cx: &mut Context<Self>,
     ) -> Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let (id, title_text, message) = match action {
             Forget(id) => (
                 id,
-                "解除配对",
-                "本机将移除配对记录。再次配对前，对方也需要移除记录。",
+                lang.text("解除配对", "Unpair"),
+                lang.text("本机将移除配对记录。再次配对前，对方也需要移除记录。", "This removes the local pairing. Remove it on the other device before pairing again."),
             ),
-            Unblock(id) => (id, "解除屏蔽", "对方将可以重新请求配对，需要你再次确认。"),
+            Unblock(id) => (id, lang.text("解除屏蔽", "Unblock"), lang.text("对方将可以重新请求配对，需要你再次确认。", "This device can request pairing again. You will still need to approve it.")),
             _ => return detail,
         };
         let name = self
@@ -122,9 +145,9 @@ impl Workspace {
             .child(ui.caption(id.to_string()).truncate())
             .child(ui.text(message))
             .child(div().flex_1())
-            .child(self.operation("确认", action, true, cx))
+            .child(self.operation(lang.text("确认", "Confirm"), action, true, cx))
             .child(
-                ui.button("dismiss", "取消", ButtonStyle::Quiet)
+                ui.button("dismiss", lang.text("取消", "Cancel"), ButtonStyle::Quiet)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.live.confirm = None;
                         cx.notify();

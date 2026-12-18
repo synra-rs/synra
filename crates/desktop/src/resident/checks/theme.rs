@@ -10,7 +10,7 @@ async fn choose(main: Main, mode: Theme, cx: &mut AsyncApp) -> Result<()> {
         main.read_with(cx, |v, _| v.theme.saving.is_none())
     })
     .await?;
-    ensure!(main.read_with(cx, |v, _| v.theme.error.is_none())?);
+    ensure!(main.read_with(cx, |v, _| !v.theme.failed)?);
     Ok(())
 }
 

@@ -38,7 +38,7 @@ impl Workspace {
         self.page = page;
         self.plugins.clear_draft();
         self.live.confirm = None;
-        self.preview = (page == Page::Preview).then(Preview::new);
+        self.preview = (page == Page::Preview).then(|| Preview::new(crate::language::language(cx)));
         self.focus_page(window, cx);
         cx.notify();
     }

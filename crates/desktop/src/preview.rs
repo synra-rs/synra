@@ -8,6 +8,7 @@ use synra_ui::{ButtonStyle, column, palette::*, row};
 pub struct Preview {
     session: ViewSession,
     count: u64,
+    language: synra_host::Language,
 }
 
 impl Preview {
@@ -16,16 +17,18 @@ impl Preview {
         (self.session.view().is_some(), self.count)
     }
 
-    pub fn new() -> Self {
+    pub fn new(language: synra_host::Language) -> Self {
         let mut preview = Self {
             session: ViewSession::default(),
             count: 0,
+            language,
         };
         preview.publish();
         preview
     }
 
     fn publish(&mut self) {
+        let lang = self.language;
         let ticket = self.session.begin_read();
         let nodes = vec![
             Node {
@@ -34,16 +37,24 @@ impl Preview {
             },
             Node {
                 id: 1,
-                component: Component::Text("点击按钮，查看组件状态如何更新。".into()),
+                component: Component::Text(
+                    lang.text(
+                        "点击按钮，查看组件状态如何更新。",
+                        "Press the button to see the component update.",
+                    )
+                    .into(),
+                ),
             },
             Node {
                 id: 2,
-                component: Component::Status(format!("已点击 {} 次", self.count).into()),
+                component: Component::Status(
+                    crate::localized!(lang, "已点击 {} 次", "Clicks · {}", self.count).into(),
+                ),
             },
             Node {
                 id: 3,
                 component: Component::Button {
-                    label: "增加一次".into(),
+                    label: lang.text("增加一次", "Increment").into(),
                     enabled: true,
                     binding: "increment".into(),
                 },
@@ -63,10 +74,12 @@ impl Preview {
     }
 
     pub fn render(&self, cx: &mut Context<Workspace>) -> Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let weak = cx.weak_entity();
         let active = self.session.view().is_some();
         let panel = renderer::content(
+            lang,
             ui,
             &self.session,
             &renderer::Editors::default(),
@@ -92,7 +105,7 @@ impl Preview {
                         row()
                             .justify_between()
                             .child(
-                                ui.text("计数器")
+                                ui.text(lang.text("计数器", "Counter"))
                                     .text_size(px(22.))
                                     .font_weight(FontWeight::SEMIBOLD),
                             )
@@ -100,19 +113,19 @@ impl Preview {
                                 ui.button(
                                     "revoke",
                                     if active {
-                                        "撤销会话"
+                                        lang.text("撤销会话", "Revoke session")
                                     } else {
-                                        "重新打开"
+                                        lang.text("重新打开", "Reopen")
                                     },
                                     ButtonStyle::Selected,
                                 )
                                 .on_click(cx.listener(
-                                    |this, _, _, cx| {
+                                    move |this, _, _, cx| {
                                         if let Some(example) = &mut this.preview {
                                             if example.session.view().is_some() {
                                                 example.session.revoke();
                                             } else {
-                                                *example = Preview::new();
+                                                *example = Preview::new(lang);
                                             }
                                             cx.notify();
                                         }
@@ -132,10 +145,16 @@ impl Preview {
                             .rounded(px(12.))
                             .when(active, |el| el.child(panel))
                             .when(!active, |el| {
-                                el.child(ui.caption("会话已撤销，原控件已失效。"))
+                                el.child(ui.caption(lang.text(
+                                    "会话已撤销，原控件已失效。",
+                                    "Session revoked. The previous controls are inactive.",
+                                )))
                             }),
                     )
-                    .child(ui.caption("本地组件示例 · 未加载 Wasm 插件")),
+                    .child(ui.caption(lang.text(
+                        "本地组件示例 · 未加载 Wasm 插件",
+                        "Local component demo · No Wasm plugin loaded",
+                    ))),
             )
     }
 }
@@ -145,7 +164,7 @@ mod tests {
     use super::*;
     #[test]
     fn duplicate_click_and_old_session_are_ignored() {
-        let mut example = Preview::new();
+        let mut example = Preview::new(Default::default());
         let click = example.session.activation(3).unwrap();
         example.activate(&click);
         example.activate(&click);
@@ -154,7 +173,7 @@ mod tests {
         example.session.revoke();
         example.activate(&old);
         assert_eq!(example.count, 1);
-        let mut next = Preview::new();
+        let mut next = Preview::new(Default::default());
         next.activate(&old);
         assert_eq!(next.count, 0);
     }

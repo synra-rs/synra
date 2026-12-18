@@ -1,6 +1,7 @@
 //! Opt-in, process-isolated exercise of the Windows event loop and the real host.
 pub(super) mod exit;
 mod incoming;
+mod language;
 mod packages;
 mod recovery;
 mod settings;
@@ -103,9 +104,7 @@ async fn run(
         AnyWindowHandle::from(restored).update(cx, |_, w, cx| desktop.close(w, cx))?;
     } else {
         cx.update(|cx| desktop.set_mode(false, cx));
-        ensure!(restored.read_with(cx, |v, _| {
-            v.controls.as_ref().unwrap().hint.contains("不可用")
-        })?);
+        ensure!(restored.read_with(cx, |v, _| { !v.controls.as_ref().unwrap().tray })?);
     }
     ensure!(!desktop.resident.get() && restored.update(cx, |_, w, _| native::visible(w))??);
     AnyWindowHandle::from(restored).update(cx, |_, w, cx| desktop.close(w, cx))?;

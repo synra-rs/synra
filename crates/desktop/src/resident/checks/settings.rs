@@ -32,6 +32,7 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
     key(main, "ctrl-4", cx)?;
     ensure!(main.read_with(cx, |v, _| v.page == Page::Settings)?);
     recovery::exercise(main, false, cx).await?;
+    language::keyboard(main, cx).await?;
     main.update(cx, |v, window, cx| v.edit_name(window, cx))?;
     let owner = slot.clone();
     cx.background_executor()
@@ -58,6 +59,7 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
         });
     })?;
     super::theme::exercise(main, cx).await?;
+    language::draft(main, cx).await?;
     key(main, "ctrl-f", cx)?;
     ensure!(main.read_with(cx, |v, _| v.page == Page::Settings
         && v.settings.destination == Some(Page::Devices))?);

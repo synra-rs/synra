@@ -22,7 +22,15 @@ pub(crate) struct NameEditor {
 
 impl NameEditor {
     fn new(name: &str, cx: &mut Context<Workspace>) -> Self {
-        let field = cx.new(|cx| TextField::edit("本机名称", Host::NAME_BYTES, name, cx));
+        let lang = crate::language::language(cx);
+        let field = cx.new(|cx| {
+            TextField::edit(
+                lang.text("本机名称", "Device name"),
+                Host::NAME_BYTES,
+                name,
+                cx,
+            )
+        });
         let observation = cx.observe(&field, |_, _, cx| cx.notify());
         Self {
             baseline: name.into(),
@@ -144,6 +152,7 @@ impl Workspace {
     }
 
     pub(crate) fn save_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
         let Source::Live(_, slot) = &self.source else {
             return;
         };
@@ -170,7 +179,9 @@ impl Workspace {
         self.settings.error = None;
         self.focus_page(window, cx);
         let job = cx.background_executor().spawn(async move {
-            let host = slot.get().ok_or_else(|| anyhow::anyhow!("宿主尚未启动"))?;
+            let host = slot.get().ok_or_else(|| {
+                anyhow::anyhow!(lang.text("宿主尚未启动", "Host has not started"))
+            })?;
             host.rename(&baseline, &name)
         });
         self.settings.saving = Some(cx.spawn(async move |weak, cx| {

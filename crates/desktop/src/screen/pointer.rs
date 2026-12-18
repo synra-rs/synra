@@ -14,6 +14,7 @@ impl Workspace {
 
     /// Stop must not wait for an unrelated scan, pairing or transfer decision.
     fn decide_pointer(&mut self, action: PointerAction, cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
         let crate::Source::Live(_, slot) = &self.source else {
             return;
         };
@@ -21,7 +22,9 @@ impl Workspace {
         self.live.pointer_review = None;
         let job = cx.background_executor().spawn(async move {
             slot.get()
-                .ok_or_else(|| anyhow::anyhow!("设备服务未启动"))?
+                .ok_or_else(|| {
+                    anyhow::anyhow!(lang.text("设备服务未启动", "Device service unavailable"))
+                })?
                 .pointer(action)
         });
         cx.spawn(async move |weak, cx| {
@@ -45,18 +48,23 @@ impl Workspace {
     }
 
     pub(super) fn pointer_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let session = self.pointer_session()?;
         let id = session.session;
         let pending = session.phase == PointerPhase::Pending;
         let review = pending && self.live.pointer_review == Some(id);
         let heading = match session.phase {
-            PointerPhase::Pending => "请求控制指针",
-            PointerPhase::Allowed => "正在连接",
-            PointerPhase::Active => "正在控制指针",
+            PointerPhase::Pending => lang.text("请求控制指针", "Requests pointer access"),
+            PointerPhase::Allowed => lang.text("正在连接", "Connecting"),
+            PointerPhase::Active => lang.text("正在控制指针", "Controlling pointer"),
             PointerPhase::Ended => return None,
         };
-        let stop = if pending { "拒绝" } else { "停止控制" };
+        let stop = if pending {
+            lang.text("拒绝", "Decline")
+        } else {
+            lang.text("停止控制", "Stop control")
+        };
         let action = if pending {
             PointerAction::Decline(id)
         } else {
@@ -91,7 +99,7 @@ impl Workspace {
                 el.child(
                     ui.button(
                         format!("pointer-review-{id}"),
-                        "核对请求",
+                        lang.text("核对请求", "Review"),
                         ButtonStyle::Primary,
                     )
                     .on_click(cx.listener(move |this, _, w, cx| {
@@ -121,17 +129,16 @@ impl Workspace {
             .min_w_0()
             .flex_1()
             .gap(px(4.))
-            .child(ui.text(format!(
-                "允许 {} 移动、点击、滚动和拖拽？",
+            .child(ui.text(crate::localized!(lang, "允许 {} 移动、点击、滚动和拖拽？", "Allow {} to move, click, scroll and drag?",
                 session.plugin_id.as_str()
             )))
             .child(
-                ui.caption("连接未加密，设备 ID 无法证明身份。请当面核对，仅在可信网络中允许。"),
+                ui.caption(lang.text("连接未加密，设备 ID 无法证明身份。请当面核对，仅在可信网络中允许。", "Unencrypted connection. Device IDs do not prove identity. Verify in person and use only a trusted network.")),
             );
         let accept = ui
             .button(
                 format!("pointer-accept-{id}"),
-                "仅允许本次",
+                lang.text("仅允许本次", "Allow once"),
                 ButtonStyle::Primary,
             )
             .on_click(cx.listener(move |this, _, w, cx| {

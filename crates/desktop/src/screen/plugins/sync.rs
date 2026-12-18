@@ -9,9 +9,14 @@ impl Workspace {
         key: &PluginKey,
         cx: &mut Context<Self>,
     ) -> Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let cancel = ui
-            .button("cancel-sync", "取消", ButtonStyle::Quiet)
+            .button(
+                "cancel-sync",
+                lang.text("取消", "Cancel"),
+                ButtonStyle::Quiet,
+            )
             .on_click(cx.listener(|this, _, window, cx| {
                 this.focus_page(window, cx);
                 this.cancel_sync(cx);
@@ -20,7 +25,7 @@ impl Workspace {
             .gap(px(14.))
             .flex_1()
             .min_h_0()
-            .child(title(ui, "同步插件"))
+            .child(title(ui, lang.text("同步插件", "Sync plugin")))
             .child(ui.text(key.id.to_string()));
         if self.plugins.surface.as_ref().is_some_and(|page| {
             page.key() != key
@@ -34,7 +39,10 @@ impl Workspace {
             .any(|p| p.key == *key && p.active)
         {
             return body
-                .child(ui.caption("插件状态已变化，请重新选择"))
+                .child(ui.caption(lang.text(
+                    "插件状态已变化，请重新选择",
+                    "Plugin status changed. Select it again.",
+                )))
                 .child(cancel);
         }
         if let Some(plan) = &self.plugins.sync {
@@ -44,21 +52,25 @@ impl Workspace {
                     .iter()
                     .any(|d| d.device_id == plan.target() && d.paired && !d.blocked);
             let confirm = ui
-                .button("confirm-sync", "确认发送", ButtonStyle::Primary)
+                .button(
+                    "confirm-sync",
+                    lang.text("确认发送", "Send"),
+                    ButtonStyle::Primary,
+                )
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.focus_page(window, cx);
                     this.confirm_sync(cx);
                 }));
             return body
-                .child(ui.caption(format!("版本 · {}", plan.version())))
+                .child(ui.caption(crate::localized!(lang, "版本 · {}", "Version · {}", plan.version())))
                 .child(
-                    ui.text(format!("发送到 · {}", plan.device_name()))
+                    ui.text(crate::localized!(lang, "发送到 · {}", "Send to · {}", plan.device_name()))
                         .truncate(),
                 )
-                .child(ui.caption(format!("设备 ID · {}", plan.target())))
-                .child(ui.caption("仅发送插件包。设置和授权留在本机，安装和启用由对方决定。"))
-                .child(ui.status("连接未加密，请先与对方核实设备", Tone::Warning))
-                .when(!online, |el| el.child(ui.caption("设备离线或配对已变化")))
+                .child(ui.caption(crate::localized!(lang, "设备 ID · {}", "Device ID · {}", plan.target())))
+                .child(ui.caption(lang.text("仅发送插件包。设置和授权留在本机，安装和启用由对方决定。", "Only the package is sent. Settings and permissions stay here. The recipient decides whether to install and enable it.")))
+                .child(ui.status(lang.text("连接未加密，请先与对方核实设备", "Unencrypted connection. Verify the other device first."), Tone::Warning))
+                .when(!online, |el| el.child(ui.caption(lang.text("设备离线或配对已变化", "Offline or no longer paired"))))
                 .child(
                     row()
                         .gap(px(8.))
@@ -69,7 +81,10 @@ impl Workspace {
         }
         if self.plugins.busy() {
             return body
-                .child(ui.caption("正在检查对端安装状态…"))
+                .child(ui.caption(lang.text(
+                    "正在检查对端安装状态…",
+                    "Checking installation on the other device…",
+                )))
                 .child(cancel);
         }
         let mut peers = snapshot
@@ -87,8 +102,17 @@ impl Workspace {
                 let peer = device.device_id;
                 let key = key.clone();
                 let select = ui
-                    .button(format!("select-sync-{peer}"), "检查", ButtonStyle::Quiet)
-                    .aria_label(format!("检查 {} 上的安装状态", device.display_name))
+                    .button(
+                        format!("select-sync-{peer}"),
+                        lang.text("检查", "Check"),
+                        ButtonStyle::Quiet,
+                    )
+                    .aria_label(crate::localized!(
+                        lang,
+                        "检查 {} 上的安装状态",
+                        "Check installation on {}",
+                        device.display_name
+                    ))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.focus_page(window, cx);
                         this.check_sync_target(key.clone(), peer, cx);
@@ -107,9 +131,12 @@ impl Workspace {
                     .child(select)
             }));
         body.child(ui.caption(if empty {
-            "暂无在线的已配对设备"
+            lang.text("暂无在线的已配对设备", "No paired devices online")
         } else {
-            "选择一台已配对设备，先检查是否已安装"
+            lang.text(
+                "选择一台已配对设备，先检查是否已安装",
+                "Choose a paired device to check its installation status.",
+            )
         }))
         .child(choices)
         .child(row().justify_end().child(cancel))

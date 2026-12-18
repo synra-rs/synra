@@ -5,6 +5,8 @@ pub mod diagnostics;
 use diagnostics::{Event, Journal};
 #[cfg(any(test, feature = "test-peer"))]
 pub(crate) mod fixture;
+mod locale;
+pub use locale::{Language, Locale, StartupPreferences};
 mod name;
 mod network;
 pub(crate) mod plugins;
@@ -102,7 +104,7 @@ struct State {
     devices_dirty: Arc<AtomicBool>,
     transfers: transfers::Desk,
     library: Mutex<Arc<plugins::PluginLibrary>>,
-    notice: Mutex<Option<String>>,
+    notice: Mutex<Option<Event>>,
     // Kept as long as any worker can still use this profile.
     _lease: Arc<File>,
 }
@@ -115,7 +117,7 @@ impl State {
 
     fn report(&self, event: Event) {
         self.journal.record(event);
-        *self.notice.lock() = Some(event.describe().message.to_owned());
+        *self.notice.lock() = Some(event);
         self.invalidate();
     }
 }

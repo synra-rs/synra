@@ -6,6 +6,7 @@ use synra_host::RequestId;
 
 impl Workspace {
     pub(super) fn drop_package(&mut self, paths: &[std::path::PathBuf], cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
         let Source::Live(_, slot) = &self.source else {
             return;
         };
@@ -14,7 +15,13 @@ impl Workspace {
                 .and_then(|open| slot.opens.admit(open))
                 .err()
                 .map(|e| e.to_string()),
-            _ => Some("请一次拖入一个 .synra 插件包".into()),
+            _ => Some(
+                lang.text(
+                    "请一次拖入一个 .synra 插件包",
+                    "Drop one .synra package at a time.",
+                )
+                .into(),
+            ),
         };
         self.refresh_open(cx);
         cx.notify();
@@ -88,25 +95,31 @@ impl Workspace {
     }
 
     pub(super) fn drop_warning(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let error = self.drop_error.as_ref()?;
         Some(
             row()
                 .gap(px(12.))
                 .py(px(10.))
-                .child(ui.status("无法打开", Tone::Warning))
+                .child(ui.status(lang.text("无法打开", "Cannot open"), Tone::Warning))
                 .child(ui.caption(error.clone()))
                 .child(
-                    ui.button("dismiss-drop", "关闭", ButtonStyle::Quiet)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.drop_error = None;
-                            cx.notify();
-                        })),
+                    ui.button(
+                        "dismiss-drop",
+                        lang.text("关闭", "Close"),
+                        ButtonStyle::Quiet,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.drop_error = None;
+                        cx.notify();
+                    })),
                 ),
         )
     }
 
     pub(super) fn open_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let open = self.external_package()?;
         let id = open.id;
@@ -122,11 +135,11 @@ impl Workspace {
             .button(
                 format!("open-review-{id}"),
                 if ready {
-                    "查看并审核"
+                    lang.text("查看并审核", "Review")
                 } else if self.live.recovery.plugins_paused() {
-                    "安全模式已暂停审核"
+                    lang.text("安全模式已暂停审核", "Paused in safe mode")
                 } else {
-                    "等待处理"
+                    lang.text("等待处理", "Waiting")
                 },
                 if ready {
                     ButtonStyle::Primary
@@ -143,13 +156,17 @@ impl Workspace {
             row()
                 .gap(px(12.))
                 .py(px(10.))
-                .child(ui.status("打开插件包", Tone::Accent))
+                .child(ui.status(lang.text("打开插件包", "Open package"), Tone::Accent))
                 .child(package)
                 .child(
-                    ui.button(format!("open-dismiss-{id}"), "忽略", ButtonStyle::Quiet)
-                        .on_click(
-                            cx.listener(move |this, _, w, cx| this.resolve_open(id, false, w, cx)),
-                        ),
+                    ui.button(
+                        format!("open-dismiss-{id}"),
+                        lang.text("忽略", "Dismiss"),
+                        ButtonStyle::Quiet,
+                    )
+                    .on_click(
+                        cx.listener(move |this, _, w, cx| this.resolve_open(id, false, w, cx)),
+                    ),
                 )
                 .child(review),
         )

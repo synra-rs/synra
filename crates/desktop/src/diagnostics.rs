@@ -32,7 +32,10 @@ pub(crate) struct Diagnostics {
 
 impl Diagnostics {
     pub fn new(journal: Journal, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| TextField::search("搜索事件或说明", cx));
+        let lang = crate::language::language(cx);
+        let search = cx.new(|cx| {
+            TextField::search(lang.text("搜索事件或说明", "Search events and details"), cx)
+        });
         let filter = cx.subscribe(&search, |this, _, event: &QueryChanged, cx| {
             this.rows.query = event.0.trim().to_owned();
             this.refilter(this.rows.level, cx);
@@ -51,7 +54,7 @@ impl Diagnostics {
         });
         let mut panel = Self {
             journal,
-            rows: Rows::default(),
+            rows: Rows::new(lang),
             list,
             search,
             _filter: filter,
@@ -128,6 +131,16 @@ impl Diagnostics {
         }
         // ListState::splice preserves the surviving anchor's offset in the row.
         cx.notify();
+    }
+
+    // A save can finish while the user is opening diagnostics. Rebuild the
+    // filter in the display language without resetting the query or focus.
+    pub(crate) fn relabel(&mut self, lang: synra_host::Language, cx: &mut Context<Self>) {
+        self.rows.language = lang;
+        self.search.update(cx, |field, cx| {
+            field.set_label(lang.text("搜索事件或说明", "Search events and details"), cx)
+        });
+        self.refilter(self.rows.level, cx);
     }
 
     fn refilter(&mut self, level: Option<Level>, cx: &mut Context<Self>) {

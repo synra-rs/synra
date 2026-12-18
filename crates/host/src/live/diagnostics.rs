@@ -1,5 +1,6 @@
 //! A per-profile, in-memory stream. There is deliberately no free-form
 //! logging API here. Neither OS errors nor peer or guest strings cross it.
+mod english;
 use std::{collections::VecDeque, sync::Arc, time::Instant};
 
 use async_channel::{Receiver, Sender};
@@ -26,6 +27,8 @@ pub enum Event {
     Scan,
     Rename,
     RenameFailed,
+    LocaleChanged,
+    LocaleFailed,
     ThemeChanged,
     ThemeFailed,
     Paired,
@@ -84,6 +87,8 @@ impl Event {
             Self::Stopped => (Info, "宿主已停止", "连接与后台任务已退出。"),
             Self::Scan => (Info, "已发起局域网扫描", "扫描由已有的发现服务执行。"),
             Self::Rename => (Info, "已更新本机名称", "新名称会用于后续的发现和配对。"),
+            Self::LocaleChanged => (Info, "已更新语言", "界面和插件语言偏好已保存。"),
+            Self::LocaleFailed => (Error, "语言保存失败", "检查资料目录和可用空间。"),
             Self::ThemeChanged => (Info, "已更新主题", "外观偏好保存在当前资料中。"),
             Self::ThemeFailed => (Error, "主题保存失败", "检查资料目录和可用空间。"),
             Self::RenameFailed => (

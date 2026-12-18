@@ -25,7 +25,7 @@ pub struct Snapshot {
     pub plugins: Arc<super::plugins::PluginLibrary>,
     pub pairing: Option<Pairing>,
     pub pointer: Option<crate::PointerSession>,
-    pub notice: Option<String>,
+    pub notice: Option<Event>,
 }
 
 impl Snapshot {
@@ -80,7 +80,7 @@ impl Snapshot {
             plugins: state.library.lock().clone(),
             pairing: desk.pending(),
             pointer: state.pointer_snapshot(),
-            notice: state.notice.lock().clone(),
+            notice: *state.notice.lock(),
         })
     }
 }
@@ -185,7 +185,7 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             plugins: state.library.lock().clone(),
             pairing: None,
             pointer: state.pointer_snapshot(),
-            notice: Some(Event::DeviceRead.describe().message.into()),
+            notice: Some(Event::DeviceRead),
             ..(*previous).clone()
         });
         hub.lock().publish(next);

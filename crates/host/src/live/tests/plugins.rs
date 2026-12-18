@@ -131,6 +131,7 @@ fn real_guest_can_write_only_after_approval_and_its_data_is_removed_on_uninstall
     host.manage_plugin(Consent(rejected.key, vec!["storage:local:write".into()]))?;
     let ready = card(&host, |p| p.capabilities[0].granted);
     assert!(db.storage_get(ID, "activation")?.is_none());
+    host.set_locale(Locale::Fixed(Language::English))?;
     host.manage_plugin(Enable(ready.key))?;
     let active = card(&host, |p| p.active);
     let value = db
@@ -138,7 +139,7 @@ fn real_guest_can_write_only_after_approval_and_its_data_is_removed_on_uninstall
         .expect("guest did not persist activation");
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&value)?["locale"],
-        "zh-CN"
+        "en"
     );
     assert!(db.storage_get("@acme/other", "activation")?.is_none());
     host.manage_plugin(Disable(active.key))?;

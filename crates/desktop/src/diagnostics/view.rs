@@ -17,6 +17,7 @@ fn choice(active: bool) -> ButtonStyle {
 
 impl Diagnostics {
     fn tools(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let levels = [
             None,
@@ -34,9 +35,9 @@ impl Diagnostics {
                     .child(self.search.clone()),
             )
             .children(levels.map(|level| {
-                let name = level.map_or("全部", label);
+                let name = level.map_or(lang.text("全部", "All"), |level| label(level, lang));
                 ui.button(
-                    format!("log-{name}"),
+                    format!("log-{level:?}"),
                     name,
                     choice(self.rows.level == level),
                 )
@@ -46,21 +47,30 @@ impl Diagnostics {
             .child(
                 ui.button(
                     "pause-log",
-                    if self.paused { "继续" } else { "暂停" },
+                    if self.paused {
+                        lang.text("继续", "Resume")
+                    } else {
+                        lang.text("暂停", "Pause")
+                    },
                     choice(self.paused),
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_pause(cx))),
             )
             .child(
-                ui.button("follow-log", "跟随最新", choice(self.following))
-                    .on_click(cx.listener(|this, _, _, cx| this.follow(cx))),
+                ui.button(
+                    "follow-log",
+                    lang.text("跟随最新", "Follow latest"),
+                    choice(self.following),
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.follow(cx))),
             )
     }
 
     fn item(&self, entry: Entry, cx: &Context<Self>) -> gpui::Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let id = entry.id;
-        let info = entry.event.describe();
+        let info = entry.event.describe_in(lang);
         let expanded = self.expanded == Some(id);
         let color = match info.level {
             Level::Info => ui.lilac,
@@ -75,15 +85,20 @@ impl Diagnostics {
                     .w(px(112.)),
             )
             .child(
-                ui.caption(label(info.level))
-                    .w(px(40.))
+                ui.caption(label(info.level, lang))
+                    .w(px(68.))
+                    .flex_none()
                     .text_color(rgb(color)),
             )
             .child(ui.text(info.message).min_w_0().flex_1().truncate())
             .child(
                 ui.button(
                     format!("event-{id}"),
-                    if expanded { "收起" } else { "详情" },
+                    if expanded {
+                        lang.text("收起", "Collapse")
+                    } else {
+                        lang.text("详情", "Details")
+                    },
                     choice(expanded),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| this.expand(id, cx))),
@@ -97,20 +112,33 @@ impl Diagnostics {
             .when(expanded, |el| el.bg(rgb(ui.raised)))
             .child(line)
             .when(expanded, |el| {
-                el.child(ui.caption(info.detail).pl(px(256.)).pb(px(10.)))
+                el.child(ui.caption(info.detail).pl(px(284.)).pb(px(10.)))
             })
     }
 
     fn footer(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let count = self.rows.visible.len();
         let dropped = self.rows.dropped();
         let summary = if self.lost_anchor {
-            format!("原记录已移除，已定位到最早保留项  ·  {count} 条")
+            crate::localized!(
+                lang,
+                "原记录已移除，已定位到最早保留项  ·  {count} 条",
+                "Earlier events expired. Showing the oldest available · {count}"
+            )
         } else if dropped > 0 {
-            format!("{count} 条匹配  ·  已移除最早的 {dropped} 条")
+            crate::localized!(
+                lang,
+                "{count} 条匹配  ·  已移除最早的 {dropped} 条",
+                "{count} matches · {dropped} older events expired"
+            )
         } else {
-            format!("{count} 条匹配  ·  时间从宿主启动算起")
+            crate::localized!(
+                lang,
+                "{count} 条匹配  ·  时间从宿主启动算起",
+                "{count} matches · Time since host startup"
+            )
         };
         row()
             .gap(px(10.))
@@ -121,7 +149,7 @@ impl Diagnostics {
             .child(
                 ui.button(
                     "copy-log",
-                    "复制结果",
+                    lang.text("复制结果", "Copy results"),
                     if count > 0 {
                         ButtonStyle::Quiet
                     } else {
@@ -136,9 +164,9 @@ impl Diagnostics {
                 ui.button(
                     "save-log",
                     if self.export.is_some() {
-                        "导出中…"
+                        lang.text("导出中…", "Exporting…")
                     } else {
-                        "导出文本"
+                        lang.text("导出文本", "Export text")
                     },
                     if count > 0 && self.export.is_none() {
                         ButtonStyle::Primary
@@ -155,12 +183,13 @@ impl Diagnostics {
 
 impl Render for Diagnostics {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let content = if self.rows.visible.is_empty() {
             row()
                 .flex_1()
                 .justify_center()
-                .child(ui.caption("没有符合条件的事件"))
+                .child(ui.caption(lang.text("没有符合条件的事件", "No matching events")))
         } else {
             div().flex_1().min_h_0().overflow_hidden().child(
                 list(

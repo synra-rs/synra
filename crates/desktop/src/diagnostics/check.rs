@@ -66,7 +66,7 @@ pub(crate) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
     query(main, &panel, "插件管理", cx)?;
     panel.update(cx, |p, cx| {
         ensure!(p.rows.visible.len() == 1 && p.rows.visible[0].event == Event::PluginFailed);
-        let output = export::render(p.rows.visible.iter());
+        let output = export::render(p.rows.language, p.rows.visible.iter());
         ensure!(!output.contains("private-log") && output.lines().count() == 1);
         p.expand(p.rows.visible[0].id, cx);
         Ok::<_, anyhow::Error>(())

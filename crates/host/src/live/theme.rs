@@ -5,7 +5,7 @@ use anyhow::{Context, Result, ensure};
 use parking_lot::Mutex;
 use synra_store::{SynraDb, sqlite::now_ms};
 
-use super::{Event, Host};
+use super::{Event, Host, Language, Locale, StartupPreferences, locale};
 
 const KEY: &str = "ui.theme";
 
@@ -46,27 +46,37 @@ impl Theme {
 
 pub(super) struct Appearance {
     mode: Mutex<Theme>,
-    overridden: bool,
+    pub(super) startup: StartupPreferences,
+    pub(super) locale: Mutex<Locale>,
     system_dark: AtomicBool,
 }
 
 impl Appearance {
-    pub(super) fn load(db: &SynraDb, system_dark: bool, forced: Option<Theme>) -> Result<Self> {
-        let mode = match forced {
-            Some(theme) => theme,
-            None => db
-                .config()?
-                .into_iter()
-                .find(|row| row.key == KEY)
+    pub(super) fn load(db: &SynraDb, startup: StartupPreferences) -> Result<Self> {
+        let rows = db.config()?;
+        let stored = |key: &str| {
+            rows.iter()
+                .find(|row| row.key == key)
                 .and_then(|row| serde_json::from_str::<String>(&row.value).ok())
-                .and_then(|value| Theme::parse(&value))
-                .unwrap_or_default(),
         };
+        let mode = startup
+            .theme
+            .or_else(|| Theme::parse(&stored(KEY)?))
+            .unwrap_or_default();
+        let locale = startup
+            .locale
+            .or_else(|| Locale::parse(&stored(locale::KEY)?))
+            .unwrap_or_default();
         Ok(Self {
             mode: Mutex::new(mode),
-            overridden: forced.is_some(),
-            system_dark: AtomicBool::new(system_dark),
+            startup,
+            locale: Mutex::new(locale),
+            system_dark: AtomicBool::new(startup.system_dark),
         })
+    }
+
+    pub(super) fn language(&self) -> Language {
+        self.locale.lock().resolve(self.startup.system_language)
     }
 
     pub(super) fn dark(&self) -> bool {
@@ -82,7 +92,7 @@ impl Host {
     }
 
     pub fn theme_overridden(&self) -> bool {
-        self.appearance.overridden
+        self.appearance.startup.theme.is_some()
     }
 
     /// System changes are transient and never write the profile.

@@ -29,6 +29,7 @@ impl Workspace {
     }
 
     pub(crate) fn open_surface(&mut self, key: PluginKey, cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
         let Source::Live(_, slot) = &self.source else {
             return;
         };
@@ -41,7 +42,9 @@ impl Workspace {
         self.plugins.page_request = Some(cx.spawn(async move |weak, cx| {
             let result = match slot.get() {
                 Some(host) => host.open_plugin_page(key).await,
-                None => Err(anyhow::anyhow!("宿主尚未启动")),
+                None => Err(anyhow::anyhow!(
+                    lang.text("宿主尚未启动", "Host has not started")
+                )),
             };
             let _ = weak.update(cx, |this, cx| {
                 this.plugins.page_request = None;
@@ -62,13 +65,17 @@ impl Workspace {
     }
 
     pub(crate) fn activate_surface(&mut self, event: &Activation, cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
         if self.plugins.busy() {
             return;
         }
         if let Some(page) = &mut self.plugins.surface {
             if let Some(editor) = self.plugins.editors.get(event.node()) {
                 let Some(text) = editor.read(cx).draft() else {
-                    self.plugins.notice = Some("请先完成单行文本输入".into());
+                    self.plugins.notice = Some(
+                        lang.text("请先完成单行文本输入", "Finish the text entry first.")
+                            .into(),
+                    );
                     cx.notify();
                     return;
                 };

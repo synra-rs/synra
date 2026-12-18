@@ -3,6 +3,7 @@ use synra_host::diagnostics::{CAPACITY, Entry, Level};
 
 #[derive(Default)]
 pub(super) struct Rows {
+    pub language: synra_host::Language,
     retained: VecDeque<Entry>,
     pub visible: VecDeque<Entry>,
     pub query: String,
@@ -15,6 +16,13 @@ pub(super) struct Delta {
 }
 
 impl Rows {
+    pub fn new(language: synra_host::Language) -> Self {
+        Self {
+            language,
+            ..Default::default()
+        }
+    }
+
     pub fn cursor(&self) -> u64 {
         self.retained.back().map_or(0, |entry| entry.id)
     }
@@ -24,11 +32,19 @@ impl Rows {
     }
 
     fn matches(&self, entry: &Entry) -> bool {
-        let description = entry.event.describe();
+        let description = entry.event.describe_in(self.language);
+        // The event catalog is static. Match ASCII labels without allocating
+        // lowercased copies for every row, preserving exact non-ASCII bytes.
+        let query = self.query.as_bytes();
+        let contains = |text: &str| {
+            text.as_bytes()
+                .windows(query.len())
+                .any(|part| part.eq_ignore_ascii_case(query))
+        };
         self.level.is_none_or(|level| level == description.level)
             && (self.query.is_empty()
-                || description.message.contains(&self.query)
-                || description.detail.contains(&self.query))
+                || contains(description.message)
+                || contains(description.detail))
     }
 
     pub fn filter(&mut self, level: Option<Level>) {

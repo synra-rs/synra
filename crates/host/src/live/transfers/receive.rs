@@ -77,10 +77,7 @@ impl State {
                     version: version.clone(),
                     digest: file.request().digest.to_string(),
                 };
-                (
-                    format!("插件包 · {plugin_id} · {version}").into(),
-                    Some(bundle),
-                )
+                (format!("{plugin_id} · {version}").into(), Some(bundle))
             }
             _ => return None,
         };

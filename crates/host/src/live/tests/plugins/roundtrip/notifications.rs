@@ -102,9 +102,7 @@ fn recovery_compares_with_the_last_valid_list_even_if_every_peer_was_removed() -
     db.pair_device(&corrupt)?;
     state.invalidate();
     wait(&host, |s| {
-        s.notice
-            .as_deref()
-            .is_some_and(|n| n.contains("无法读取设备资料"))
+        s.notice == Some(crate::diagnostics::Event::DeviceRead)
     });
     assert!(db.unpair_device(&phone.device_id)?);
     assert!(db.unpair_device(&corrupt.device_id)?);

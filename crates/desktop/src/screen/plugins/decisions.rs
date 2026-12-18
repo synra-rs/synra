@@ -3,6 +3,7 @@ use synra_host::KeyDecision;
 
 impl Workspace {
     pub(super) fn decisions(&self, card: &PluginCard, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let key = card.key.clone();
         let actions = row().gap(px(8.)).justify_end();
@@ -12,10 +13,13 @@ impl Workspace {
             let grants = allowed.iter().cloned().collect();
             return column()
                 .gap(px(8.))
-                .child(ui.caption("保存后允许此版本运行。插件保持停用，直至你选择启用。"))
+                .child(ui.caption(lang.text(
+                    "保存后允许此版本运行。插件保持停用，直至你选择启用。",
+                    "Allow this version to run. It will stay disabled until you enable it.",
+                )))
                 .child(actions.child(cancel(cx)).child(command(
                     "permit",
-                    "保存并允许运行",
+                    lang.text("保存并允许运行", "Save and allow"),
                     ButtonStyle::Primary,
                     Act::Consent(key, grants),
                     cx,
@@ -24,20 +28,20 @@ impl Workspace {
         if let Some(action) = self.plugins.confirm.as_ref() {
             let message = match action {
                 Act::Remove(target) if target == &key => {
-                    Some("将删除插件文件、授权和本地插件数据，无法撤销。")
+                    Some(lang.text("将删除插件文件、授权和本地插件数据，无法撤销。", "This permanently removes the plugin, its permissions and all its local data."))
                 }
                 Act::Revoke(target) if target == &key => {
-                    Some("将停止插件并撤销运行许可和已授予的能力。")
+                    Some(lang.text("将停止插件并撤销运行许可和已授予的能力。", "This stops the plugin and revokes all permissions, including permission to run."))
                 }
                 Act::Publisher(target, signer, choice)
                     if target == &key && card.signer.as_ref() == Some(signer) =>
                 {
                     Some(match choice {
-                        KeyDecision::Trusted => "请先核对指纹。信任该密钥不会授予插件权限。",
+                        KeyDecision::Trusted => lang.text("请先核对指纹。信任该密钥不会授予插件权限。", "Verify the fingerprint first. Trusting a key grants no plugin permissions."),
                         KeyDecision::Revoked => {
-                            "使用此密钥签名的所有插件都将停止，后续启动及安装会被拒绝。"
+                            lang.text("使用此密钥签名的所有插件都将停止，后续启动及安装会被拒绝。", "All plugins signed by this key will stop. Future launches and installs will be blocked.")
                         }
-                        KeyDecision::Seen => "将恢复为未设置信任，解除该密钥的信任或吊销决定。",
+                        KeyDecision::Seen => lang.text("将恢复为未设置信任，解除该密钥的信任或吊销决定。", "Clear the trust or revocation decision for this key."),
                     })
                 }
                 _ => None,
@@ -49,11 +53,11 @@ impl Workspace {
                     .child(actions.child(cancel(cx)).child(command(
                         "confirm-change",
                         if matches!(action, Act::Remove(_)) {
-                            "确认卸载"
+                            lang.text("确认卸载", "Uninstall")
                         } else if matches!(action, Act::Publisher(..)) {
-                            "确认变更"
+                            lang.text("确认变更", "Apply change")
                         } else {
-                            "确认撤权"
+                            lang.text("确认撤权", "Revoke")
                         },
                         ButtonStyle::Selected,
                         action.clone(),
@@ -67,23 +71,39 @@ impl Workspace {
             .is_some_and(|key| key.decision == KeyDecision::Revoked)
             && !card.enabled
         {
-            return actions.child(confirm("卸载", Act::Remove(key), cx));
+            return actions.child(confirm(
+                lang.text("卸载", "Uninstall"),
+                Act::Remove(key),
+                cx,
+            ));
         }
         if card.enabled {
             actions
-                .child(confirm("撤销权限", Act::Revoke(key.clone()), cx))
+                .child(confirm(
+                    lang.text("撤销权限", "Revoke access"),
+                    Act::Revoke(key.clone()),
+                    cx,
+                ))
                 .child(command(
                     "disable",
-                    "停用",
+                    lang.text("停用", "Disable"),
                     ButtonStyle::Selected,
                     Act::Disable(key),
                     cx,
                 ))
         } else if self.live.recovery.plugins_paused() {
             actions
-                .child(confirm("卸载", Act::Remove(key.clone()), cx))
+                .child(confirm(
+                    lang.text("卸载", "Uninstall"),
+                    Act::Remove(key.clone()),
+                    cx,
+                ))
                 .when(card.approved, |el| {
-                    el.child(confirm("撤销权限", Act::Revoke(key), cx))
+                    el.child(confirm(
+                        lang.text("撤销权限", "Revoke access"),
+                        Act::Revoke(key),
+                        cx,
+                    ))
                 })
         } else {
             let grants = card
@@ -94,17 +114,25 @@ impl Workspace {
                 .collect::<std::collections::BTreeSet<_>>();
             let target = key.clone();
             actions
-                .child(confirm("卸载", Act::Remove(key.clone()), cx))
+                .child(confirm(
+                    lang.text("卸载", "Uninstall"),
+                    Act::Remove(key.clone()),
+                    cx,
+                ))
                 .when(card.approved, |el| {
-                    el.child(confirm("撤销权限", Act::Revoke(key.clone()), cx))
+                    el.child(confirm(
+                        lang.text("撤销权限", "Revoke access"),
+                        Act::Revoke(key.clone()),
+                        cx,
+                    ))
                 })
                 .child(
                     ui.button(
                         "edit-grants",
                         if card.approved {
-                            "调整授权"
+                            lang.text("调整授权", "Edit access")
                         } else {
-                            "审核权限"
+                            lang.text("审核权限", "Review access")
                         },
                         if card.approved {
                             ButtonStyle::Selected
@@ -122,7 +150,7 @@ impl Workspace {
                 .when(card.approved, |el| {
                     el.child(command(
                         "enable",
-                        "启用",
+                        lang.text("启用", "Enable"),
                         ButtonStyle::Primary,
                         Act::Enable(key),
                         cx,
@@ -133,13 +161,18 @@ impl Workspace {
 }
 
 fn cancel(cx: &mut Context<Workspace>) -> Stateful<Div> {
+    let lang = crate::language::language(cx);
     let ui = current(cx);
-    ui.button("cancel-edit", "取消", ButtonStyle::Quiet)
-        .on_click(cx.listener(|this, _, w, cx| {
-            this.focus_page(w, cx);
-            this.plugins.clear_draft();
-            cx.notify();
-        }))
+    ui.button(
+        "cancel-edit",
+        lang.text("取消", "Cancel"),
+        ButtonStyle::Quiet,
+    )
+    .on_click(cx.listener(|this, _, w, cx| {
+        this.focus_page(w, cx);
+        this.plugins.clear_draft();
+        cx.notify();
+    }))
 }
 
 pub(super) fn confirm(

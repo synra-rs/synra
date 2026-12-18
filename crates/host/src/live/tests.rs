@@ -151,7 +151,7 @@ fn rejection_and_blocking_do_not_grant_trust() -> Result<()> {
     discover(&a, &b)?;
     let (_, id) = prompt(&a, &b)?;
     b.pairing(Decline(id))?;
-    wait(&a, |s| s.notice.as_deref() == Some("对方拒绝了配对"));
+    wait(&a, |s| s.notice == Some(Event::Refused));
     let (_, next) = prompt(&a, &b)?;
     assert!(b.pairing(Accept(id)).is_err());
     b.pairing(Block(next))?;

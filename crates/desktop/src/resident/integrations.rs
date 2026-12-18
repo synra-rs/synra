@@ -1,7 +1,11 @@
 //! The native handles stay on the thread running GPUI's Win32 message loop.
 mod callbacks;
 
-use std::{cell::RefCell, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    sync::Arc,
+};
+use synra_host::Language;
 
 use anyhow::Result;
 use global_hotkey::{
@@ -18,12 +22,13 @@ use callbacks::{Callbacks, Routes};
 
 pub struct Integrations {
     callbacks: Arc<Callbacks>,
+    language: Cell<Language>,
     tray: RefCell<Option<TrayIcon>>,
     shortcut: Option<(GlobalHotKeyManager, HotKey)>,
 }
 
 impl Integrations {
-    pub fn new(signals: Signals) -> Self {
+    pub fn new(signals: Signals, language: Language) -> Self {
         let key = shortcut();
         let callbacks = Callbacks::new(signals, key);
         let shortcut = GlobalHotKeyManager::new().and_then(|manager| {
@@ -35,6 +40,7 @@ impl Integrations {
         }
         Self {
             callbacks,
+            language: Cell::new(language),
             tray: RefCell::default(),
             shortcut: shortcut.ok(),
         }
@@ -46,10 +52,7 @@ impl Integrations {
 
     pub fn rebuild(&self) -> Result<()> {
         self.clear();
-        let menu = Menu::new();
-        let show = MenuItem::new("显示 Synra", true, None);
-        let quit = MenuItem::new("退出 Synra", true, None);
-        menu.append_items(&[&show, &quit])?;
+        let (menu, show, quit) = make_menu(self.language.get())?;
         let builder = TrayIconBuilder::new()
             .with_icon(icon()?)
             .with_tooltip("Synra")
@@ -57,8 +60,8 @@ impl Integrations {
             .with_menu(Box::new(menu));
         let routes = Routes {
             icon: builder.id().clone(),
-            show: show.id().clone(),
-            quit: quit.id().clone(),
+            show,
+            quit,
         };
         let tray = builder.build()?;
         // The backend may succeed without Explorer and wait for TaskbarCreated.
@@ -66,6 +69,24 @@ impl Integrations {
         verify(&tray)?;
         *self.tray.borrow_mut() = Some(tray);
         self.callbacks.bind(Some(routes));
+        Ok(())
+    }
+
+    pub fn set_language(&self, language: Language) -> Result<()> {
+        if self.language.get() == language {
+            return Ok(());
+        }
+        if let Some(tray) = self.tray.borrow().as_ref() {
+            let (menu, show, quit) = make_menu(language)?;
+            self.callbacks.bind(None);
+            tray.set_menu(Some(Box::new(menu)));
+            self.callbacks.bind(Some(Routes {
+                icon: tray.id().clone(),
+                show,
+                quit,
+            }));
+        }
+        self.language.set(language);
         Ok(())
     }
 
@@ -80,6 +101,16 @@ impl Integrations {
         self.callbacks.bind(None);
         self.tray.borrow_mut().take();
     }
+}
+
+fn make_menu(
+    language: Language,
+) -> Result<(Menu, tray_icon::menu::MenuId, tray_icon::menu::MenuId)> {
+    let menu = Menu::new();
+    let show = MenuItem::new(language.text("显示 Synra", "Show Synra"), true, None);
+    let quit = MenuItem::new(language.text("退出 Synra", "Quit Synra"), true, None);
+    menu.append_items(&[&show, &quit])?;
+    Ok((menu, show.id().clone(), quit.id().clone()))
 }
 
 fn verify(tray: &TrayIcon) -> Result<()> {

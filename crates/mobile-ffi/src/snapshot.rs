@@ -84,7 +84,9 @@ impl From<&Snapshot> for Home {
             pairing: value.pairing.as_ref().map(PairPrompt::from),
             installed_plugins: value.plugins.installed.len() as u32,
             library_revision: value.plugins.revision,
-            notice: value.notice.clone(),
+            notice: value
+                .notice
+                .map(|event| event.describe().message.to_owned()),
         }
     }
 }

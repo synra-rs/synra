@@ -47,7 +47,7 @@ impl Manager {
             "插件页面已失效"
         );
         if matches!(request.operation, Operation::Open) {
-            return self.open_page(request, state.appearance.dark());
+            return self.open_page(request, &state.appearance);
         }
         let current = self.pages.get(&id).context("页面已关闭")?;
         ensure!(
@@ -63,7 +63,11 @@ impl Manager {
         result
     }
 
-    fn open_page(&mut self, request: &Request, dark: bool) -> Result<Frame> {
+    fn open_page(
+        &mut self,
+        request: &Request,
+        appearance: &crate::live::Appearance,
+    ) -> Result<Frame> {
         let id = &request.key.id;
         ensure!(!self.pages.contains_key(id), "插件页面已打开");
         ensure!(self.pages.len() < 16, "打开的插件页面过多");
@@ -91,8 +95,8 @@ impl Manager {
         let call = ViewCall::Open {
             id: page.id,
             entry: entry.entry,
-            language: "zh-CN".into(),
-            dark,
+            language: appearance.language().code().into(),
+            dark: appearance.dark(),
         };
         match page.read(self, call) {
             Ok(frame) => {

@@ -73,6 +73,7 @@ impl Panel {
 
 impl Workspace {
     pub(crate) fn choose_plugin(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
         if self.plugins.busy() {
             return;
         }
@@ -83,7 +84,10 @@ impl Workspace {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("选择 .synra 插件包".into()),
+            prompt: Some(
+                lang.text("选择 .synra 插件包", "Choose a .synra package")
+                    .into(),
+            ),
         });
         self.plugins.picker = Some(cx.spawn(async move |weak, cx| {
             let result = files.await;
@@ -96,7 +100,12 @@ impl Workspace {
                         }
                     }
                     Ok(Ok(None)) => {}
-                    _ => this.plugins.error = Some("无法打开文件选择器".into()),
+                    _ => {
+                        this.plugins.error = Some(
+                            lang.text("无法打开文件选择器", "Could not open the file picker")
+                                .into(),
+                        )
+                    }
                 }
                 cx.notify();
             });
@@ -109,6 +118,7 @@ impl Workspace {
     }
 
     pub(crate) fn plugin_command(&mut self, action: PluginAction, cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
         let Source::Live(_, slot) = &self.source else {
             return;
         };
@@ -130,7 +140,9 @@ impl Workspace {
         let slot = slot.clone();
         // Plugin compilation must not suppress pairing or transfer decisions.
         let job = cx.background_executor().spawn(async move {
-            let host = slot.get().ok_or_else(|| anyhow::anyhow!("宿主尚未启动"))?;
+            let host = slot.get().ok_or_else(|| {
+                anyhow::anyhow!(lang.text("宿主尚未启动", "Host has not started"))
+            })?;
             host.manage_plugin(action)
         });
         self.plugins.command = Some(cx.spawn(async move |weak, cx| {

@@ -18,8 +18,7 @@ impl Host {
     pub(super) fn open(
         config: HostConfig,
         lease: Arc<File>,
-        system_dark: bool,
-        forced: Option<Theme>,
+        startup: StartupPreferences,
         recovery: Recovery,
     ) -> Result<Self> {
         let HostConfig {
@@ -30,7 +29,7 @@ impl Host {
         let db_path = directory.join(DB_FILE_NAME);
         let mut db = SynraDb::open(&db_path)?;
         db.migrate()?;
-        let appearance = Arc::new(Appearance::load(&db, system_dark, forced)?);
+        let appearance = Arc::new(Appearance::load(&db, startup)?);
         let os = std::env::consts::OS;
         let first_start = db.identity()?.is_none();
         let mut identity = Identity::load(&db, os, now_ms())?;
@@ -41,7 +40,7 @@ impl Host {
         }
         let name_overridden = display_name.is_some();
         if let Some(name) = display_name {
-            identity.display_name = Self::check_name(&name)?;
+            identity.display_name = Self::check_name(&name, appearance.language())?;
         }
         let local = LocalPeer::new(
             identity.device_id,

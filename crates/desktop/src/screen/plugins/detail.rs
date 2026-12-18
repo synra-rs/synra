@@ -4,27 +4,48 @@ fn path(ui: &Palette, value: &str) -> Div {
     ui.caption(value.replace('\\', "\\\u{200b}").replace('/', "/\u{200b}"))
 }
 
-fn signature(ui: &Palette, publisher: &str, key: Option<&str>) -> Div {
+fn signature(lang: synra_host::Language, ui: &Palette, publisher: &str, key: Option<&str>) -> Div {
     let mut block = column()
         .flex_none()
         .gap(px(6.))
-        .child(ui.caption(format!("声明的发布者 · {publisher}")));
+        .child(ui.caption(crate::localized!(
+            lang,
+            "声明的发布者 · {publisher}",
+            "Declared publisher · {publisher}"
+        )));
     if let Some(key) = key {
         block = block
-            .child(ui.text(format!("签名指纹 · {key}")))
-            .child(ui.caption("签名已经校验。请与发布者核对指纹。"));
+            .child(ui.text(crate::localized!(
+                lang,
+                "签名指纹 · {key}",
+                "Signing key · {key}"
+            )))
+            .child(ui.caption(lang.text(
+                "签名已经校验。请与发布者核对指纹。",
+                "Signature verified. Check this fingerprint with the publisher.",
+            )));
     } else {
-        block = block.child(ui.status("未签名 · 无法确认发布者身份", Tone::Warning));
+        block = block.child(ui.status(
+            lang.text(
+                "未签名 · 无法确认发布者身份",
+                "Unsigned · Publisher unverified",
+            ),
+            Tone::Warning,
+        ));
     }
     block
 }
 
-fn heading(ui: &Palette, name: &str, id: &str, version: &str) -> Div {
+fn heading(lang: synra_host::Language, ui: &Palette, name: &str, id: &str, version: &str) -> Div {
     column()
         .min_w_0()
         .gap(px(4.))
         .child(title(ui, name.to_owned()).truncate())
-        .child(ui.caption(format!("{id}  ·  v{version}  ·  Wasm 组件")))
+        .child(ui.caption(crate::localized!(
+            lang,
+            "{id}  ·  v{version}  ·  Wasm 组件",
+            "{id}  ·  v{version}  ·  Wasm component"
+        )))
 }
 
 fn section(id: String) -> Stateful<Div> {
@@ -38,28 +59,47 @@ fn section(id: String) -> Stateful<Div> {
 
 impl Workspace {
     pub(super) fn package_review(&self, review: &PackageReview, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let updating = review.previous.is_some();
         let subtitle = match &review.previous {
-            Some(version) => format!("升级审核 · 当前版本 {version}，升级后需重新授权"),
-            None => "安装审核 · 安装后仍需授权和启用".to_string(),
+            Some(version) => crate::localized!(
+                lang,
+                "升级审核 · 当前版本 {version}，升级后需重新授权",
+                "Review upgrade · Installed v{version}. New approval required."
+            ),
+            None => lang
+                .text(
+                    "安装审核 · 安装后仍需授权和启用",
+                    "Review installation · Approve and enable separately after installing.",
+                )
+                .to_string(),
         };
         let body = section(format!("review-{}", review.request))
             .child(signature(
+                lang,
                 ui,
                 &review.publisher,
                 review.fingerprint.as_deref(),
             ))
-            .child(path(ui, &format!("来源 · {}", review.source.display())))
-            .child(ui.text("请求的能力").font_weight(FontWeight::SEMIBOLD))
+            .child(path(
+                ui,
+                &crate::localized!(lang, "来源 · {}", "Source · {}", review.source.display()),
+            ))
+            .child(
+                ui.text(lang.text("请求的能力", "Requested capabilities"))
+                    .font_weight(FontWeight::SEMIBOLD),
+            )
             .when(review.capabilities.is_empty(), |el| {
-                el.child(ui.caption("未请求额外能力"))
+                el.child(
+                    ui.caption(lang.text("未请求额外能力", "No additional capabilities requested")),
+                )
             })
             .children(
                 review
                     .capabilities
                     .iter()
-                    .map(|cap| ability(ui, cap).flex_none()),
+                    .map(|cap| ability(lang, ui, cap).flex_none()),
             )
             .children(
                 review
@@ -73,6 +113,7 @@ impl Workspace {
             .gap(px(16.))
             .child(ui.text(subtitle).text_color(rgb(ui.lilac)))
             .child(heading(
+                lang,
                 ui,
                 &review.title,
                 review.id.as_str(),
@@ -86,7 +127,7 @@ impl Workspace {
                         .justify_end()
                         .child(command(
                             "discard-package",
-                            "取消",
+                            lang.text("取消", "Cancel"),
                             ButtonStyle::Quiet,
                             Act::Discard(review.request),
                             cx,
@@ -94,9 +135,9 @@ impl Workspace {
                         .child(command(
                             "install-package",
                             if updating {
-                                "确认升级"
+                                lang.text("确认升级", "Upgrade")
                             } else {
-                                "确认安装"
+                                lang.text("确认安装", "Install")
                             },
                             ButtonStyle::Primary,
                             Act::Install(review.request),
@@ -107,6 +148,7 @@ impl Workspace {
     }
 
     pub(super) fn plugin_detail(&self, card: &PluginCard, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let editing = self
             .plugins
@@ -115,6 +157,7 @@ impl Workspace {
             .is_some_and(|(key, _)| key == &card.key);
         let mut body = section(format!("plugin-info-{}-{editing}", card.key.id))
             .child(signature(
+                lang,
                 ui,
                 &card.publisher,
                 card.signer.as_ref().map(|key| key.fingerprint.as_str()),
@@ -125,11 +168,19 @@ impl Workspace {
                 })
             })
             .when_some(card.source.as_ref(), |el, source| {
-                el.child(path(ui, &format!("来源 · {source}")))
+                el.child(path(
+                    ui,
+                    &crate::localized!(lang, "来源 · {source}", "Source · {source}"),
+                ))
             })
             .child(path(
                 ui,
-                &format!("安装位置 · {}", card.directory.display()),
+                &crate::localized!(
+                    lang,
+                    "安装位置 · {}",
+                    "Installed at · {}",
+                    card.directory.display()
+                ),
             ));
         if let Some(failure) = &card.failure {
             body = body.child(ui.text(failure.clone()).text_color(rgb(ui.danger)));
@@ -139,25 +190,35 @@ impl Workspace {
                 let key = card.key.clone();
                 body = body.child(
                     row().child(
-                        ui.button("open-plugin", "打开插件", ButtonStyle::Primary)
-                            .on_click(cx.listener(move |this, _, window, cx| {
+                        ui.button(
+                            "open-plugin",
+                            lang.text("打开插件", "Open plugin"),
+                            ButtonStyle::Primary,
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
                                 this.focus_page(window, cx);
                                 this.open_surface(key.clone(), cx);
-                            })),
+                            },
+                        )),
                     ),
                 );
             }
             let key = card.key.clone();
             body = body.child(
                 row().child(
-                    ui.button("sync-plugin", "同步到设备", ButtonStyle::Quiet)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.focus_page(window, cx);
-                            this.plugins.clear_draft();
-                            this.plugins.error = None;
-                            this.plugins.choosing = Some(key.clone());
-                            cx.notify();
-                        })),
+                    ui.button(
+                        "sync-plugin",
+                        lang.text("同步到设备", "Sync to device"),
+                        ButtonStyle::Quiet,
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.focus_page(window, cx);
+                        this.plugins.clear_draft();
+                        this.plugins.error = None;
+                        this.plugins.choosing = Some(key.clone());
+                        cx.notify();
+                    })),
                 ),
             );
         }
@@ -171,12 +232,13 @@ impl Workspace {
                     .gap(px(12.))
                     .justify_between()
                     .child(heading(
+                        lang,
                         ui,
                         &card.title,
                         card.key.id.as_str(),
                         &card.version,
                     ))
-                    .child(state(ui, card)),
+                    .child(state(lang, ui, card)),
             )
             .child(body)
             .when(!self.plugins.busy(), |el| {

@@ -3,6 +3,7 @@ use synra_host::Theme;
 
 impl Workspace {
     pub(super) fn theme_controls(&self, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let crate::Source::Live(_, slot) = &self.source else {
             return div();
@@ -12,20 +13,23 @@ impl Workspace {
         let locked = host.theme_overridden();
         let busy = self.theme.saving.is_some();
         let choices = [
-            (Theme::System, "跟随系统"),
-            (Theme::Light, "浅色"),
-            (Theme::Dark, "深色"),
+            (Theme::System, lang.text("跟随系统", "System")),
+            (Theme::Light, lang.text("浅色", "Light")),
+            (Theme::Dark, lang.text("深色", "Dark")),
         ];
         let hint = if locked {
-            "由 SYNRA_THEME 指定，当前会话只读"
+            lang.text(
+                "由 SYNRA_THEME 指定，当前会话只读",
+                "Set by SYNRA_THEME for this session",
+            )
         } else if busy {
-            "正在保存…"
+            lang.text("正在保存…", "Saving…")
         } else if selected == Theme::System && self.theme.system_dark {
-            "当前系统使用深色"
+            lang.text("当前系统使用深色", "System appearance is dark")
         } else if selected == Theme::System {
-            "当前系统使用浅色"
+            lang.text("当前系统使用浅色", "System appearance is light")
         } else {
-            "宿主和插件共用此外观"
+            lang.text("宿主和插件共用此外观", "Shared by Synra and plugins")
         };
         row()
             .gap(px(6.))
@@ -34,10 +38,20 @@ impl Workspace {
                     .gap(px(6.))
                     .flex_1()
                     .min_w_0()
-                    .child(ui.text("外观").font_weight(FontWeight::SEMIBOLD))
                     .child(
-                        ui.caption(self.theme.error.as_deref().unwrap_or(hint).to_owned())
-                            .truncate(),
+                        ui.text(lang.text("外观", "Appearance"))
+                            .font_weight(FontWeight::SEMIBOLD),
+                    )
+                    .child(
+                        ui.caption(if self.theme.failed {
+                            lang.text(
+                                "未能保存主题，请检查资料目录",
+                                "Could not save appearance. Check the profile folder.",
+                            )
+                        } else {
+                            hint
+                        })
+                        .truncate(),
                     ),
             )
             .children(choices.map(|(mode, label)| {

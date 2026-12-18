@@ -8,6 +8,7 @@ use super::Workspace;
 
 impl Workspace {
     pub(super) fn watch_surface(&mut self, changes: PageChanges, cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
         self.plugins.page_watch = Some(cx.spawn(async move |weak, cx| {
             while changes.changed().await {
                 // Sample bursts at most ten times a second. Keep the next hint if it
@@ -66,7 +67,13 @@ impl Workspace {
                     .is_some_and(|page| page.session().is_none())
                 {
                     this.plugins.clear_draft();
-                    this.plugins.error = Some("插件页面已失效，请重新打开".into());
+                    this.plugins.error = Some(
+                        lang.text(
+                            "插件页面已失效，请重新打开",
+                            "Plugin page expired. Reopen it to continue.",
+                        )
+                        .into(),
+                    );
                     cx.notify();
                 }
             });

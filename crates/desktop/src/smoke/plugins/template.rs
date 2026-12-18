@@ -103,7 +103,13 @@ pub(super) async fn run(
 }
 
 fn check(view: WindowHandle<Workspace>, cx: &AsyncApp, granted: bool, count: u32) -> Result<()> {
-    view.read_with(cx, |v, _| {
+    view.read_with(cx, |v, cx| {
+        let lang = crate::language::language(cx);
+        let mode = match synra_ui::palette::current(cx).screen == synra_ui::palette::DARK.screen {
+            true => lang.text("深色", "Dark"),
+            false => lang.text("浅色", "Light"),
+        };
+        let environment = format!("desktop · {mode} · {}", lang.code());
         let tree = v
             .plugins
             .surface
@@ -111,13 +117,35 @@ fn check(view: WindowHandle<Workspace>, cx: &AsyncApp, granted: bool, count: u32
             .and_then(|p| p.session())
             .and_then(|s| s.view())
             .ok_or_else(|| anyhow::anyhow!("missing template tree"))?;
-        ensure!(tree.component(2) == Some(&Component::Text("desktop · 深色 · zh-CN".into())));
-        ensure!(tree.component(3) == Some(&Component::Status(format!("已点击 · {count}").into())));
+        ensure!(tree.component(2) == Some(&Component::Text(environment.into())));
+        ensure!(
+            tree.component(3)
+                == Some(&Component::Status(
+                    crate::localized!(lang, "已点击 · {count}", "Count · {count}").into()
+                ))
+        );
         if granted {
-            ensure!(tree.component(5) == Some(&Component::Status("已授权 · device:list".into())));
-            ensure!(tree.component(7) == Some(&Component::Text("Pocket · 在线".into())));
+            ensure!(
+                tree.component(5)
+                    == Some(&Component::Status(
+                        lang.text("已授权 · device:list", "Granted · device:list")
+                            .into()
+                    ))
+            );
+            ensure!(
+                tree.component(7)
+                    == Some(&Component::Text(
+                        lang.text("Pocket · 在线", "Pocket · Online").into()
+                    ))
+            );
         } else {
-            ensure!(tree.component(5) == Some(&Component::Status("未授权 · device:list".into())));
+            ensure!(
+                tree.component(5)
+                    == Some(&Component::Status(
+                        lang.text("未授权 · device:list", "Missing · device:list")
+                            .into()
+                    ))
+            );
             ensure!(tree.component(6).is_none() && tree.component(7).is_none());
         }
         Ok(())

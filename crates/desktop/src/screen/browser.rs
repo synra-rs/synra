@@ -5,12 +5,13 @@ use crate::model::Filter;
 
 impl Workspace {
     fn filters(&self, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let filters = [
-            (Filter::All, "全部"),
-            (Filter::Paired, "已配对"),
-            (Filter::Seen, "未配对"),
-            (Filter::Blocked, "已屏蔽"),
+            (Filter::All, lang.text("全部", "All")),
+            (Filter::Paired, lang.text("已配对", "Paired")),
+            (Filter::Seen, lang.text("未配对", "Unpaired")),
+            (Filter::Blocked, lang.text("已屏蔽", "Blocked")),
         ];
         row().gap(px(4.)).children(filters.map(|(filter, label)| {
             ui.button(label, label, option(self.devices.filter == filter))
@@ -23,10 +24,11 @@ impl Workspace {
     }
 
     fn device_row(&self, device: &DeviceCard, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let id = device.device_id;
         let selected = self.devices.is_selected(id);
-        let (label, tone) = trust(device);
+        let (label, tone) = trust(device, lang);
         let name = device.display_name.clone();
         div().h(px(ROW_HEIGHT)).px(px(10.)).pb(px(6.)).child(
             row()
@@ -67,6 +69,7 @@ impl Workspace {
     }
 
     pub(super) fn browser(&self, cx: &mut Context<Self>) -> Div {
+        let lang = crate::language::language(cx);
         let ui = current(cx);
         let list = uniform_list(
             "device-rows",
@@ -87,24 +90,29 @@ impl Workspace {
                 .child(
                     row()
                         .gap(px(10.))
-                        .child(title(ui, "设备"))
+                        .child(title(ui, lang.text("设备", "Devices")))
                         .child(ui.caption(if count == self.devices.total() {
-                            format!("{count} 台")
+                            crate::localized!(lang, "{count} 台", "{count} total")
                         } else {
-                            format!("{count} / {} 台", self.devices.total())
+                            crate::localized!(
+                                lang,
+                                "{count} / {} 台",
+                                "{count} of {}",
+                                self.devices.total()
+                            )
                         }))
                         .child(div().flex_1())
                         .child(
                             ui.button(
                                 "refresh",
                                 if self.live.starting {
-                                    "启动中"
+                                    lang.text("启动中", "Starting")
                                 } else if self.live.snapshot.is_some() {
-                                    "扫描设备"
+                                    lang.text("扫描设备", "Scan")
                                 } else if self.loading() {
-                                    "取消读取"
+                                    lang.text("取消读取", "Cancel")
                                 } else {
-                                    "刷新"
+                                    lang.text("刷新", "Refresh")
                                 },
                                 ButtonStyle::Primary,
                             )
@@ -124,15 +132,18 @@ impl Workspace {
         }
         if count == 0 {
             let message = if self.loading() {
-                "正在读取设备…"
+                lang.text("正在读取设备…", "Loading devices…")
             } else if self.error.is_some() {
-                "请检查错误信息后重试"
+                lang.text("请检查错误信息后重试", "Check the error and try again.")
             } else if self.live.snapshot.is_some() && self.devices.total() == 0 {
-                "请在同一局域网的另一台设备上打开 Synra"
+                lang.text(
+                    "请在同一局域网的另一台设备上打开 Synra",
+                    "Open Synra on another device on this network.",
+                )
             } else if self.devices.total() == 0 {
-                "暂无设备记录"
+                lang.text("暂无设备记录", "No devices yet")
             } else {
-                "没有符合条件的设备"
+                lang.text("没有符合条件的设备", "No matching devices")
             };
             return content.child(row().flex_1().justify_center().child(ui.caption(message)));
         }
@@ -140,7 +151,7 @@ impl Workspace {
             div()
                 .id("devices-list")
                 .role(Role::ListBox)
-                .aria_label("设备列表")
+                .aria_label(lang.text("设备列表", "Device list"))
                 .track_focus(&self.list_focus)
                 .flex_1()
                 .min_h_0()

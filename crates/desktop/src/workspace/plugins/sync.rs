@@ -4,6 +4,7 @@ use synra_host::{DeviceId, PluginSyncPlan};
 
 impl Workspace {
     pub(super) fn review_sync(&mut self, plan: PluginSyncPlan, cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
         let timeout = cx.background_executor().timer(plan.remaining());
         self.plugins.notice = None;
         self.plugins.choosing = Some(plan.key().clone());
@@ -12,7 +13,13 @@ impl Workspace {
             timeout.await;
             let _ = weak.update(cx, |this, cx| {
                 this.cancel_sync(cx);
-                this.plugins.notice = Some("同步确认已过期，请重新检查设备。".into());
+                this.plugins.notice = Some(
+                    lang.text(
+                        "同步确认已过期，请重新检查设备。",
+                        "Sync confirmation expired. Check the device again.",
+                    )
+                    .into(),
+                );
             });
         }));
     }
@@ -32,6 +39,7 @@ impl Workspace {
         peer: DeviceId,
         cx: &mut Context<Self>,
     ) {
+        let lang = crate::language::language(cx);
         let Source::Live(_, slot) = &self.source else {
             return;
         };
@@ -45,7 +53,9 @@ impl Workspace {
         self.plugins.error = None;
         let slot = slot.clone();
         let job = cx.background_executor().spawn(async move {
-            let host = slot.get().ok_or_else(|| anyhow::anyhow!("宿主尚未启动"))?;
+            let host = slot.get().ok_or_else(|| {
+                anyhow::anyhow!(lang.text("宿主尚未启动", "Host has not started"))
+            })?;
             host.plan_sync_to(key, peer)
         });
         // Leaving the picker drops this task and its result, even if a dial finishes late.
@@ -64,6 +74,7 @@ impl Workspace {
     }
 
     pub(crate) fn confirm_sync(&mut self, cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
         if self.plugins.busy() {
             return;
         }
@@ -72,7 +83,13 @@ impl Workspace {
         };
         self.plugins.clear_sync();
         self.plugins.error = None;
-        self.plugins.notice = Some("正在发送插件包，等待对方确认接收…".into());
+        self.plugins.notice = Some(
+            lang.text(
+                "正在发送插件包，等待对方确认接收…",
+                "Sending package. Waiting for the recipient to accept…",
+            )
+            .into(),
+        );
         let job = cx
             .background_executor()
             .spawn(async move { plan.confirm() });
@@ -90,10 +107,13 @@ impl Workspace {
                     this.refresh_surface(cx);
                 }
                 match result {
-                    Ok(()) => {
-                        this.plugins.notice =
-                            Some("插件包已送达。对方可在接收记录中审核安装。".into())
-                    }
+                    Ok(()) => this.plugins.notice = Some(
+                        lang.text(
+                            "插件包已送达。对方可在接收记录中审核安装。",
+                            "Delivered. The recipient can review the package in transfer history.",
+                        )
+                        .into(),
+                    ),
                     Err(error) => this.plugins.error = Some(format!("{error:#}")),
                 }
                 cx.notify();

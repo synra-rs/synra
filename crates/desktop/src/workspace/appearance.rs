@@ -10,7 +10,7 @@ pub(crate) struct ThemeState {
     pub system_dark: bool,
     pub forced: Option<Theme>,
     pub saving: Option<Task<()>>,
-    pub error: Option<String>,
+    pub failed: bool,
     observer: Option<Subscription>,
 }
 
@@ -24,8 +24,8 @@ fn is_dark(appearance: WindowAppearance) -> bool {
 impl Workspace {
     pub(crate) fn observe_appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.theme.forced = cx
-            .try_global::<crate::ThemeOverride>()
-            .and_then(|setting| setting.0);
+            .try_global::<crate::language::Startup>()
+            .and_then(|setting| setting.0.theme);
         self.theme.observer = Some(cx.observe_window_appearance(window, |this, window, cx| {
             this.system_theme_changed(window.appearance(), cx);
         }));
@@ -71,7 +71,7 @@ impl Workspace {
         if host.theme_overridden() || host.theme() == theme || self.theme.saving.is_some() {
             return;
         }
-        self.theme.error = None;
+        self.theme.failed = false;
         let slot = slot.clone();
         let job = cx.background_executor().spawn(async move {
             slot.get()
@@ -82,7 +82,7 @@ impl Workspace {
             let result = job.await;
             let _ = weak.update(cx, |this, cx| {
                 this.theme.saving = None;
-                this.theme.error = result.err().map(|error| error.to_string());
+                this.theme.failed = result.is_err();
                 this.refresh_theme(cx);
             });
         }));

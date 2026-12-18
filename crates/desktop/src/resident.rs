@@ -20,7 +20,8 @@ use signals::{Signals, Wake};
 
 pub struct Controls {
     pub signals: Signals,
-    pub hint: &'static str,
+    tray: bool,
+    shortcut: bool,
 }
 
 pub struct Resident {
@@ -45,7 +46,10 @@ impl Resident {
     pub async fn run(self, source: Source, smoke: bool, cx: &mut AsyncApp) -> Result<()> {
         #[cfg(feature = "smoke")]
         let _conflict = checks::exit::prepare()?;
-        let entries = Integrations::new(self.signals.clone());
+        let entries = Integrations::new(
+            self.signals.clone(),
+            cx.update(|cx| crate::language::language(cx)),
+        );
         #[cfg(feature = "smoke")]
         let ready = checks::exit::tray(&entries);
         #[cfg(not(feature = "smoke"))]
@@ -60,6 +64,16 @@ impl Resident {
             focus: !smoke,
         });
         cx.update(|cx| desktop.set_mode(ready.is_ok(), cx));
+        let weak = Rc::downgrade(&desktop);
+        let _language = cx.update(|cx| {
+            cx.observe_global::<crate::language::Current>(move |cx| {
+                if let Some(desktop) = weak.upgrade()
+                    && let Err(error) = desktop.entries.set_language(crate::language::language(cx))
+                {
+                    eprintln!("synra: tray menu: {error:#}");
+                }
+            })
+        });
         let outcome = self.windows(&desktop, source.clone(), smoke, cx).await;
         let stopped = self.stop(source, cx).await;
         outcome.and(stopped)

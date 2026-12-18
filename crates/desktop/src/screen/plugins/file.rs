@@ -7,6 +7,7 @@ pub(super) fn confirmation(
     file: &FileChoice,
     cx: &mut Context<Workspace>,
 ) -> Div {
+    let lang = crate::language::language(cx);
     let ui = current(cx);
     let decide = |id: &'static str, label: &'static str, style, send| {
         ui.button(id, label, style)
@@ -19,8 +20,19 @@ pub(super) fn confirmation(
         .flex_1()
         .min_h_0()
         .gap(px(16.))
-        .child(title(ui, "确认发送文件"))
-        .child(ui.caption(format!("请求插件 · {}", card.key.id)).truncate())
+        .child(title(
+            ui,
+            lang.text("确认发送文件", "Confirm file transfer"),
+        ))
+        .child(
+            ui.caption(crate::localized!(
+                lang,
+                "请求插件 · {}",
+                "Requested by · {}",
+                card.key.id
+            ))
+            .truncate(),
+        )
         .child(
             column()
                 .id("file-details")
@@ -33,23 +45,36 @@ pub(super) fn confirmation(
                 .child(
                     column()
                         .gap(px(6.))
-                        .child(ui.caption("接收设备"))
+                        .child(ui.caption(lang.text("接收设备", "Destination device")))
                         .child(ui.text(file.device_name().to_owned()).truncate())
                         .child(ui.caption(file.peer().to_string())),
                 )
                 .child(
                     column()
                         .gap(px(6.))
-                        .child(ui.caption("所选文件"))
+                        .child(ui.caption(lang.text("所选文件", "Selected file")))
                         .child(ui.text(file.file_name().to_owned()))
                         .child(ui.caption(super::super::transfer::bytes(file.size()))),
                 ),
         )
-        .child(ui.caption("仅允许本次发送。对方确认接收后才会传输文件内容。"))
+        .child(ui.caption(lang.text(
+            "仅允许本次发送。对方确认接收后才会传输文件内容。",
+            "Approve this transfer only. File data is sent after the other device accepts.",
+        )))
         .child(
             row()
                 .gap(px(10.))
-                .child(decide("cancel-file", "取消", ButtonStyle::Quiet, false))
-                .child(decide("send-file", "确认发送", ButtonStyle::Primary, true)),
+                .child(decide(
+                    "cancel-file",
+                    lang.text("取消", "Cancel"),
+                    ButtonStyle::Quiet,
+                    false,
+                ))
+                .child(decide(
+                    "send-file",
+                    lang.text("确认发送", "Send"),
+                    ButtonStyle::Primary,
+                    true,
+                )),
         )
 }

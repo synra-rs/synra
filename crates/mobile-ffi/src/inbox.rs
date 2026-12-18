@@ -39,7 +39,11 @@ impl From<&Transfer> for IncomingTransfer {
             token: row.id.to_string(),
             peer_id: row.peer.to_string(),
             peer_name: row.peer_name.to_string(),
-            label: row.file_name.to_string(),
+            label: if row.is_plugin() {
+                format!("插件包 · {}", row.file_name)
+            } else {
+                row.file_name.to_string()
+            },
             received: row.received,
             total: row.total,
             status: match row.status {

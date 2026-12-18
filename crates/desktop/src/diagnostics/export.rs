@@ -11,11 +11,11 @@ use synra_host::diagnostics::{Entry, Level};
 
 use super::Diagnostics;
 
-pub(super) fn label(level: Level) -> &'static str {
+pub(super) fn label(level: Level, lang: synra_host::Language) -> &'static str {
     match level {
-        Level::Info => "信息",
-        Level::Warning => "警告",
-        Level::Error => "错误",
+        Level::Info => lang.text("信息", "Info"),
+        Level::Warning => lang.text("警告", "Warning"),
+        Level::Error => lang.text("错误", "Error"),
     }
 }
 
@@ -29,16 +29,19 @@ pub(super) fn elapsed(ms: u64) -> String {
     )
 }
 
-pub(super) fn render<'a>(entries: impl Iterator<Item = &'a Entry>) -> String {
+pub(super) fn render<'a>(
+    lang: synra_host::Language,
+    entries: impl Iterator<Item = &'a Entry>,
+) -> String {
     let mut result = String::new();
     for entry in entries {
-        let description = entry.event.describe();
+        let description = entry.event.describe_in(lang);
         let _ = writeln!(
             result,
             "#{} +{} [{}] {} · {}",
             entry.id,
             elapsed(entry.elapsed_ms),
-            label(description.level),
+            label(description.level, lang),
             description.message,
             description.detail
         );
@@ -57,12 +60,17 @@ fn write(path: &Path, text: &str) -> io::Result<()> {
 
 impl Diagnostics {
     pub(super) fn copy(&mut self, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(render(self.rows.visible.iter())));
-        self.feedback = Some("已复制筛选结果");
+        let lang = crate::language::language(cx);
+        cx.write_to_clipboard(ClipboardItem::new_string(render(
+            lang,
+            self.rows.visible.iter(),
+        )));
+        self.feedback = Some(lang.text("已复制筛选结果", "Filtered results copied"));
         cx.notify();
     }
 
     pub(super) fn save(&mut self, cx: &mut Context<Self>) {
+        let lang = crate::language::language(cx);
         if self.export.is_some() || self.rows.visible.is_empty() {
             return;
         }
@@ -77,17 +85,23 @@ impl Diagnostics {
                 Ok(Ok(Some(path))) => {
                     let job = cx
                         .background_executor()
-                        .spawn(async move { write(&path, &render(entries.iter())) });
+                        .spawn(async move { write(&path, &render(lang, entries.iter())) });
                     match job.await {
-                        Ok(()) => Some("导出完成"),
+                        Ok(()) => Some(lang.text("导出完成", "Export complete")),
                         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                            Some("文件已存在，请使用新名称")
+                            Some(lang.text(
+                                "文件已存在，请使用新名称",
+                                "File exists. Choose another name.",
+                            ))
                         }
-                        Err(_) => Some("导出失败，请检查目录权限"),
+                        Err(_) => Some(lang.text(
+                            "导出失败，请检查目录权限",
+                            "Export failed. Check folder permissions.",
+                        )),
                     }
                 }
                 Ok(Ok(None)) => None,
-                _ => Some("无法打开保存对话框"),
+                _ => Some(lang.text("无法打开保存对话框", "Could not open the save dialog")),
             };
             let _ = weak.update(cx, |this, cx| {
                 this.feedback = result;
@@ -123,9 +137,17 @@ mod tests {
         ]);
         rows.query = "  监听  ".trim().into();
         rows.filter(Some(Level::Error));
-        let report = render(rows.visible.iter());
+        let report = render(Default::default(), rows.visible.iter());
         assert!(report.starts_with("#2 +01:02:03.004 [错误] 设备监听异常"));
         assert_eq!(report.lines().count(), 1);
+        rows.language = synra_host::Language::English;
+        rows.filter(Some(Level::Error));
+        assert!(rows.visible.is_empty());
+        rows.query = "LISTENER".into();
+        rows.filter(Some(Level::Error));
+        let english = render(rows.language, rows.visible.iter());
+        assert!(english.starts_with("#2 +01:02:03.004 [Error] Device listener error"));
+        assert_eq!(english.lines().count(), 1);
         write(&path, &report)?;
         assert_eq!(
             write(&path, "overwrite").unwrap_err().kind(),
