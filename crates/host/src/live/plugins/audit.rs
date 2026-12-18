@@ -79,7 +79,7 @@ impl Status {
 
 pub(super) struct Trail {
     input: Sender<AuditRecord>,
-    pending: Receiver<AuditRecord>,
+    pub(super) pending: Receiver<AuditRecord>,
     status: Status,
     pub(super) days: Option<u32>,
     last_sweep: Instant,
@@ -123,7 +123,7 @@ impl Trail {
         })
     }
 
-    fn write(&self, db: &SynraDb, row: AuditRecord) {
+    pub(super) fn write(&self, db: &SynraDb, row: AuditRecord) {
         if db.record_audit(&row).is_err() {
             self.status.lost();
         }
@@ -138,28 +138,9 @@ impl Trail {
         }
     }
 
-    pub fn next(&mut self, db: &SynraDb, requests: &Receiver<Command>) -> Option<Command> {
-        // A stream of UI requests must not starve the audit writer.
-        if let Ok(row) = self.pending.try_recv() {
-            self.write(db, row);
-        }
-        loop {
-            if self.last_sweep.elapsed() >= Duration::from_secs(3600) {
-                self.prune(db);
-            }
-            // Event callbacks can produce audit records with no UI command pending.
-            let mut incoming = None;
-            let command = futures_lite::future::block_on(futures_lite::future::or(
-                async { requests.recv().await.ok() },
-                async {
-                    incoming = self.pending.recv().await.ok();
-                    None
-                },
-            ));
-            match incoming {
-                Some(row) => self.write(db, row),
-                None => return command,
-            }
+    pub(super) fn prune_due(&mut self, db: &SynraDb, now: Instant) {
+        if now.saturating_duration_since(self.last_sweep) >= Duration::from_secs(3600) {
+            self.prune(db);
         }
     }
 }

@@ -37,6 +37,14 @@ pub(super) struct Ledger {
     jobs: VecDeque<Arc<Job>>,
 }
 
+impl Ledger {
+    pub(super) fn expire_picks(&mut self, now: Instant) -> usize {
+        let before = self.picks.len();
+        self.picks.retain(|_, pick| pick.expires > now);
+        before - self.picks.len()
+    }
+}
+
 struct Job {
     id: TransferId,
     binding: Binding,
@@ -148,7 +156,7 @@ impl State {
             return Err(denied());
         }
         let mut ledger = self.attachments.lock();
-        ledger.picks.retain(|_, pick| pick.expires > Instant::now());
+        ledger.expire_picks(Instant::now());
         let open = ledger.jobs.iter().filter(|job| !job.done());
         if open.clone().count() >= ACTIVE
             || open.filter(|job| job.binding.key == owner).count() >= limit as usize

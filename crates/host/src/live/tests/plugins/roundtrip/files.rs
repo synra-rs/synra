@@ -141,6 +141,27 @@ fn revoking_a_sender_aborts_inflight_and_prevents_reuse_after_reenable() -> Resu
 
 #[test]
 #[ignore = "requires the SDK guest built by scripts/roundtrip.ps1"]
+fn idle_maintenance_releases_an_unspent_approval_without_a_page() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (a, b, key, path) = prepare_file(&dir)?;
+    let file = a.approve_attachment(key.clone(), b.snapshot().local_id, &path)?;
+    let state = state(&a);
+    let now = Instant::now();
+    {
+        let mut ledger = state.attachments.lock();
+        assert_eq!(ledger.expire_picks(now), 0);
+        let expired = now + Duration::from_secs(120);
+        assert_eq!(ledger.expire_picks(expired), 1);
+        assert_eq!(ledger.expire_picks(expired), 0);
+    }
+    assert!(invoke(&a, &key, "sendFile", file.handle())?["error"].is_string());
+    assert!(b.snapshot().transfers.is_empty());
+    drop(file);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the SDK guest built by scripts/roundtrip.ps1"]
 fn scoped_device_grants_cannot_issue_a_file_handle_for_another_device() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (a, b) = hosts(&dir)?;

@@ -225,7 +225,9 @@ impl Selection {
         );
         let handle = RequestId::new();
         let mut ledger = state.attachments.lock();
-        ledger.picks.retain(|_, pick| pick.expires > Instant::now());
+        let now = Instant::now();
+        ensure!(pick.expires > now, "文件选择已过期");
+        ledger.expire_picks(now);
         ensure!(ledger.picks.len() < 16, "待处理的文件选择过多");
         ledger.picks.insert(handle, pick);
         Ok(ApprovedFile {

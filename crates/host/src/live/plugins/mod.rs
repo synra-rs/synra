@@ -18,6 +18,7 @@ pub use discovery::{Discovery, Listing};
 mod events;
 mod favorites;
 mod invoke;
+mod maintenance;
 mod management;
 mod packages;
 mod publishers;
@@ -152,7 +153,8 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
         }
     };
     publish(state, manager.catalog());
-    while let Some(command) = manager.audit.next(&manager.db, requests) {
+    let mut tick = async_io::Timer::after(maintenance::INTERVAL);
+    while let Some(command) = manager.next(state, requests, &mut tick) {
         if state.stop.is_cancelled() {
             break;
         }
