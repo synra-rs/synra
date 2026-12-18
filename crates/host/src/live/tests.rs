@@ -7,6 +7,8 @@ mod pointer;
 mod projection;
 mod saved;
 mod starter;
+#[cfg(windows)]
+mod targets;
 mod touchpad;
 mod transfers;
 

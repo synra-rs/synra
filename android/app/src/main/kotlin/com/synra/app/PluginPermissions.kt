@@ -25,13 +25,16 @@ private fun Identity(publisher: String, fingerprint: String?) {
 @Composable
 private fun Details(item: Permission) {
     Column {
-        Text(item.name, style = MaterialTheme.typography.labelLarge)
+        Text(item.description, style = MaterialTheme.typography.bodyMedium)
         val kind = when {
             !item.available -> "本机不可用"
             item.optional -> "可选"
             else -> "必需"
         }
-        Text(listOfNotNull(kind, item.reason).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("$kind · ${item.name}", style = MaterialTheme.typography.labelLarge)
+        item.reason?.let { note ->
+            Text("插件说明 · $note", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

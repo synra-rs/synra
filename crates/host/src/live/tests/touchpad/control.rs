@@ -23,6 +23,31 @@ const POINT: Contact = Contact {
     y: 30.,
 };
 
+#[cfg(windows)]
+pub(in crate::live::tests) fn remember_target(a: &Host, b: &Host) -> Result<PluginKey> {
+    a.emulate_controller(true)?;
+    let events = b.record_pointer()?;
+    let key = start(
+        a,
+        &[
+            "device:list",
+            "device:input",
+            "device:send:*",
+            "storage:local:read",
+            "storage:local:write",
+        ],
+    )?;
+    start(b, &["platform:control-pointer"])?;
+    let mut page = propose(a, b, &key)?;
+    let (link, pad) = accepted(&page, b, &events)?;
+    drag(&pad, &events)?;
+    page.suspend();
+    assert_eq!(link.renew(), PointerPhase::Ended);
+    assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Released);
+    wait_phase(b, PointerPhase::Ended);
+    Ok(key)
+}
+
 fn sender(a: &Host, b: &Host) -> Result<(PluginKey, Receiver<PointerEvent>)> {
     a.emulate_controller(true)?;
     let events = b.record_pointer()?;

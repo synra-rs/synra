@@ -9,14 +9,15 @@ use anyhow::Context;
 use smol::block_on;
 use std::time::Instant;
 
-fn start(host: &Host, keys: bool) -> Result<PluginKey> {
+pub(super) fn start(host: &Host, keys: bool) -> Result<PluginKey> {
     let path = std::env::var_os("SYNRA_HOTKEY_PACKAGE").context("run scripts/hotkey.ps1")?;
     install(host, std::path::Path::new(&path))?;
     enable(host, keys)
 }
 
 fn enable(host: &Host, keys: bool) -> Result<PluginKey> {
-    let installed = card(host, |c| !c.approved);
+    let is_hotkey = |c: &crate::PluginCard| c.key.id.as_str() == "@synra-plugin/hotkey";
+    let installed = card(host, |c| is_hotkey(c) && !c.approved);
     let grants = installed
         .capabilities
         .iter()
@@ -24,8 +25,8 @@ fn enable(host: &Host, keys: bool) -> Result<PluginKey> {
         .map(|c| c.name.clone())
         .collect();
     host.manage_plugin(Consent(installed.key, grants))?;
-    host.manage_plugin(Enable(card(host, |c| c.approved).key))?;
-    let running = card(host, |c| c.active || c.failure.is_some());
+    host.manage_plugin(Enable(card(host, |c| is_hotkey(c) && c.approved).key))?;
+    let running = card(host, |c| is_hotkey(c) && (c.active || c.failure.is_some()));
     assert!(running.active, "{:?}", running.failure);
     Ok(running.key)
 }

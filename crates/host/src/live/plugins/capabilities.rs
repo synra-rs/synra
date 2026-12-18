@@ -1,4 +1,5 @@
 //! Map manifest requests to capabilities that this native host can provide.
+mod description;
 use super::{PluginLibrary, State};
 use crate::ReviewAction;
 use synra_plugin_api::Manifest;

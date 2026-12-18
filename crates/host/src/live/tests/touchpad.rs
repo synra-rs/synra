@@ -9,6 +9,8 @@ use anyhow::Context;
 use smol::block_on;
 
 mod control;
+#[cfg(windows)]
+pub(super) use control::remember_target;
 
 fn start(host: &Host, grants: &[&str]) -> Result<PluginKey> {
     let path = std::env::var_os("SYNRA_TOUCHPAD_PACKAGE").context("run scripts/touchpad.ps1")?;

@@ -17,76 +17,7 @@ use synra_host::{PackageReview, PluginAction as Act, PluginCard, PluginLibrary};
 use super::*;
 
 fn ability(lang: synra_host::Language, ui: &Palette, cap: &synra_host::Capability) -> Div {
-    use synra_host::CapabilityKind::*;
-    let description = match cap.kind {
-        ReadLocal => lang.text("读取此插件的本地数据", "Read this plugin’s local data"),
-        WriteLocal => lang.text(
-            "写入和删除此插件的本地数据",
-            "Write and delete this plugin’s local data",
-        ),
-        LocalStorage => lang.text(
-            "读写此插件的本地数据",
-            "Read and write this plugin’s local data",
-        ),
-        Devices => lang.text(
-            "查看未屏蔽的已配对设备",
-            "View paired devices that are not blocked",
-        ),
-        Send => lang.text(
-            "与指定范围内的已配对设备通讯",
-            "Communicate with paired devices in the approved scope",
-        ),
-        Input => lang.text(
-            "在手机前台请求远端输入，需要两端确认",
-            "Request remote input from a foreground phone app. Both devices must confirm.",
-        ),
-        ReadSelection => lang.text(
-            "允许请求预览原窗口选区。你逐次确认后，插件能读取并发送该段文字。连接未加密。",
-            "Allow selection requests. Once approved, the plugin can read and send the previewed text over an unencrypted connection.",
-        ),
-        SimulateKeys => lang.text(
-            "允许请求固定快捷键。每次都需核对原窗口和按键，确认后会切回该窗口。",
-            "Review each preset shortcut and its original window before switching back and sending.",
-        ),
-        OpenApplication => lang.text(
-            "共享允许列表中的应用名称和编号，启动前需要本机确认。可在设置中管理列表。",
-            "Share registered app names and IDs. Launches require your approval. Manage the list in Settings.",
-        ),
-        OpenUrl => lang.text(
-            "允许已配对设备请求打开 HTTPS 链接，每次都需你查看网址并确认",
-            "Let paired devices request an HTTPS link. Review each address before opening.",
-        ),
-        WriteClipboard => lang.text(
-            "允许已配对设备请求写入本机剪贴板，每次都需你查看内容并确认",
-            "Let paired devices request a clipboard write. Review and approve each text first.",
-        ),
-        ControlPointer => lang.text(
-            "接收远端指针操作，每次连接仍需你在本机同意",
-            "Receive pointer input with your approval for each connection",
-        ),
-        SendFile => lang.text(
-            "发送你为指定设备选择的文件，或取消本插件的发送",
-            "Send files you select for a device or cancel this plugin’s transfers",
-        ),
-        ReadTransfer => lang.text(
-            "读取本插件的发送进度和结果",
-            "Read progress and results of this plugin’s transfers",
-        ),
-        Emit => lang.text(
-            "在本机发布此插件声明的事件",
-            "Publish events declared by this plugin on this device",
-        ),
-        Subscribe => lang.text(
-            "接收本机及已配对设备发来的匹配事件",
-            "Receive matching events from this device and paired devices",
-        ),
-        WatchDevices => lang.text(
-            "接收已配对设备的变化提醒，需要设备列表权限",
-            "Watch paired devices. Requires device list access.",
-        ),
-        Log => lang.text("记录插件日志元数据", "Record plugin log metadata"),
-        Unavailable => lang.text("当前宿主尚未提供此能力", "Unavailable on this host"),
-    };
+    let description = cap.description(lang);
     column()
         .min_w_0()
         .gap(px(4.))

@@ -12,6 +12,7 @@ pub struct ExtensionKey {
 #[derive(uniffi::Record)]
 pub struct Permission {
     pub name: String,
+    pub description: String,
     pub reason: Option<String>,
     pub optional: bool,
     pub available: bool,
@@ -62,6 +63,7 @@ fn permissions(caps: &[Capability]) -> Vec<Permission> {
     caps.iter()
         .map(|cap| Permission {
             name: cap.name.clone(),
+            description: cap.description(synra_host::Language::Chinese).into(),
             reason: cap.reason.clone(),
             optional: cap.optional,
             granted: cap.granted,

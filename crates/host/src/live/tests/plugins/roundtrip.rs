@@ -7,6 +7,7 @@ mod incoming;
 mod latency;
 mod notifications;
 mod protocol;
+mod scope;
 mod status;
 mod views;
 
