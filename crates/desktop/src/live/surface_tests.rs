@@ -10,6 +10,7 @@ fn shortcut_review(cx: &mut TestAppContext) {
 }
 
 mod lifecycle;
+mod packages;
 mod updates;
 
 use super::test_session::Session;

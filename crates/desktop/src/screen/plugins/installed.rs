@@ -43,7 +43,12 @@ impl Workspace {
             };
             return area
                 .child(ui.text(review.id.to_string()).truncate())
-                .child(ui.caption(kind));
+                .child(ui.caption(kind))
+                .child(ui.caption(if busy {
+                    lang.text("正在处理，请稍候…", "Working on your request…")
+                } else {
+                    lang.text("按 Esc 取消审核", "Esc to cancel review")
+                }));
         }
         if busy {
             return area

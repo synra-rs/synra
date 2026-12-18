@@ -114,6 +114,13 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
+        if self.page == Page::Plugins
+            && key.key == "escape"
+            && self.cancel_package_review(event.is_held, window, cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
         if self.page == Page::Plugins && self.plugin_search_key(event, window, cx) {
             cx.stop_propagation();
             return;

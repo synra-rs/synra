@@ -93,6 +93,7 @@ impl Workspace {
             .is_none_or(|old| !Arc::ptr_eq(&old.plugins, &snapshot.plugins))
         {
             self.follow_installed(&snapshot.plugins);
+            self.follow_package_review(&snapshot.plugins, cx);
         }
         self.follow_sources(&snapshot, cx);
         self.follow_profile(&snapshot, cx);

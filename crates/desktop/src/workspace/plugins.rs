@@ -12,7 +12,9 @@ mod discovery;
 mod download;
 mod file;
 mod observe;
+mod package;
 mod review;
+use package::Resolution;
 mod surface;
 mod sync;
 
@@ -40,6 +42,7 @@ pub(crate) struct Panel {
     pub error: Option<String>,
     picker: Option<Task<()>>,
     command: Option<Task<()>>,
+    resolved: Option<Resolution>,
 }
 
 impl Panel {
@@ -75,6 +78,7 @@ impl Panel {
 
     pub fn busy(&self) -> bool {
         self.command.is_some()
+            || self.resolved.is_some()
             || self.download.is_some()
             || self.picker.is_some()
             || self.planning.is_some()
@@ -132,27 +136,34 @@ impl Workspace {
         if self.plugins.busy() {
             return;
         }
-        if let PluginAction::Install(token) = action
-            && let Some(review) = self
-                .live
-                .snapshot
-                .as_ref()
-                .and_then(|s| s.plugins.review.as_ref())
-            && token == review.request
-        {
-            self.plugins.show_installed();
-            self.installed.reveal(review.id.to_string(), cx);
-        }
+        let resolution = match action {
+            PluginAction::Install(token) | PluginAction::Discard(token) => {
+                let Some(decision) =
+                    self.package_decision(token, matches!(action, PluginAction::Install(_)))
+                else {
+                    return;
+                };
+                Some(decision)
+            }
+            _ => None,
+        };
         let success = matches!(action, PluginAction::Reload(_)).then(|| {
             crate::language::language(cx)
                 .text("插件已重载", "Plugin reloaded")
                 .to_owned()
         });
+        let lang = crate::language::language(cx);
         self.plugin_job(
             move |host| {
+                let installing = matches!(action, PluginAction::Install(_));
                 let removing = matches!(action, PluginAction::Remove(_));
                 host.manage_plugin(action).map_err(|error| {
-                    if removing {
+                    if installing {
+                        anyhow::Error::msg(lang.text(
+                            "安装未完成。请核对来源、签名、版本和插件目录后重新审核。",
+                            "Installation did not finish. Check the source, signature, version and plugin folder, then review again.",
+                        ))
+                    } else if removing {
                         // The outer error distinguishes retryable failures from
                         // cleanup after a committed uninstall. Keep I/O details off the page.
                         anyhow::Error::msg(error.to_string())
@@ -162,6 +173,7 @@ impl Workspace {
                 })?;
                 Ok(success)
             },
+            resolution,
             cx,
         );
     }
@@ -201,6 +213,7 @@ impl Workspace {
     fn plugin_job(
         &mut self,
         run: impl FnOnce(&synra_host::Host) -> anyhow::Result<Option<String>> + Send + 'static,
+        resolution: Option<Resolution>,
         cx: &mut Context<Self>,
     ) {
         let Source::Live(_, slot) = &self.source else {
@@ -234,7 +247,12 @@ impl Workspace {
                     );
                 } else {
                     match result {
-                        Ok(notice) => this.plugins.notice = notice,
+                        Ok(notice) => {
+                            this.plugins.notice = notice;
+                            if let Some(decision) = resolution {
+                                this.package_resolved(decision, cx);
+                            }
+                        }
                         Err(error) => this.plugins.error = Some(format!("{error:#}")),
                     }
                 }

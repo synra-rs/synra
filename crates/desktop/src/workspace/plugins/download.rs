@@ -36,6 +36,7 @@ impl Workspace {
                     .map(|()| None)
                     .map_err(|_| anyhow::anyhow!(failure))
             },
+            None,
             cx,
         );
     }
