@@ -1,10 +1,9 @@
-use gpui::Context;
+use gpui::{AppContext, Context};
 use synra_host::{Activation, PageUpdate, PluginKey};
 
 use super::{Source, Workspace};
 
 impl Workspace {
-    #[cfg(any(windows, feature = "smoke"))]
     pub(crate) fn suspend_surface(&mut self, cx: &mut Context<Self>) {
         self.plugins.editors.clear();
         self.plugins.clear_sync();
@@ -17,7 +16,6 @@ impl Workspace {
         }
     }
 
-    #[cfg(any(windows, feature = "smoke"))]
     pub(crate) fn resume_surface(&mut self, cx: &mut Context<Self>) {
         // A confirmed transfer can still be unwinding after suspension.
         // Restore the publication even while that command keeps controls disabled.
@@ -33,9 +31,8 @@ impl Workspace {
         self.page == crate::workspace::Page::Plugins
             && self.palette.is_none()
             && !self.live.recovery.plugins_paused()
-            && !self.plugins.busy()
             && !self.plugins.discovering()
-            && self.plugins.surface.is_none()
+            && self.guest.is_none()
             && self.plugins.confirm.is_none()
             && self.plugins.draft.is_none()
             && self.plugins.inspection.is_none()
@@ -63,37 +60,72 @@ impl Workspace {
         let Source::Live(_, slot) = &self.source else {
             return;
         };
-        if !self.can_open_surface(&key) {
+        if self.plugins.busy() || !self.can_open_surface(&key) {
             return;
         }
+        let Some(snapshot) = &self.live.snapshot else {
+            return;
+        };
+        let Some(ticket) = crate::guest::Reservation::acquire(snapshot.epoch, &key, cx) else {
+            return;
+        };
         let slot = slot.clone();
         self.focus_page(window, cx);
         self.plugins.clear_draft();
         self.plugins.error = None;
         self.plugins.page_request = Some(cx.spawn(async move |weak, cx| {
             let result = match slot.get() {
-                Some(host) => host.open_plugin_page(key).await,
+                Some(host) => host.open_plugin_page(key.clone()).await,
                 None => Err(anyhow::anyhow!(
                     lang.text("宿主尚未启动", "Host has not started")
                 )),
             };
-            let _ = weak.update(cx, |this, cx| {
-                this.plugins.page_request = None;
-                match result {
-                    Ok(mut page)
-                        if this.can_open_surface(page.key()) && page.session().is_some() =>
-                    {
-                        if let Some(changes) = page.take_changes() {
-                            this.watch_surface(changes, cx);
-                        }
-                        this.plugins.editors.reconcile(Some(&page), cx);
-                        this.plugins.surface = Some(page);
-                    }
-                    Ok(_) => (), // Drop the lease if the selected plugin changed while opening.
-                    Err(error) => this.plugins.error = Some(error.to_string()),
+            let opening = weak.update(cx, |this, cx| {
+                if !this.can_open_surface(&key) {
+                    this.plugins.page_request = None;
+                    cx.notify();
+                    return None;
                 }
-                cx.notify();
+                match result {
+                    Ok(page) if page.session().is_some() => {
+                        let source = this.source.clone();
+                        let options = crate::guest::options(&key, cx);
+                        Some(cx.open_window(options, move |w, cx| {
+                            cx.new(|cx| Self::new_guest(source, ticket, page, w, cx))
+                        }))
+                    }
+                    failed => {
+                        this.plugins.page_request = None;
+                        this.plugins.error = Some(match failed {
+                            Err(error) => error.to_string(),
+                            Ok(_) => lang
+                                .text(
+                                    "插件页面已失效，请重新打开",
+                                    "Plugin page expired. Reopen it to continue.",
+                                )
+                                .into(),
+                        });
+                        cx.notify();
+                        None
+                    }
+                }
             });
+            if let Ok(Some(opening)) = opening {
+                let result = opening.await;
+                let _ = weak.update(cx, |this, cx| {
+                    this.plugins.page_request = None;
+                    if result.is_err() {
+                        this.plugins.error = Some(
+                            lang.text(
+                                "插件窗口打开失败，请重试。",
+                                "Could not open the plugin window. Try again.",
+                            )
+                            .into(),
+                        );
+                    }
+                    cx.notify();
+                });
+            }
         }));
         cx.notify();
     }
@@ -142,7 +174,7 @@ impl Workspace {
     }
 
     pub(crate) fn refresh_surface(&mut self, cx: &mut Context<Self>) {
-        if self.plugins.busy() {
+        if self.plugins.busy() || self.guest.as_ref().is_some_and(|guest| !guest.active) {
             return;
         }
         if let Some(page) = &mut self.plugins.surface {

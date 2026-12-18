@@ -14,14 +14,6 @@ use super::{
     packages,
 };
 
-fn find_card<'a>(library: &'a super::PluginLibrary, id: &str) -> Option<&'a super::PluginCard> {
-    let index = library
-        .installed
-        .binary_search_by(|p| p.key.id.as_str().cmp(id))
-        .ok()?;
-    library.installed.get(index)
-}
-
 impl Host {
     pub const UPDATE_INTERVAL: Duration = plugin_updates::POLL_INTERVAL;
 
@@ -61,7 +53,7 @@ impl Host {
                 break;
             }
             // Both catalog slices follow the store's ascending ID order.
-            let Some(card) = find_card(&current, &id) else {
+            let Some(card) = current.find_by_id(&id) else {
                 continue;
             };
             let order = |lib: &super::PluginLibrary| {
@@ -71,7 +63,7 @@ impl Host {
                     .map(|i| lib.checks[i].order)
             };
             if order(&initial) != order(&current)
-                || find_card(&initial, &id).is_none_or(|p| p.key != card.key)
+                || initial.find_by_id(&id).is_none_or(|p| p.key != card.key)
             {
                 continue;
             }

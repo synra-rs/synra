@@ -23,6 +23,15 @@ pub struct PluginLibrary {
 }
 
 impl PluginLibrary {
+    /// Catalog snapshots retain the database's plugin ID order.
+    pub fn find_by_id(&self, id: &str) -> Option<&PluginCard> {
+        let index = self
+            .installed
+            .binary_search_by(|card| card.key.id.as_str().cmp(id))
+            .ok()?;
+        self.installed.get(index)
+    }
+
     /// A stale review remains visible for cancellation but cannot be confirmed.
     pub fn review_is_current(&self, request: RequestId) -> bool {
         let Some(review) = self.review.as_ref().filter(|r| r.request == request) else {

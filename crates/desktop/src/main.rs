@@ -5,6 +5,7 @@
 
 mod art;
 mod diagnostics;
+mod guest;
 mod language;
 use language::localized;
 mod live;
@@ -107,6 +108,7 @@ fn run() -> Result<()> {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx| {
+            guest::track_closures(cx);
             cx.set_global(language::Current(preferences.0.language()));
             cx.set_global(preferences);
             cx.set_global(synra_ui::InputMessages {

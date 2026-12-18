@@ -17,6 +17,22 @@ mod surface;
 mod sync;
 mod template;
 
+fn guest(cx: &mut AsyncApp) -> Result<WindowHandle<Workspace>> {
+    cx.update(|cx| crate::guest::only_guest(cx))
+        .ok_or_else(|| anyhow::anyhow!("missing native plugin window"))
+}
+
+async fn prepare_guest(cx: &mut AsyncApp) -> Result<WindowHandle<Workspace>> {
+    let handle = guest(cx)?;
+    super::prepare(handle, cx).await?;
+    // Hidden test windows have no OS focus. Drive the same activation
+    // callback used by a visible window and wait for its authorized read.
+    handle.update(cx, |v, _, cx| v.guest_activity(true, cx))?;
+    ready(handle, cx, "activate plugin window", |_| true).await?;
+    gpui::AnyWindowHandle::from(handle).update(cx, |_, w, cx| w.draw(cx).clear(cx))?;
+    Ok(handle)
+}
+
 async fn ready(
     view: WindowHandle<Workspace>,
     cx: &mut AsyncApp,
@@ -49,6 +65,13 @@ pub(super) async fn run(
     // Walk the sidebar by its list focus, independent of filters and plugin count.
     // Each scenario counts only the controls in the right pane.
     let click = |cx: &mut AsyncApp, steps: usize| {
+        if let Some(window) = cx.update(|cx| crate::guest::only_guest(cx)) {
+            window.update(cx, |v, w, cx| v.focus_page(w, cx))?;
+            for _ in 0..steps {
+                key(cx, "tab")?;
+            }
+            return key(cx, "enter");
+        }
         let installed = view.read_with(cx, |v, _| {
             v.page == Page::Plugins
                 && v.live
@@ -91,7 +114,7 @@ pub(super) async fn run(
         starter::run(view, path.into(), peer, cx, &draw, &click, &key).await?;
     }
     if let Some(path) = std::env::var_os("SYNRA_HOTKEY_PACKAGE") {
-        hotkey::run(view, path.into(), peer, cx, &draw, &click, &key).await?;
+        hotkey::run(view, path.into(), peer, cx, &draw, &click).await?;
     }
     if let Some(path) = std::env::var_os("SYNRA_NATIVE_TEMPLATE_PACKAGE") {
         template::run(view, path.into(), cx, &draw, &click, &key).await?;

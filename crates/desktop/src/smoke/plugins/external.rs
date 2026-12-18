@@ -147,6 +147,7 @@ pub(super) async fn remove_peer(
 }
 
 pub(super) async fn remove(view: WindowHandle<Workspace>, cx: &mut AsyncApp) -> Result<()> {
+    let retiring = cx.update(|cx| crate::guest::only_guest(cx));
     manage(view, cx, PluginAction::Revoke(current(view, cx)?.key))?;
     ready(view, cx, "plugin revoke", |p| {
         p.installed
@@ -154,6 +155,18 @@ pub(super) async fn remove(view: WindowHandle<Workspace>, cx: &mut AsyncApp) -> 
             .is_some_and(|c| !c.active && !c.approved)
     })
     .await?;
+    if let Some(window) = retiring {
+        for _ in 0..100 {
+            if guest(cx).is_err() {
+                break;
+            }
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(10))
+                .await;
+        }
+        ensure!(guest(cx).is_err() && window.read_with(cx, |_, _| ()).is_err());
+        println!("OK: revocation destroyed the native plugin window before uninstall");
+    }
     manage(view, cx, PluginAction::Remove(current(view, cx)?.key))?;
     ready(view, cx, "plugin uninstall", |p| p.installed.is_empty()).await?;
 

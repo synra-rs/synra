@@ -10,7 +10,6 @@ pub(super) async fn run(
     cx: &mut AsyncApp,
     draw: impl Fn(&mut AsyncApp, &str) -> Result<()>,
     click: impl Fn(&mut AsyncApp, usize) -> Result<()>,
-    key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
     let crate::Source::Live(_, slot) = view.read_with(cx, |v, _| v.source.clone())? else {
         anyhow::bail!("requires a loopback pair");
@@ -19,6 +18,8 @@ pub(super) async fn run(
     host.emulate_controller(true)?;
     peer.record_simulated_keys()?;
     external::open(view, package, peer, true, cx, &draw, &click).await?;
+    let main = view;
+    let view = prepare_guest(cx).await?;
     draw(cx, "hotkey-computers.png")?;
     click(cx, 3)?;
     ready(view, cx, "Hotkey selection", |_| true).await?;
@@ -43,9 +44,9 @@ pub(super) async fn run(
         && !has_text(v, 2, "权限"))?);
     draw(cx, "hotkey-saved.png")?;
     ensure!(peer.simulated_keys()?.len() == 1);
-    key(cx, "escape")?;
-    external::remove_peer(view, peer, cx).await?;
-    external::remove(view, cx).await?;
+    // Revoke from the management window with the guest still open.
+    external::remove(main, cx).await?;
+    external::remove_peer(main, peer, cx).await?;
     host.emulate_controller(false)?;
     println!("OK: Hotkey grid, one recorded shortcut, live reply, layout and cleanup");
     Ok(())

@@ -1,6 +1,6 @@
 //! Delayed clicks from an old detail pane must not replace a live guest.
 use super::test_session::Session;
-use crate::{model::search::Target, workspace::Page};
+use crate::{Workspace, guest::Reservation, model::search::Target, workspace::Page};
 use gpui::TestAppContext;
 use std::{
     path::PathBuf,
@@ -77,45 +77,63 @@ fn duplicate_open_preserves_the_current_wasm_publication(cx: &mut TestAppContext
     let key = install(&session, package, cx);
     let window = session.window;
     // The real plugin worker must not wake GPUI's single-thread test scheduler.
-    // Receive its publication here and hand it to the same workspace as a user click.
+    // Prepare the first publication synchronously. Open the real window root afterwards.
     let host = session.slot.get().unwrap();
     let mut guest = futures_lite::future::block_on(host.open_plugin_page(key.clone())).unwrap();
     let click = guest.session().unwrap().activation(4).unwrap();
     let update = futures_lite::future::block_on(guest.activate(&click).unwrap());
     guest.apply(update).unwrap();
-    window
-        .update(cx, |view, w, cx| {
-            view.plugins.surface = Some(guest);
+    let epoch = host.snapshot().epoch;
+    let source = window.read_with(cx, |view, _| view.source.clone()).unwrap();
+    let ticket = cx.update(|cx| {
+        crate::guest::track_closures(cx);
+        let ticket = Reservation::acquire(epoch, &key, cx).unwrap();
+        assert!(Reservation::acquire(epoch, &key, cx).is_none());
+        ticket
+    });
+    let retained = ticket.clone();
+    let plugin = cx.add_window(|w, cx| Workspace::new_guest(source, ticket, guest, w, cx));
+    let click = plugin
+        .read_with(cx, |view, _| {
             let page = view.plugins.surface.as_ref().unwrap().session().unwrap();
-            let click = page.activation(4).unwrap();
             assert_eq!(
                 page.view().unwrap().component(3),
                 Some(&synra_host::view::Component::Status("已点击 1 次".into()))
             );
+            page.activation(4).unwrap()
+        })
+        .unwrap();
+    window
+        .update(cx, |view, w, cx| {
             view.open_surface(key.clone(), w, cx);
-            assert!(!view.plugins.busy());
-            assert!(
-                view.plugins
-                    .surface
-                    .as_ref()
-                    .unwrap()
-                    .session()
-                    .unwrap()
-                    .accepts(&click)
-            );
-            view.plugins.clear_draft();
+            assert!(!view.plugins.busy() && view.plugins.surface.is_none());
+        })
+        .unwrap();
+    plugin
+        .update(cx, |view, w, _| {
+            let page = view.plugins.surface.as_ref().unwrap().session().unwrap();
+            assert!(page.accepts(&click));
+            w.remove_window();
+        })
+        .unwrap();
+    cx.run_until_parked();
+    // A delayed observer still holds the old ticket. Closure must release the slot anyway.
+    assert_eq!(retained.window().unwrap().window_id(), plugin.window_id());
+    window
+        .update(cx, |view, w, cx| {
             // Two rapid opens followed by navigation, before GPUI polls the request.
             view.open_surface(key.clone(), w, cx);
             view.open_surface(key.clone(), w, cx);
             assert!(view.plugins.busy());
             view.navigate(Page::Home, w, cx);
-            view.open_surface(key, w, cx);
+            view.open_surface(key.clone(), w, cx);
             assert!(!view.plugins.busy());
         })
         .unwrap();
     cx.run_until_parked();
     window
-        .update(cx, |view, _, _| {
+        .update(cx, |view, _, cx| {
+            assert!(Reservation::acquire(epoch, &key, cx).is_some());
             assert!(view.plugins.surface.is_none() && !view.plugins.busy());
         })
         .unwrap();

@@ -70,13 +70,14 @@ pub(super) async fn run(
         // Revoke key, trust key, then open.
         click(cx, 3)?;
         ready(view, cx, "open native template", |_| true).await?;
-        check(view, cx, granted, 0)?;
+        let window = prepare_guest(cx).await?;
+        check(window, cx, granted, 0)?;
         click(cx, 3)?;
-        ready(view, cx, "increment template", |_| true).await?;
-        check(view, cx, granted, 1)?;
+        ready(window, cx, "increment template", |_| true).await?;
+        check(window, cx, granted, 1)?;
         click(cx, 1)?;
-        ready(view, cx, "reread template", |_| true).await?;
-        check(view, cx, granted, 1)?;
+        ready(window, cx, "reread template", |_| true).await?;
+        check(window, cx, granted, 1)?;
         draw(
             cx,
             if granted {

@@ -7,7 +7,7 @@ use synra_host::{PageChanges, PageUpdate};
 use super::Workspace;
 
 impl Workspace {
-    pub(super) fn watch_surface(&mut self, changes: PageChanges, cx: &mut Context<Self>) {
+    pub(crate) fn watch_surface(&mut self, changes: PageChanges, cx: &mut Context<Self>) {
         self.plugins.page_watch = Some(cx.spawn(async move |weak, cx| {
             while changes.changed().await {
                 // Sample bursts at most ten times a second. Keep the next hint if it
@@ -81,16 +81,7 @@ impl Workspace {
             .as_ref()
             .is_some_and(|page| changes.belongs_to(page) && page.session().is_none())
         {
-            self.plugins.clear_draft();
-            self.plugins.error = Some(
-                crate::language::language(cx)
-                    .text(
-                        "插件页面已失效，请重新打开",
-                        "Plugin page expired. Reopen it to continue.",
-                    )
-                    .into(),
-            );
-            cx.notify();
+            self.retire_guest(cx);
         }
     }
 }

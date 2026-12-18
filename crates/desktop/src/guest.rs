@@ -1,0 +1,187 @@
+//! Each native plugin window owns one verified foreground page. Nothing here
+//! starts the host, schedules maintenance or consumes the main window's prompts.
+mod registry;
+#[cfg(feature = "smoke")]
+pub(crate) use registry::only_guest;
+pub(crate) use registry::{Reservation, track_closures};
+
+use gpui::{Context, KeyDownEvent, Window};
+use std::{rc::Rc, sync::Arc};
+use synra_host::{PluginPage, Snapshot};
+
+use crate::{Source, Workspace, workspace::Page};
+
+pub(crate) struct Guest {
+    ticket: Rc<Reservation>,
+    pub active: bool,
+    pub picking: bool,
+}
+
+fn capturing() -> bool {
+    cfg!(feature = "smoke") && std::env::var_os("SYNRA_SMOKE_DIR").is_some()
+}
+
+pub(crate) fn options(key: &synra_host::PluginKey, cx: &gpui::App) -> gpui::WindowOptions {
+    let mut options = crate::settings(capturing(), cx);
+    if let Some(bar) = &mut options.titlebar {
+        bar.title = Some(format!("Synra · {}", key.id).into());
+    }
+    options
+}
+
+impl Workspace {
+    pub(crate) fn new_guest(
+        source: Source,
+        ticket: Rc<Reservation>,
+        mut page: PluginPage,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        ticket.bind(window);
+        let mut root = Self::shell(source, Page::Plugins, cx);
+        root.guest = Some(Guest {
+            ticket,
+            active: true,
+            picking: false,
+        });
+        root.focus_page(window, cx);
+        root.observe_appearance(window, cx);
+        if let Some(changes) = page.take_changes() {
+            root.watch_surface(changes, cx);
+        }
+        root.plugins.editors.reconcile(Some(&page), cx);
+        root.plugins.surface = Some(page);
+        if let Source::Live(_, slot) = &root.source
+            && let Some(host) = slot.get()
+        {
+            let updates = host.subscribe();
+            root.live.snapshot = Some(host.snapshot());
+            root.listen_guest(updates, cx);
+        }
+        cx.observe_window_activation(window, |view, window, cx| {
+            view.guest_activity(
+                window.is_window_active() && window.visibility().is_visible(),
+                cx,
+            );
+        })
+        .detach();
+        cx.observe_window_visibility(window, |view, visibility, window, cx| {
+            view.guest_activity(visibility.is_visible() && window.is_window_active(), cx);
+        })
+        .detach();
+        if root.guest_binding().is_none() {
+            root.retire_guest(cx);
+        }
+        root
+    }
+
+    pub(crate) fn guest_activity(&mut self, active: bool, cx: &mut Context<Self>) {
+        let Some(guest) = &mut self.guest else { return };
+        if guest.active == active {
+            return;
+        }
+        guest.active = active;
+        // A host-owned picker temporarily takes OS focus. Its activation
+        // was already consumed and its result still needs explicit approval.
+        if !guest.picking {
+            if active {
+                self.resume_surface(cx);
+            } else {
+                self.suspend_surface(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn guest_binding(
+        &self,
+    ) -> Option<(&Snapshot, &synra_host::PluginCard, &synra_host::ViewSession)> {
+        let guest = self.guest.as_ref()?;
+        let page = self.plugins.surface.as_ref()?;
+        let snapshot = self.live.snapshot.as_deref()?;
+        if guest.ticket.epoch != snapshot.epoch
+            || guest.ticket.key != *page.key()
+            || !snapshot.plugins.ready
+        {
+            return None;
+        }
+        let session = page.session()?;
+        let card = snapshot.plugins.find_by_id(page.key().id.as_str())?;
+        (card.key == *page.key() && card.active && card.has_view)
+            .then_some((snapshot, card, session))
+    }
+
+    pub(crate) fn guest_snapshot(
+        &mut self,
+        snapshot: Arc<Snapshot>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(old) = self.live.snapshot.as_ref() else {
+            return false;
+        };
+        if old.epoch != snapshot.epoch {
+            return false;
+        }
+        if snapshot.revision <= old.revision {
+            return true;
+        }
+        let devices_changed = old.devices_revision != snapshot.devices_revision;
+        let catalog_changed = !Arc::ptr_eq(&old.plugins, &snapshot.plugins);
+        self.live.snapshot = Some(snapshot);
+        if catalog_changed && self.guest_binding().is_none() {
+            return false;
+        }
+        if devices_changed && (self.plugins.file.is_some() || self.plugins.sync.is_some()) {
+            cx.notify();
+        }
+        true
+    }
+
+    pub(crate) fn retire_guest(&mut self, cx: &mut Context<Self>) {
+        let Some(guest) = &self.guest else { return };
+        self.plugins.clear_draft();
+        if let Some(handle) = guest.ticket.window() {
+            gpui::App::defer(cx, move |cx| {
+                let _ = handle.update(cx, |_, w, _| w.remove_window());
+            });
+        }
+    }
+
+    pub(crate) fn close_guest(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.plugins.clear_draft();
+        window.remove_window();
+        cx.notify();
+    }
+
+    pub(crate) fn guest_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.guest.as_ref().is_none_or(|guest| !guest.active)
+            || self.plugins.editors.composing(window, cx)
+        {
+            return;
+        }
+        let key = &event.keystroke;
+        match key.key.as_str() {
+            "escape" if event.is_held => (),
+            "escape" if self.plugins.choosing.is_some() => {
+                self.focus_page(window, cx);
+                self.cancel_sync(cx);
+            }
+            "escape" => {
+                if let Some(file) = &self.plugins.file {
+                    self.resolve_file(file.id, false, window, cx);
+                } else {
+                    self.close_guest(window, cx);
+                }
+            }
+            "tab" if key.modifiers.shift => window.focus_prev(cx),
+            "tab" => window.focus_next(cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+}

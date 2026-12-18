@@ -153,18 +153,8 @@ impl Workspace {
                 self.focus_page(window, cx);
                 self.cancel_sync(cx);
             }
-            "escape" if self.page == Page::Plugins && self.plugins.file.is_some() => {
-                if let Some(file) = &self.plugins.file {
-                    self.resolve_file(file.id, false, window, cx);
-                }
-            }
             "escape" if self.page == Page::Plugins => {
-                if self.plugins.surface.is_some() {
-                    self.plugins.error = None;
-                }
-                let editing = self.plugins.draft.is_some()
-                    || self.plugins.confirm.is_some()
-                    || self.plugins.surface.is_some();
+                let editing = self.plugins.draft.is_some() || self.plugins.confirm.is_some();
                 self.plugins.clear_draft();
                 if editing || !self.return_to_plugins(window, cx) {
                     self.focus_page(window, cx);

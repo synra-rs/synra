@@ -50,9 +50,13 @@ async fn choose(
 impl Workspace {
     pub(super) fn choose_attachment(&mut self, request: FileRequest, cx: &mut Context<Self>) {
         self.plugins.error = None;
+        if let Some(guest) = &mut self.guest {
+            guest.picking = true;
+        }
         #[cfg(feature = "smoke")]
         let fixture = self.plugins.smoke_selection.take();
         self.plugins.page_request = Some(cx.spawn(async move |weak, cx| {
+            // A file request has already consumed this activation.
             let choice = choose(
                 cx,
                 request,
@@ -62,6 +66,15 @@ impl Workspace {
             .await;
             let _ = weak.update(cx, |this, cx| {
                 this.plugins.page_request = None;
+                if let Some(guest) = &mut this.guest {
+                    guest.picking = false;
+                    // A dismissed picker must not revive a hidden page. A
+                    // valid selection stays inert until the user confirms.
+                    if !guest.active && !matches!(choice, Ok(Some(_))) {
+                        this.suspend_surface(cx);
+                        return;
+                    }
+                }
                 match choice {
                     Ok(Some(file)) => this.review_attachment(file, cx),
                     Ok(None) => this.refresh_surface(cx),

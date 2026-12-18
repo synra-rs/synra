@@ -107,7 +107,8 @@ pub(super) async fn launch(
     click(cx, 5)?;
     ready(view, cx, "open pinned guest", |_| true).await?;
     ensure!(view.read_with(cx, |v, _| v.page == Page::Plugins
-        && v.plugins.surface.is_some())?);
+        && v.plugins.surface.is_none())?);
+    ensure!(guest(cx)?.read_with(cx, |v, _| v.guest_binding().is_some())?);
     Ok(())
 }
 

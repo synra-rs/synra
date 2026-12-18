@@ -9,6 +9,7 @@ mod installed;
 mod permissions;
 mod surface;
 mod sync;
+mod window;
 
 use gpui::Stateful;
 use synra_host::{PackageReview, PluginAction as Act, PluginCard, PluginLibrary};
@@ -170,22 +171,6 @@ impl Workspace {
                 && panel.key == card.key
             {
                 area = area.child(audit::report(panel, card, cx));
-            } else if let Some(page) = &self.plugins.surface
-                && card.key == *page.key()
-                && card.active
-                && let Some(session) = page.session()
-            {
-                area = area.child(if let Some(choice) = &self.plugins.file {
-                    file::confirmation(
-                        card,
-                        choice.id,
-                        &choice.value,
-                        self.can_send_to(choice.value.peer()),
-                        cx,
-                    )
-                } else {
-                    self.surface(card, session, cx)
-                });
             } else {
                 area = area.child(self.plugin_detail(card, cx));
             }

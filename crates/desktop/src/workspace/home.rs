@@ -31,9 +31,8 @@ impl Workspace {
         }
         let Some(card) = current
             .plugins
-            .installed
-            .iter()
-            .find(|p| p.key == *key && p.favorite && p.has_view)
+            .find_by_id(key.id.as_str())
+            .filter(|p| p.key == *key && p.favorite && p.has_view)
         else {
             return;
         };

@@ -65,6 +65,9 @@ pub(super) async fn run(
             click(cx, 1)?;
             ready(view, cx, "open view", |_| true).await?;
         }
+        let main = view;
+        let view = prepare_guest(cx).await?;
+        ensure!(view.window_id() != main.window_id());
         let check = |cx: &AsyncApp, count| -> Result<()> {
             let expected = Component::Status(format!("已点击 {count} 次").into());
             ensure!(
@@ -87,28 +90,61 @@ pub(super) async fn run(
             click(cx, 3)?;
             ready(view, cx, "activate view button", |_| true).await?;
             check(cx, 1)?;
+            let current_key = current(cx)?.key;
+            main.update(cx, |v, w, cx| v.open_surface(current_key, w, cx))?;
+            ensure!(guest(cx)?.window_id() == view.window_id());
+            ensure!(!main.read_with(cx, |v, _| v.plugins.busy())?);
+            check(cx, 1)?;
             draw(cx, "view-clicked.png")?;
             file::run(view, peer, cx, &draw, &click, &key).await?;
             check(cx, 1)?;
             sync::run(view, peer, cx, &draw, &click, &key).await?;
             check(cx, 1)?;
-            view.update(cx, |v, _, cx| v.suspend_surface(cx))?;
+            #[cfg(windows)]
+            main.update(cx, |v, _, cx| {
+                v.set_host_visible(false, cx);
+                v.set_host_visible(true, cx);
+            })?;
+            check(cx, 1)?;
+            let old = view.read_with(cx, |v, _| {
+                v.plugins
+                    .surface
+                    .as_ref()
+                    .unwrap()
+                    .session()
+                    .unwrap()
+                    .activation(4)
+                    .unwrap()
+            })?;
+            view.update(cx, |v, _, cx| v.guest_activity(false, cx))?;
             ensure!(
                 view.read_with(cx, |v, _| v.plugins.surface.as_ref().is_some_and(
                     |page| page.suspended() && page.session().unwrap().view().is_none()
                 ))?
             );
-            view.update(cx, |v, _, cx| v.resume_surface(cx))?;
+            view.update(cx, |v, _, cx| v.guest_activity(true, cx))?;
             ready(view, cx, "resume view", |_| true).await?;
             check(cx, 1)?;
-            println!("OK: resuming the cleared page reads state from the same guest");
+            ensure!(view.read_with(cx, |v, _| {
+                !v.plugins
+                    .surface
+                    .as_ref()
+                    .unwrap()
+                    .session()
+                    .unwrap()
+                    .accepts(&old)
+            })?);
+            println!(
+                "OK: duplicate open reuses one native window, resume invalidates old controls"
+            );
         } else {
             forget_target(view, peer.snapshot().local_id, cx).await?;
             check(cx, 0)?;
             draw(cx, "view-unpaired.png")?;
         }
         key(cx, "escape")?;
-        ensure!(view.read_with(cx, |v, _| v.plugins.surface.is_none())?);
+        ensure!(guest(cx).is_err());
+        ensure!(view.read_with(cx, |_, _| ()).is_err());
         draw(cx, "view-closed.png")?;
     }
     audit::check(view, cx, &draw, &click, &key).await?;

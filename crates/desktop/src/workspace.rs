@@ -44,6 +44,7 @@ impl Drop for Pending {
 }
 
 pub struct Workspace {
+    pub(crate) guest: Option<crate::guest::Guest>,
     pub(super) page: Page,
     pub(super) palette: Option<search::Palette>,
     pub(super) search_notice: Option<&'static str>,
@@ -86,6 +87,21 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn new(source: Source, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let page = if matches!(source, Source::Live(..)) {
+            Page::Home
+        } else {
+            Page::Devices
+        };
+        let mut view = Self::shell(source, page, cx);
+        view.observe_appearance(window, cx);
+        view.focus_page(window, cx);
+        view.refresh(cx);
+        #[cfg(windows)]
+        view.refresh_open(cx);
+        view
+    }
+
+    pub(crate) fn shell(source: Source, page: Page, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| {
             TextField::search(
                 crate::language::search_label(crate::language::language(cx)),
@@ -97,12 +113,8 @@ impl Workspace {
             this.show_selection();
             cx.notify();
         });
-        let page = if matches!(source, Source::Live(..)) {
-            Page::Home
-        } else {
-            Page::Devices
-        };
-        let mut view = Self {
+        Self {
+            guest: None,
             #[cfg(windows)]
             system: Default::default(),
             #[cfg(windows)]
@@ -141,13 +153,7 @@ impl Workspace {
             preview: None,
             pending: None,
             _query: query,
-        };
-        view.observe_appearance(window, cx);
-        view.focus_page(window, cx);
-        view.refresh(cx);
-        #[cfg(windows)]
-        view.refresh_open(cx);
-        view
+        }
     }
 
     pub(super) fn loading(&self) -> bool {

@@ -78,12 +78,7 @@ pub fn source(capture: bool) -> Result<(crate::Source, Option<std::sync::Arc<tem
     Ok((source, Some(std::sync::Arc::new(dir))))
 }
 
-pub async fn run(
-    handle: WindowHandle<Workspace>,
-    path: PathBuf,
-    fixture: Option<&tempfile::TempDir>,
-    cx: &mut AsyncApp,
-) -> Result<()> {
+async fn prepare(handle: WindowHandle<Workspace>, cx: &mut AsyncApp) -> Result<()> {
     let window = AnyWindowHandle::from(handle);
     // A hidden Win32 window defers its initial placement until shown.
     window.update(cx, |_, w, _| w.resize(size(px(1040.), px(720.))))?;
@@ -94,15 +89,27 @@ pub async fn run(
                 viewport.width >= px(860.) && viewport.height >= px(600.)
             })?
         {
-            break;
+            return Ok(());
         }
         cx.background_executor()
             .timer(Duration::from_millis(10))
             .await;
     }
+    anyhow::bail!("timed out preparing the hidden viewport")
+}
+
+pub async fn run(
+    handle: WindowHandle<Workspace>,
+    path: PathBuf,
+    fixture: Option<&tempfile::TempDir>,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    prepare(handle, cx).await?;
     std::fs::create_dir_all(&path)?;
     let draw = |cx: &mut AsyncApp, name: &str| -> Result<()> {
-        let image = window.update(cx, |_, w, cx| {
+        let guest = cx.update(|cx| crate::guest::only_guest(cx));
+        let target = AnyWindowHandle::from(guest.unwrap_or(handle));
+        let image = target.update(cx, |_, w, cx| {
             w.draw(cx).clear(cx);
             w.render_to_image()
         })??;
@@ -112,7 +119,9 @@ pub async fn run(
             image.dimensions()
         );
         let ui = cx.update(|cx| synra_ui::palette::current(cx));
-        let colors = if handle.read_with(cx, |v, _| v.live.confirm.is_some())? {
+        let colors = if guest.is_some() {
+            [ui.surface, ui.screen]
+        } else if handle.read_with(cx, |v, _| v.live.confirm.is_some())? {
             [ui.surface, ui.selected]
         } else {
             [ui.screen, ui.primary_deep]
@@ -128,7 +137,13 @@ pub async fn run(
         Ok(())
     };
     let key = |cx: &mut AsyncApp, name: &'static str| -> Result<()> {
-        window.update(cx, |_, w, cx| {
+        let target = |cx: &mut AsyncApp| {
+            AnyWindowHandle::from(
+                cx.update(|cx| crate::guest::only_guest(cx))
+                    .unwrap_or(handle),
+            )
+        };
+        target(cx).update(cx, |_, w, cx| {
             let keystroke = Keystroke::parse(name).unwrap();
             w.dispatch_keystroke(keystroke.clone(), cx);
             w.dispatch_event(
@@ -136,7 +151,8 @@ pub async fn run(
                 cx,
             );
         })?;
-        window.update(cx, |_, w, cx| w.draw(cx).clear(cx))?;
+        // Escape may have destroyed the original window.
+        target(cx).update(cx, |_, w, cx| w.draw(cx).clear(cx))?;
         Ok(())
     };
     if let Some(dir) = fixture {

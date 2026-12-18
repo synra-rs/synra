@@ -32,6 +32,21 @@ pub(super) struct Live {
 }
 
 impl Workspace {
+    pub(crate) fn listen_guest(
+        &mut self,
+        updates: synra_host::Subscription,
+        cx: &mut Context<Self>,
+    ) {
+        self.live.subscription = Some(cx.spawn(async move |weak, cx| {
+            updates::receive(updates, |snapshot| {
+                weak.update(cx, |view, cx| view.guest_snapshot(snapshot, cx))
+                    .unwrap_or(false)
+            })
+            .await;
+            let _ = weak.update(cx, |view, cx| view.retire_guest(cx));
+        }));
+    }
+
     pub(super) fn command_pending(&self) -> bool {
         self.live.command.is_some()
     }

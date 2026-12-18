@@ -206,6 +206,9 @@ impl Render for Workspace {
                 .bg(rgb(ui.screen))
                 .child(ui.caption(lang.text("正在关闭设备服务…", "Stopping device services…")));
         }
+        if self.guest.is_some() {
+            return self.guest_window(cx);
+        }
         self.follow_device_focus(window, cx);
         if self.palette.is_some() && !self.can_search() {
             self.close_palette(window, cx);

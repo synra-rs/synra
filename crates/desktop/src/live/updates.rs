@@ -27,11 +27,9 @@ impl Workspace {
         self.live.hidden = !visible;
         self.show_diagnostics(visible, cx);
         if visible {
-            self.resume_surface(cx);
             cx.notify();
         } else {
             self.stop_remote_pointer(cx);
-            self.suspend_surface(cx);
         }
     }
 
@@ -76,16 +74,6 @@ impl Workspace {
             self.live.pointer_review = None;
         }
         self.follow_devices(&snapshot);
-        if let Some(page) = &self.plugins.surface
-            && (page.session().is_none()
-                || !snapshot
-                    .plugins
-                    .installed
-                    .iter()
-                    .any(|card| card.active && &card.key == page.key()))
-        {
-            self.plugins.clear_draft();
-        }
         if self.settings.publishers.is_none()
             && matches!(self.plugins.confirm, Some(synra_host::PluginAction::Publisher(request, ..))
                 if request != snapshot.plugins.publisher_request)

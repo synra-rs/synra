@@ -16,6 +16,8 @@ pub(super) async fn run(
     key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
     external::open(view, package, peer, false, cx, &draw, &click).await?;
+    let main = view;
+    let view = prepare_guest(cx).await?;
     draw(cx, "starter-computers.png")?;
     click(cx, 3)?;
     ready(view, cx, "Starter selection", |_| true).await?;
@@ -61,7 +63,7 @@ pub(super) async fn run(
     draw(cx, "starter-timeout.png")?;
     println!("OK: Starter deadline restored the page with the peer plugin removed");
     key(cx, "escape")?;
-    external::remove(view, cx).await?;
+    external::remove(main, cx).await?;
     println!(
         "OK: two Starter guests, keyboard selection, live result, refused platform and cleanup"
     );

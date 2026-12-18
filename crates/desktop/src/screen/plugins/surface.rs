@@ -60,14 +60,11 @@ impl Workspace {
                     .child(
                         ui.button(
                             "close-view",
-                            lang.text("返回详情", "Back to details"),
+                            lang.text("关闭", "Close"),
                             ButtonStyle::Selected,
                         )
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.plugins.clear_draft();
-                            this.plugins.error = None;
-                            this.focus_page(window, cx);
-                            cx.notify();
+                            this.close_guest(window, cx);
                         })),
                     ),
             )

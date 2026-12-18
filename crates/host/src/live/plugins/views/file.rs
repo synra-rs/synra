@@ -48,6 +48,7 @@ impl PluginPage {
             return Ok(None);
         };
         self.session.take_activation(event).context("按钮已失效")?;
+        self.lease.stop_input();
         let ticket = self.picking.insert(Arc::new(()));
         Ok(Some(FileRequest {
             click: Click {
