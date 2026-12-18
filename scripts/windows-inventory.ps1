@@ -9,6 +9,18 @@ function Get-SynraDesktopGraph([string]$Edges) {
     } | Sort-Object -CaseSensitive -Unique
 }
 
+function Get-SynraPackageIndex([string[]]$Packages, [object[]]$Metadata) {
+    $selected = [Collections.Generic.HashSet[string]]::new($Packages)
+    $index = [Collections.Generic.Dictionary[string,object]]::new()
+    foreach ($package in $Metadata) {
+        $key = "$($package.name) v$($package.version)"
+        if (!$selected.Contains($key)) { continue }
+        if ($index.ContainsKey($key)) { throw "Ambiguous package sources for $key" }
+        $index.Add($key, $package)
+    }
+    $index
+}
+
 function Get-SynraDesktopInventory {
     param(
         [Parameter(Mandatory)][string[]]$Packages,
@@ -19,14 +31,7 @@ function Get-SynraDesktopInventory {
     $selected = [Collections.Generic.HashSet[string]]::new($Packages)
     $regular = [Collections.Generic.HashSet[string]]::new($Normal)
     if (!$regular.IsSubsetOf($selected)) { throw 'Inconsistent desktop dependency graphs' }
-    $index = [Collections.Generic.Dictionary[string,object]]::new()
-    foreach ($package in $Metadata) {
-        $key = "$($package.name) v$($package.version)"
-        if (!$selected.Contains($key)) { continue }
-        if ($index.ContainsKey($key)) { throw "Ambiguous package sources for $key" }
-        $index.Add($key, $package)
-    }
-
+    $index = Get-SynraPackageIndex $Packages $Metadata
     foreach ($key in $Packages) {
         if (!$index.ContainsKey($key)) { throw "Missing Cargo metadata for $key" }
         $package = $index[$key]

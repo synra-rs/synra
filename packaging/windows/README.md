@@ -32,6 +32,17 @@ cargo fetch --locked --target x86_64-pc-windows-msvc
 - 每项列出来源类别、Cargo 原始许可证声明与是否指定单独的许可文件。未声明时保留空值，禁止将本机工作区路径和私有来源地址写入报告。该清单供核对构建，未覆盖系统库、嵌入资源和安装器自身的许可证。
 - 可单独运行 `./scripts/windows-inventory-check.ps1`，检查来源冲突、缺失条目、路径脱敏与重复 DLL 名称。
 
+### 离线收集许可文本
+
+在生成安装包后，用 PowerShell 7.3 及以上运行 `./scripts/windows-notices.ps1`。脚本使用冻结的 Cargo 元数据，核对依赖清单、主程序和安装器摘要。结果写入 `target/windows/Synra-<版本>-windows-x64-notices.json`，供人工复核。每次重新打包后都要重新生成。该文件不嵌入安装器。
+
+- `packages` 保留名称、版本、来源分类、依赖范围和 Cargo 声明。`files` 将包内文件名映射到 SHA-256，`texts` 按摘要收录原始 UTF-8 文本，相同内容只存一份。
+- 只看 crates.io 包根目录中的 LICENSE、COPYING、NOTICE、AUTHORS 等常见文件以及 LICENSES 下一级的 TXT、MD 文件。跳过重解析点，忽略父目录，不读取清单指定的任意路径。空白、二进制、非 UTF-8 或超过 256 KiB 的候选文件标记为跳过。
+- `review` 汇总需关注的包，原因见 `issues`。例如 `no-license-text-found` 表示扫描范围内缺少可读取的许可文件，`outside-registry-scan` 包括本地工作区与其他来源。单独指定的文件和缺失的声明也需复核。找到文件仍需核对正文、例外、署名与实际分发内容。脚本不覆盖系统组件、安装器、嵌入资源或其他平台。
+- `./scripts/windows-notices-check.ps1` 验证内容去重、摘要、路径与跳过规则。
+
+### 隔离安装验证
+
 `-TestInstall` 另编译只允许写入本次随机目录的测试安装器。预处理阶段排除 `shell.nsh`，因此不会运行真实安装器或改动系统注册。测试在含中文和空格的路径上执行以下操作。
 
 1. 在临时目录分别模拟缺少每种受检 DLL，确认新装不创建目录，覆盖安装保留旧程序。正常静默安装后核对应用摘要，打开 `--demo 8`，采样主进程模块与直接子进程，关闭窗口。

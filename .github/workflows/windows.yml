@@ -58,7 +58,9 @@ jobs:
           if ($LASTEXITCODE) { throw 'Tests' }
           cargo clippy --frozen -p synra-desktop -p synra-host -p synra-ui --all-targets --all-features -- -D warnings
       - name: Verify desktop package inventory rules
-        run: ./scripts/windows-inventory-check.ps1
+        run: |
+          ./scripts/windows-inventory-check.ps1
+          ./scripts/windows-notices-check.ps1
       - name: Check GPUI focus, snapshots, editor lifetimes and leak detection
         env:
           ITERATIONS: '20'
@@ -107,3 +109,4 @@ jobs:
             if ($LASTEXITCODE) { throw 'NSIS' }
           }
           ./scripts/windows-package.ps1 -MakeNSIS $nsis -Dumpbin $dump.FullName -TestInstall
+          ./scripts/windows-notices.ps1
