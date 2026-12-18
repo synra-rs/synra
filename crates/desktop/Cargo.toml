@@ -22,7 +22,11 @@ synra-ui.workspace = true
 global-hotkey = "0.8"
 raw-window-handle = "0.6"
 tray-icon = { version = "0.25", default-features = false }
-winsafe = { version = "0.0.29", features = ["user"] }
+winsafe = { version = "0.0.29", features = ["user", "advapi"] }
+interprocess = "2.4.5"
+widestring = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
 
 [lints]
 workspace = true

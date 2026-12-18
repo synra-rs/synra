@@ -2,6 +2,8 @@ mod browser;
 mod detail;
 mod footer;
 mod home;
+#[cfg(windows)]
+mod opening;
 mod pairing;
 mod plugins;
 mod pointer;
@@ -142,6 +144,15 @@ impl Render for Workspace {
             .child(self.header(cx));
         if let Some(banner) = self.pointer_banner(cx) {
             root = root.child(banner);
+        }
+        #[cfg(windows)]
+        if matches!(self.source, crate::Source::Live(..)) {
+            root = root.on_drop(cx.listener(|this, files: &gpui::ExternalPaths, _, cx| {
+                this.drop_package(files.paths(), cx);
+            }));
+            root = root
+                .children(self.drop_warning(cx))
+                .children(self.open_banner(cx));
         }
         if self.page == Page::Home {
             root = root.child(self.home(cx));

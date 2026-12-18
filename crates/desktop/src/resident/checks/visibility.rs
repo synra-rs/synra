@@ -23,10 +23,11 @@ fn counts() -> Result<[u32; 3]> {
     ])
 }
 
-fn wake_process(directory: PathBuf) -> Result<()> {
+pub(super) fn wake_process(directory: PathBuf, package: Option<PathBuf>) -> Result<()> {
     let mut child = Command::new(std::env::current_exe()?)
         .arg("--profile")
         .arg(directory)
+        .args(package)
         .env_remove("SYNRA_SMOKE_DIR")
         .spawn()?;
     let deadline = Instant::now() + Duration::from_secs(6);
@@ -65,7 +66,7 @@ pub(super) async fn exercise(
         if pass == 1 {
             let directory = profile.clone();
             cx.background_executor()
-                .spawn(async move { wake_process(directory) })
+                .spawn(async move { wake_process(directory, None) })
                 .await?;
         } else {
             for _ in 0..100 {

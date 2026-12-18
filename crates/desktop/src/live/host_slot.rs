@@ -8,6 +8,8 @@ use synra_host::{Host, Profile, Subscription};
 /// if the user closes the window before the first snapshot reaches GPUI.
 #[derive(Default)]
 pub(crate) struct HostSlot {
+    #[cfg(windows)]
+    pub(crate) opens: std::sync::Arc<crate::opening::Inbox>,
     gate: Mutex<Option<Profile>>,
     host: OnceLock<Host>,
 }

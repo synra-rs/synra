@@ -1,4 +1,5 @@
-//! A session-local auto-reset event carries one bit ("show"), never a path or payload.
+//! Plain launches need just the event. Payloads travel through a separate pipe.
+mod pipe;
 use std::{
     collections::hash_map::DefaultHasher,
     hash::{Hash, Hasher},
@@ -31,14 +32,23 @@ impl Instance {
         for unit in path.as_os_str().encode_wide() {
             unit.hash(&mut hash);
         }
-        let name = format!(r"Local\Synra.Show.{:016x}", hash.finish());
+        let profile_id = hash.finish();
+        let name = format!(r"Local\Synra.Show.{profile_id:016x}");
+        let address = format!(r"\\.\pipe\Synra.Open.v1.{profile_id:016x}");
         // Both racers open the event before competing for the file lock. An
         // early SetEvent stays pending even before the first window exists.
         let event = HEVENT::CreateEvent(None, false, false, Some(&name))?;
         let Some(profile) = Profile::claim(config.clone())? else {
-            event.SetEvent()?;
+            if let Some(open) = slot.opens.peek() {
+                pipe::deliver(&address, &event, &open)
+                    .map_err(|_| anyhow::anyhow!("已有窗口未确认打开请求，请在窗口中手动导入"))?;
+            } else {
+                event.SetEvent()?;
+            }
             return Ok(None);
         };
+        let receiver = pipe::Listener::bind(&address).context("无法创建本机打开请求通道")?;
+        let inbox = slot.opens.clone();
         slot.reserve(profile);
         let listener = HEVENT::CreateEvent(None, false, false, Some(&name))?;
         let stop = Arc::new(AtomicBool::new(false));
@@ -49,6 +59,9 @@ impl Instance {
                 while listener.WaitForSingleObject(None).is_ok() {
                     if stopping.load(Ordering::Acquire) {
                         break;
+                    }
+                    if receiver.receive(&inbox, &signals).is_err() {
+                        eprintln!("synra: 未能读取本机打开请求");
                     }
                     signals.show();
                 }
@@ -77,6 +90,47 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
     use synra_host::Network;
+
+    #[test]
+    fn handoff_before_the_first_window_preserves_the_original_request() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let config = HostConfig {
+            network: Network::Loopback,
+            directory: directory.path().join("独立目录"),
+            display_name: None,
+        };
+        let (signals, queue) = Signals::new();
+        let primary = HostSlot::default();
+        let owner = Instance::claim(&config, &primary, signals)?.unwrap();
+        let path = directory.path().join("未读取的 插件.synra");
+        let open = crate::opening::Open::new(&path)?;
+        for _ in 0..2 {
+            let guest = HostSlot::default();
+            guest.opens.admit(open.clone())?;
+            let (signals, _) = Signals::new();
+            assert!(Instance::claim(&config, &guest, signals)?.is_none());
+            assert!(guest.get().is_none());
+        }
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while queue.try_recv().is_err() {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(primary.opens.take(open.id).unwrap().package, path);
+        assert!(primary.opens.peek().is_none());
+        assert!(!path.exists());
+        for i in 0..4 {
+            let other = path.with_file_name(format!("待审核{i}.synra"));
+            primary.opens.admit(crate::opening::Open::new(&other)?)?;
+        }
+        let guest = HostSlot::default();
+        guest.opens.admit(crate::opening::Open::new(&path)?)?;
+        assert!(Instance::claim(&config, &guest, Signals::new().0).is_err());
+        assert_ne!(primary.opens.peek().unwrap().package, path);
+        drop(owner);
+        primary.shutdown()?;
+        Ok(())
+    }
 
     #[test]
     fn a_launch_before_window_creation_leaves_one_pending_wake() -> Result<()> {

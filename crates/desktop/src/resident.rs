@@ -100,6 +100,7 @@ impl Resident {
             }
             let result = current.get().update(cx, |view, window, cx| {
                 view.resume_surface(cx);
+                view.refresh_open(cx);
                 if wake == Wake::Prompt && native::visible(window)? {
                     return Ok(());
                 }
@@ -112,6 +113,7 @@ impl Resident {
                         .open(Some(workspace.clone()), source.clone(), cx)
                         .await?;
                     current.set(window);
+                    workspace.update(cx, |view, cx| view.refresh_open(cx));
                 }
             }
         }

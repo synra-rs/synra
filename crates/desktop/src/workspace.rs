@@ -35,6 +35,10 @@ pub struct Workspace {
     pub(super) plugins: plugins::Panel,
     #[cfg(windows)]
     pub(super) controls: Option<crate::resident::Controls>,
+    #[cfg(windows)]
+    pub(super) drop_error: Option<String>,
+    #[cfg(windows)]
+    pub(super) open_timer: Option<(synra_host::RequestId, Task<()>)>,
     pub(super) source: Source,
     pub(super) live: Live,
     pub(super) devices: Devices,
@@ -65,6 +69,10 @@ impl Workspace {
         let mut view = Self {
             #[cfg(windows)]
             controls: None,
+            #[cfg(windows)]
+            drop_error: None,
+            #[cfg(windows)]
+            open_timer: None,
             page,
             home_focus: cx.focus_handle().tab_stop(true),
             plugin_focus: cx.focus_handle().tab_stop(true),
@@ -84,6 +92,8 @@ impl Workspace {
         };
         view.focus_page(window, cx);
         view.refresh(cx);
+        #[cfg(windows)]
+        view.refresh_open(cx);
         view
     }
 

@@ -6,6 +6,8 @@
 mod art;
 mod live;
 mod model;
+#[cfg(windows)]
+mod opening;
 mod preview;
 mod renderer;
 #[cfg(windows)]

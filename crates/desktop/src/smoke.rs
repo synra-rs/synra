@@ -17,6 +17,14 @@ pub fn source(capture: bool) -> Result<(crate::Source, Option<std::sync::Arc<tem
     }
     let dir = tempfile::tempdir()?;
     let source = crate::Source::Live(pairing::profile(&dir, "Studio"), Default::default());
+    #[cfg(windows)]
+    if crate::smoke_lifecycle()
+        && !crate::smoke_exit()
+        && let crate::Source::Live(config, slot) = &source
+    {
+        let path = config.directory.join("冷启动 未读取.synra");
+        slot.opens.admit(crate::opening::Open::new(&path)?)?;
+    }
     Ok((source, Some(std::sync::Arc::new(dir))))
 }
 
