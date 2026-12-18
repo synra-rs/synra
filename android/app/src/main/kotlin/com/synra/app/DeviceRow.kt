@@ -79,13 +79,31 @@ fun DeviceRow(device: Device, enabled: Boolean, send: (DeviceAction, String) -> 
 }
 
 @Composable
+private fun PairDetails(prompt: PairPrompt, content: @Composable () -> Unit) {
+    key(prompt.request) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(prompt.peerName, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(prompt.peerId, style = MaterialTheme.typography.bodySmall)
+            content()
+        }
+    }
+}
+
+@Composable
 fun PairDialog(prompt: PairPrompt, enabled: Boolean, send: (DeviceAction, String) -> Unit) {
     var blocking by remember(prompt.request) { mutableStateOf(false) }
     if (blocking) {
         AlertDialog(
             onDismissRequest = { blocking = false },
             title = { Text("拒绝并屏蔽这台设备？") },
-            text = { Text("${prompt.peerName}\n${prompt.peerId}\n\n解除屏蔽前将拒绝此设备的配对请求。") },
+            text = {
+                PairDetails(prompt) {
+                    Text("解除屏蔽前将拒绝此设备的配对请求。")
+                }
+            },
             dismissButton = { TextButton({ blocking = false }) { Text("返回核对") } },
             confirmButton = {
                 TextButton({ send(DeviceAction.BLOCK, prompt.request) }, enabled = enabled) { Text("确认屏蔽") }
@@ -99,12 +117,7 @@ fun PairDialog(prompt: PairPrompt, enabled: Boolean, send: (DeviceAction, String
         onDismissRequest = ::decline,
         title = { Text(if (prompt.incoming) "核对配对码" else "等待对方确认") },
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(prompt.peerName, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(prompt.peerId, style = MaterialTheme.typography.bodySmall)
+            PairDetails(prompt) {
                 Text(prompt.code, fontFamily = FontFamily.Monospace, fontSize = 32.sp, letterSpacing = 4.sp)
                 Text("请当面核对两台设备上的六位码。认识对方且数字一致时再确认。")
                 Text(
@@ -112,13 +125,15 @@ fun PairDialog(prompt: PairPrompt, enabled: Boolean, send: (DeviceAction, String
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text("配对不会自动授予插件权限。", style = MaterialTheme.typography.bodySmall)
-                if (prompt.incoming) {
-                    TextButton({ blocking = true }, enabled = enabled) { Text("拒绝并屏蔽") }
-                }
             }
         },
         dismissButton = {
             if (prompt.incoming) {
+                TextButton(
+                    { blocking = true },
+                    enabled = enabled,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) { Text("拒绝并屏蔽") }
                 TextButton(::decline, enabled = enabled) { Text("拒绝") }
             }
         },

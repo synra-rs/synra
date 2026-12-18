@@ -33,7 +33,8 @@ class DeviceTest : AppUiFixture() {
 
     @Test(timeout = 90000)
     fun aNewPairRequestNeverInheritsABlockConfirmation() = withHost {
-        val first = PairPrompt("first", true, "peer", "测试设备", "123456")
+        val peer = "12345678-1234-4123-8123-123456789abc"
+        val first = PairPrompt("first", true, peer, "测试设备", "012345")
         val prompt = mutableStateOf(first)
         val result = mutableStateOf<Pair<DeviceAction, String>?>(null)
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
@@ -46,9 +47,24 @@ class DeviceTest : AppUiFixture() {
                     }
                 }
             }
+            node(peer)
+            node("012345")
+            node("连接未加密，配对码无法验证设备身份。请仅在可信网络中配对。")
+            node("配对不会自动授予插件权限。")
+            for (label in listOf("拒绝并屏蔽", "拒绝", "确认配对")) {
+                val bounds = android.graphics.Rect()
+                button(label).getBoundsInScreen(bounds)
+                val density = runner.targetContext.resources.displayMetrics.density
+                assertTrue("$label is clipped: $bounds", bounds.height() >= 40 * density)
+            }
             click("拒绝并屏蔽")
             node("确认屏蔽")
-            activity.onActivity { prompt.value = first.copy(request = "second", code = "654321") }
+            node(peer)
+            val nextPeer = "fedcba98-4321-4123-8123-123456789abc"
+            activity.onActivity {
+                prompt.value = first.copy(request = "second", peerId = nextPeer, code = "654321")
+            }
+            node(nextPeer)
             node("654321")
             assertNull(result.value)
             click("拒绝并屏蔽")
@@ -56,6 +72,8 @@ class DeviceTest : AppUiFixture() {
             node("654321")
             assertNull(result.value)
             click("拒绝并屏蔽")
+            node("确认屏蔽")
+            node(nextPeer)
             click("确认屏蔽")
             node("已记录选择")
             assertEquals(DeviceAction.BLOCK to "second", result.value)
