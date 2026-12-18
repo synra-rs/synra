@@ -74,7 +74,7 @@ impl Workspace {
         }) {
             self.live.pointer_review = None;
         }
-        self.live.approval.reconcile(&snapshot);
+        self.live.approval.reconcile(&snapshot, cx);
         self.follow_devices(&snapshot);
         if self.settings.publishers.is_none()
             && matches!(self.plugins.confirm, Some(synra_host::PluginAction::Publisher(request, ..))
@@ -120,6 +120,13 @@ fn new_prompt(previous: Option<&Snapshot>, next: &Snapshot) -> bool {
         && previous
             .and_then(|s| s.pairing.as_ref())
             .is_none_or(|p| p.id() != ask.id)
+    {
+        return true;
+    }
+    if let Some(prompt) = &next.approval
+        && previous
+            .and_then(|s| s.approval.as_ref())
+            .is_none_or(|old| old.id != prompt.id)
     {
         return true;
     }

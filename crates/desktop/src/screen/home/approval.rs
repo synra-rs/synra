@@ -12,6 +12,7 @@ impl Workspace {
         let ui = current(cx);
         let lang = crate::language::language(cx);
         let id = prompt.id;
+        let selection = prompt.action == ReviewAction::ReadSelection;
         let keys = prompt.action == ReviewAction::SimulateKeys;
         let app = prompt.action == ReviewAction::OpenApplication;
         let (heading, reveal, confirm, warning) = if app {
@@ -24,11 +25,21 @@ impl Workspace {
                     "Check the local path. Register the app again after updates.",
                 ),
             )
+        } else if selection {
+            (
+                lang.text("共享选区请求", "Share a selection"),
+                lang.text("在本机预览选区", "Preview locally"),
+                lang.text("共享一次", "Share once"),
+                lang.text(
+                    "预览会读取原窗口的一段单行选区。确认后插件可读取并发送下方文字。连接未加密，切勿共享敏感信息。",
+                    "Preview reads one selected line from the original window. Sharing lets the plugin read and send this text. The connection is unencrypted. Keep sensitive text private.",
+                ),
+            )
         } else if keys {
             (
-                lang.text("快捷键请求","Shortcut request"),
-                lang.text("核对窗口和按键","Review shortcut"),
-                lang.text("切回并发送一次","Switch back and send once"),
+                lang.text("快捷键请求", "Shortcut request"),
+                lang.text("核对窗口和按键", "Review shortcut"),
+                lang.text("切回并发送一次", "Switch back and send once"),
                 lang.text(
                     "仅在信任原窗口和内容时确认。请松开按键，发送时不要切换窗口。粘贴可能提交命令。",
                     "Trust the original window and its contents before approving. Release keys and keep focus steady. Pasting may run commands.",
@@ -63,7 +74,8 @@ impl Workspace {
             .as_ref()
             .is_some_and(|p| p.phase != PointerPhase::Ended);
         let busy = self.command_pending();
-        let disabled = blocked || busy || self.live.approval.busy();
+        let reading = self.live.approval.busy();
+        let disabled = blocked || busy || reading || prompt.expires <= std::time::Instant::now();
         let mut body = column()
             .id(format!("approval-body-{id}"))
             .min_h_0()
@@ -83,11 +95,16 @@ impl Workspace {
                 "请先结束远程指针会话。",
                 "End remote pointer control first.",
             )));
+        } else if reading && selection {
+            body = body.child(ui.text(lang.text(
+                "正在读取原窗口选区… 仍可拒绝。",
+                "Reading the selection… You can still decline.",
+            )));
         } else if let Some(review) = review {
             let bytes = review.text.len();
             let label = if let Some(origin) = &review.origin {
                 body = body
-                    .child(ui.caption(if keys {
+                    .child(ui.caption(if selection || keys {
                         lang.text(
                             "原窗口和程序路径（仅本机可见）",
                             "Original window and path (local only)",
@@ -104,7 +121,13 @@ impl Workspace {
                             .whitespace_normal()
                             .flex_none(),
                     );
-                if keys {
+                if selection {
+                    crate::localized!(
+                        lang,
+                        "将共享以下选区 · {bytes} 字节",
+                        "Share this selection · {bytes} bytes"
+                    )
+                } else if keys {
                     lang.text(
                         "快捷键（Meta 为 Windows 键）",
                         "Shortcut (Meta is the Windows key)",
@@ -132,8 +155,8 @@ impl Workspace {
             );
         } else {
             body = body.child(ui.caption(lang.text(
-                "请求在 30 秒后失效。查看内容不会执行操作。",
-                "Expires after 30 seconds. Reviewing takes no action.",
+                "预览只在本机显示，超时自动取消。",
+                "Previews stay on this device. The request expires automatically.",
             )));
         }
 
@@ -185,7 +208,13 @@ impl Workspace {
         panel(ui)
             .p(px(20.))
             .gap(px(14.))
-            .child(title(ui, heading))
+            .child(
+                row()
+                    .justify_between()
+                    .items_center()
+                    .child(title(ui, heading))
+                    .children(self.live.approval.countdown(id)),
+            )
             .child(body)
             .child(actions.flex_none())
     }

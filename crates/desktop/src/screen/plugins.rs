@@ -40,6 +40,10 @@ fn ability(lang: synra_host::Language, ui: &Palette, cap: &synra_host::Capabilit
             "在手机前台请求远端输入，需要两端确认",
             "Request remote input from a foreground phone app. Both devices must confirm.",
         ),
+        ReadSelection => lang.text(
+            "允许请求预览原窗口选区。你逐次确认后，插件能读取并发送该段文字。连接未加密。",
+            "Allow selection requests. Once approved, the plugin can read and send the previewed text over an unencrypted connection.",
+        ),
         SimulateKeys => lang.text(
             "允许请求固定快捷键。每次都需核对原窗口和按键，确认后会切回该窗口。",
             "Review each preset shortcut and its original window before switching back and sending.",

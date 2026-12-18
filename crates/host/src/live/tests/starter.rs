@@ -10,6 +10,7 @@ use smol::block_on;
 
 mod applications;
 mod approval;
+mod selection;
 mod timeout;
 
 fn start(host: &Host, network: bool) -> Result<PluginKey> {
@@ -78,7 +79,7 @@ fn two_starters_correlate_page_results_and_refuse_unavailable_effects() -> Resul
         (33, "对端未开放"),
         (27, "对端未开放"),
         (34, "对端未开放"),
-        (35, "暂不支持"),
+        (35, "对端未开放"),
     ] {
         if node == 26 {
             press(&mut page, 23)?;
@@ -172,7 +173,7 @@ fn background(host: &Host, key: &PluginKey, target: DeviceId) -> Result<()> {
         (
             "starter.clipboard-read-selection",
             json!({}),
-            Some("unsupported"),
+            Some("unavailable"),
         ),
         ("starter.apps-list", json!({}), Some("unavailable")),
         (

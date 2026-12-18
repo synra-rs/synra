@@ -19,6 +19,12 @@ fn review_canonical_browser_address_before_dispatch(cx: &mut TestAppContext) {
 
 #[gpui::test]
 #[ignore = "requires scripts/starter.ps1"]
+fn review_selection_without_reading_the_clipboard(cx: &mut TestAppContext) {
+    exercise(cx, ReviewAction::ReadSelection);
+}
+
+#[gpui::test]
+#[ignore = "requires scripts/starter.ps1"]
 fn register_locally_and_review_application_before_launch(cx: &mut TestAppContext) {
     exercise(cx, ReviewAction::OpenApplication);
 }
@@ -40,14 +46,20 @@ pub(super) fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
     }
     let writes = Arc::new(Mutex::new(Vec::new()));
     let recorded = writes.clone();
-    b.record_action(
-        action,
-        Arc::new(move |text| {
-            recorded.lock().push(text.to_owned());
-            true
-        }),
-    )
-    .unwrap();
+    let selection = action == ReviewAction::ReadSelection;
+    if selection {
+        b.record_selection(Arc::new(|| Some("local selection".into())))
+            .unwrap();
+    } else {
+        b.record_action(
+            action,
+            Arc::new(move |text| {
+                recorded.lock().push(text.to_owned());
+                true
+            }),
+        )
+        .unwrap();
+    }
     let network = |name: &str| !name.starts_with("platform:");
     let key = install_with(&sender, package.clone(), cx, network);
     install_with(&receiver, package, cx, |name| {
@@ -80,6 +92,11 @@ pub(super) fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
         String::from("Ctrl+C")
     } else {
         let (name, mut args, text) = match action {
+            ReviewAction::ReadSelection => (
+                "starter.clipboard-read-selection",
+                json!({}),
+                "local selection".into(),
+            ),
             ReviewAction::SimulateKeys => unreachable!("Hotkey uses its own panel"),
             ReviewAction::OpenApplication => {
                 let path = receiver.temp.path().join("Sketch.exe");
@@ -125,7 +142,8 @@ pub(super) fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
     window
         .update(cx, |view, w, cx| {
             view.navigate(Page::Home, w, cx);
-            view.live.snapshot = Some(b.snapshot());
+            view.apply_snapshot(b.snapshot(), cx);
+            assert!(view.live.approval.countdown(id).is_some());
             view.accept_approval(id, cx);
             assert!(!view.command_pending());
             view.open_approval(id, cx);
@@ -139,6 +157,7 @@ pub(super) fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
             assert_eq!(
                 review.origin.as_deref(),
                 match action {
+                    ReviewAction::ReadSelection => Some("Sample editor"),
                     ReviewAction::OpenUrl => Some("https://example.org"),
                     ReviewAction::OpenApplication => Some("Sketch.exe"),
                     ReviewAction::WriteClipboard | ReviewAction::SimulateKeys => None,
@@ -165,7 +184,12 @@ pub(super) fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
         })
         .unwrap();
     cx.run_until_parked();
-    assert_eq!(writes.lock().as_slice(), &[text]);
+    if selection {
+        assert!(writes.lock().is_empty());
+        poll(|| b.snapshot().approval.is_none().then_some(()));
+    } else {
+        assert_eq!(writes.lock().as_slice(), &[text]);
+    }
     receiver.close(cx);
     sender.close(cx);
 }

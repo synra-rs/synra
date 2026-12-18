@@ -1,11 +1,15 @@
 //! Keep plaintext out of shared snapshots, navigation history and error feedback.
 use super::*;
+mod countdown;
 use crate::workspace::Page;
+use countdown::Countdown;
+use gpui::{AppContext, Entity};
 use synra_host::{ActionReview, PointerPhase, RequestId};
 
 #[derive(Default)]
 pub(crate) struct Review {
     pub text: Option<ActionReview>,
+    clock: Option<(RequestId, Entity<Countdown>)>,
     loading: Option<(RequestId, Task<()>)>,
 }
 
@@ -25,10 +29,27 @@ impl Review {
                 .pointer
                 .as_ref()
                 .is_none_or(|session| session.phase == PointerPhase::Ended)
-            && snapshot.approval.as_ref().is_some_and(|p| p.id == id)
+            && snapshot
+                .approval
+                .as_ref()
+                .is_some_and(|p| p.id == id && p.expires > std::time::Instant::now())
     }
 
-    pub(super) fn reconcile(&mut self, snapshot: &Snapshot) {
+    pub(crate) fn countdown(&self, id: RequestId) -> Option<Entity<Countdown>> {
+        self.clock
+            .as_ref()
+            .filter(|(current, _)| *current == id)
+            .map(|(_, entity)| entity.clone())
+    }
+
+    pub(super) fn reconcile(&mut self, snapshot: &Snapshot, cx: &mut Context<Workspace>) {
+        match &snapshot.approval {
+            None => self.clock = None,
+            Some(prompt) if self.clock.as_ref().is_none_or(|(id, _)| *id != prompt.id) => {
+                self.clock = Some((prompt.id, cx.new(|_| Countdown::new(prompt.expires))));
+            }
+            _ => {}
+        }
         if self
             .loading
             .as_ref()

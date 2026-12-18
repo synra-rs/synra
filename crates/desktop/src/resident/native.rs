@@ -5,7 +5,7 @@ use winsafe::{self as w, HWND, co::SW};
 
 /// Borrow only the current GPUI window's live HWND, on its owning thread.
 /// No stored raw pointers or title matching, even when another window has focus.
-fn with_main<T>(window: &Window, action: impl FnOnce(&HWND) -> T) -> Result<T> {
+fn with_main<T>(window: &Window, action: impl FnOnce(HWND) -> T) -> Result<T> {
     let handle = HasWindowHandle::window_handle(window).map_err(|e| anyhow::anyhow!("{e}"))?;
     let RawWindowHandle::Win32(raw) = handle.as_raw() else {
         bail!("窗口句柄类型错误");
@@ -16,7 +16,7 @@ fn with_main<T>(window: &Window, action: impl FnOnce(&HWND) -> T) -> Result<T> {
         if hwnd.ptr() as isize == raw.hwnd.get()
             && let Some(apply) = action.take()
         {
-            result = Some(apply(&hwnd));
+            result = Some(apply(hwnd));
         }
         true
     })?;
@@ -38,5 +38,19 @@ pub fn show(window: &Window, focus: bool) -> Result<()> {
 }
 
 pub fn visible(window: &Window) -> Result<bool> {
-    with_main(window, HWND::IsWindowVisible)
+    with_main(window, |h| h.IsWindowVisible())
+}
+
+/// Draw attention to a request without activating Synra or leaking its contents.
+pub fn attention(window: &Window) {
+    if window.is_window_active() {
+        return;
+    }
+    let _ = with_main(window, |hwnd| {
+        let mut info = w::FLASHWINFO::default();
+        info.hwnd = hwnd;
+        info.dwFlags = w::co::FLASHW::TRAY;
+        info.uCount = 2;
+        w::FlashWindowEx(&info)
+    });
 }

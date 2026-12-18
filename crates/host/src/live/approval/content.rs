@@ -9,22 +9,27 @@ pub(super) fn validate(action: ReviewAction, text: &str) -> Option<Content> {
     let limit = match action {
         ReviewAction::WriteClipboard => 1024,
         ReviewAction::OpenUrl => 2048,
+        ReviewAction::ReadSelection => return text.is_empty().then(|| ("".into(), None)),
         ReviewAction::OpenApplication => return None,
         ReviewAction::SimulateKeys => 6,
     };
-    if text.is_empty() || text.len() > limit || text.trim() != text || text.chars().any(hidden) {
+    if !single_line(text, limit) {
         return None;
     }
     match action {
         ReviewAction::WriteClipboard => Some((text.into(), None)),
         ReviewAction::OpenUrl => link(text, limit),
-        ReviewAction::OpenApplication => None,
+        ReviewAction::OpenApplication | ReviewAction::ReadSelection => None,
         ReviewAction::SimulateKeys => match text {
             "Ctrl+C" | "Ctrl+X" | "Ctrl+V" | "Ctrl+Z" | "Ctrl+Y" | "Ctrl+A" | "Ctrl+S"
             | "Ctrl+F" | "Meta+E" => Some((text.into(), None)),
             _ => None,
         },
     }
+}
+
+pub(super) fn single_line(text: &str, limit: usize) -> bool {
+    !text.is_empty() && text.len() <= limit && text.trim() == text && !text.chars().any(hidden)
 }
 
 pub(super) fn hidden(c: char) -> bool {

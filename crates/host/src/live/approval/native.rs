@@ -6,6 +6,10 @@ pub(super) enum Adapter {
     Direct(Handler),
     #[cfg(windows)]
     Keyboard,
+    #[cfg(windows)]
+    Selection,
+    #[cfg(any(test, feature = "test-peer"))]
+    Sample(Arc<dyn Fn() -> Option<String> + Send + Sync>),
 }
 
 impl Adapter {
@@ -13,13 +17,17 @@ impl Adapter {
         match self {
             Self::Direct(handler) => {
                 let handler = Arc::clone(handler);
-                Some(Box::new(move |value| handler(value)))
+                Some(Effect::Apply(Box::new(move |value| handler(value))))
             }
             #[cfg(windows)]
-            Self::Keyboard => {
-                let (target, label) = super::keyboard::Target::capture(_text)?;
-                *_origin = Some(label.into());
-                Some(Box::new(move |_| target.send()))
+            Self::Keyboard => super::keyboard::bind(_text, _origin),
+            #[cfg(windows)]
+            Self::Selection => super::selection::bind(_origin),
+            #[cfg(any(test, feature = "test-peer"))]
+            Self::Sample(reader) => {
+                *_origin = Some("Sample editor".into());
+                let reader = Arc::clone(reader);
+                Some(Effect::Preview(Box::new(move || reader())))
             }
         }
     }
@@ -31,6 +39,7 @@ pub(super) struct Handlers {
     browser: Option<Adapter>,
     application: Option<Adapter>,
     keyboard: Option<Adapter>,
+    pub(super) selection: Option<Adapter>,
 }
 
 impl Handlers {
@@ -44,6 +53,7 @@ impl Handlers {
                 browser: Some(Adapter::Direct(Arc::new(open_link))),
                 application: Some(Adapter::Direct(Arc::new(start_application))),
                 keyboard: Some(Adapter::Keyboard),
+                selection: Some(Adapter::Selection),
             };
         }
         #[cfg(not(windows))]
@@ -57,6 +67,7 @@ impl Handlers {
             ReviewAction::OpenUrl => self.browser.as_ref(),
             ReviewAction::OpenApplication => self.application.as_ref(),
             ReviewAction::SimulateKeys => self.keyboard.as_ref(),
+            ReviewAction::ReadSelection => self.selection.as_ref(),
         }
     }
 
@@ -68,6 +79,7 @@ impl Handlers {
             ReviewAction::OpenUrl => self.browser = Some(handler),
             ReviewAction::OpenApplication => self.application = Some(handler),
             ReviewAction::SimulateKeys => self.keyboard = Some(handler),
+            ReviewAction::ReadSelection => unreachable!("use the selection fixture"),
         }
     }
 }
@@ -120,4 +132,5 @@ fn isolated_profiles_have_no_native_effects() {
     assert!(handlers.get(ReviewAction::OpenUrl).is_none());
     assert!(handlers.get(ReviewAction::OpenApplication).is_none());
     assert!(handlers.get(ReviewAction::SimulateKeys).is_none());
+    assert!(handlers.get(ReviewAction::ReadSelection).is_none());
 }

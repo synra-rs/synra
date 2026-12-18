@@ -98,6 +98,7 @@ impl Host for NativeAccess {
         let mut capabilities: Vec<_> = [
             "platform:control-pointer",
             ReviewAction::SimulateKeys.capability(),
+            ReviewAction::ReadSelection.capability(),
             ReviewAction::WriteClipboard.capability(),
             ReviewAction::OpenUrl.capability(),
             ReviewAction::OpenApplication.capability(),
@@ -191,6 +192,7 @@ impl Host for NativeAccess {
         argument: &str,
     ) -> Reply<Option<String>> {
         let review = match action {
+            PlatformAction::ReadSelection => Some(ReviewAction::ReadSelection),
             PlatformAction::WriteClipboard => Some(ReviewAction::WriteClipboard),
             PlatformAction::OpenUrl => Some(ReviewAction::OpenUrl),
             PlatformAction::OpenPath => Some(ReviewAction::OpenApplication),

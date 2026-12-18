@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。将 [Core 90a4a41](https://github.com/synra-rs/synra-core/commit/90a4a414da21424c596be6245da974a1d6aa4d7d) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用 [SDK 和 CLI c24169f](https://github.com/synra-rs/synra-core/commit/c24169f9c5aa957c11d43c832669438cdfcfb2d8)。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core 3e4322a](https://github.com/synra-rs/synra-core/commit/3e4322a0e91727aae18b433dba87521995f84ad5) 放在相邻的 `../synra-core`。Starter 使用同一修订的 SDK 和 CLI。Hotkey、Touchpad 使用 [SDK 和 CLI c24169f](https://github.com/synra-rs/synra-core/commit/c24169f9c5aa957c11d43c832669438cdfcfb2d8)。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -131,6 +131,8 @@ Windows 局域网资料支持逐次确认固定快捷键。让目标窗口保持
 将 [Starter](https://github.com/synra-rs/synra-plugin-starter) 检出到 `../synra-plugin-starter`。在本仓库用 PowerShell 7 运行 `.\scripts\starter.ps1`，或传入 `-Plugin` 指定其路径。CLI 和 SDK 使用相同的 Core 修订。脚本生成未签名的 `dist/starter.synra`，用两个隔离资料进行安装、授权、配对和回执验证。`-HostOnly` 可跳过实窗。只使用你已检查的源码和依赖。
 
 前台从已配对电脑中明确选择目标，后台可在没有打开页面时响应诊断。GPUI 用例通过键盘检查版本、等待回执自动刷新、查看系统能力拒绝提示、更换电脑和卸载。截图保存在 `target/render-starter`。该流程不执行真实系统操作。除了预设示例，还会输入自定义链接，刷新后回放旧按钮，确认草稿未被清空且对端没有收到额外事件。
+
+Windows 的选区共享需要在接收端单独授权 `platform:read-selection`。请求前先在电脑的可访问编辑器里选中一段文字。在接收端首页点击「在本机预览选区」，核对窗口路径和实际内容，再决定是否共享。限单行 500 个字符及 1024 字节，不读取剪贴板。确认后插件可读取并发送预览文字，当前连接未加密，请勿共享敏感信息。
 
 全量运行忽略的测试时，将 `SYNRA_STARTER_PACKAGE` 指向构建出的 `starter.synra`，并将 `SYNRA_ROUNDTRIP_WASM` 指向 `.\scripts\roundtrip.ps1 -GuestOnly` 生成的 `fixtures/roundtrip/dist/plugin.wasm`。普通构建与常规测试均无需独立插件仓库。
 

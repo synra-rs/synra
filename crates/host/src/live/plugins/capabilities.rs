@@ -21,6 +21,7 @@ pub enum CapabilityKind {
     OpenUrl,
     OpenApplication,
     SimulateKeys,
+    ReadSelection,
     LocalStorage,
     Devices,
     WatchDevices,
@@ -44,6 +45,7 @@ impl CapabilityKind {
             Self::OpenApplication => state.approval.available(ReviewAction::OpenApplication),
             Self::OpenUrl => state.approval.available(ReviewAction::OpenUrl),
             Self::WriteClipboard => state.approval.available(ReviewAction::WriteClipboard),
+            Self::ReadSelection => state.approval.available(ReviewAction::ReadSelection),
             Self::SimulateKeys => {
                 #[cfg(any(test, feature = "test-peer"))]
                 if state.simulation.as_ref().is_some_and(|s| s.records_keys()) {
@@ -57,6 +59,7 @@ impl CapabilityKind {
 
     fn for_name(name: &str) -> Self {
         match name {
+            "platform:read-selection" => Self::ReadSelection,
             "platform:simulate-keys" => Self::SimulateKeys,
             "platform:open-path" => Self::OpenApplication,
             "platform:open-url" => Self::OpenUrl,

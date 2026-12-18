@@ -16,8 +16,13 @@ pub use catalog::{AppName, MAX_APPLICATIONS};
 mod content;
 mod decision;
 #[cfg(windows)]
+mod foreground;
+#[cfg(windows)]
 mod keyboard;
 mod native;
+mod preview;
+#[cfg(windows)]
+mod selection;
 use crate::ReviewAction;
 
 type Handler = Arc<dyn Fn(&str) -> bool + Send + Sync>;
@@ -26,6 +31,7 @@ type Handler = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActionPrompt {
     pub id: RequestId,
+    pub expires: Instant,
     pub action: ReviewAction,
     pub peer: DeviceId,
     pub device: String,
@@ -39,7 +45,11 @@ pub struct ActionReview {
     pub origin: Option<Arc<str>>,
 }
 
-type Effect = Box<dyn FnOnce(&str) -> bool + Send>;
+enum Effect {
+    Apply(Box<dyn FnOnce(&str) -> bool + Send>),
+    Preview(Box<dyn FnOnce() -> Option<String> + Send>),
+    Share,
+}
 
 struct Incoming {
     effect: Effect,
@@ -51,6 +61,7 @@ struct Incoming {
 #[derive(Default)]
 struct Slot {
     pending: Option<Incoming>,
+    reading: Option<ActionPrompt>,
     next: Option<Instant>,
 }
 
@@ -82,15 +93,21 @@ impl Desk {
     }
 
     pub(super) fn prompt(&self) -> Option<ActionPrompt> {
-        self.slot
-            .lock()
-            .pending
+        let slot = self.slot.lock();
+        slot.pending
             .as_ref()
             .map(|entry| entry.review.prompt.clone())
+            .or_else(|| slot.reading.clone())
     }
 
     pub(super) fn discard_if(&self, predicate: impl FnOnce(&ActionPrompt) -> bool) {
         let mut slot = self.slot.lock();
+        if let Some(prompt) = &slot.reading {
+            if predicate(prompt) {
+                slot.reading = None;
+            }
+            return;
+        }
         if slot
             .pending
             .as_ref()
@@ -102,7 +119,7 @@ impl Desk {
 
     pub(super) fn deadline(&self) -> Option<Instant> {
         let slot = self.slot.lock();
-        Some(Instant::now() + slot.pending.as_ref()?.approval.remaining())
+        Some(slot.pending.as_ref()?.review.prompt.expires)
     }
 
     pub(super) fn expire(&self) -> bool {
@@ -151,6 +168,7 @@ impl State {
         let id = approval.id();
         let prompt = ActionPrompt {
             id,
+            expires: Instant::now() + approval.remaining(),
             action,
             peer,
             device: device.display_name,
@@ -178,7 +196,10 @@ impl State {
             (value, origin, None)
         };
         let now = Instant::now();
-        if slot.pending.is_some() || slot.next.is_some_and(|due| due > now) {
+        if slot.pending.is_some()
+            || slot.reading.is_some()
+            || slot.next.is_some_and(|due| due > now)
+        {
             return Err(CallError::new("busy", "action approval busy"));
         }
         let effect = self

@@ -121,6 +121,7 @@ impl Resident {
                 view.set_host_visible(true, cx);
                 view.refresh_open(cx);
                 if wake == Wake::Prompt && native::visible(window)? {
+                    native::attention(window);
                     return Ok(());
                 }
                 native::show(window, desktop.focus && wake == Wake::Show)

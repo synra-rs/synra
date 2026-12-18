@@ -132,6 +132,14 @@ impl Event {
                 "Check the source, permissions and status in Plugins.",
             ),
             Self::PluginReply => ("Plugin response failed", "Check the connection and retry."),
+            Self::SelectionUnavailable => (
+                "Cannot preview selection",
+                "Select one line in a supported window, up to 500 characters and 1024 bytes.",
+            ),
+            Self::SelectionApproved => (
+                "Selection approved",
+                "Check the receipt on the requesting device.",
+            ),
             Self::ShortcutSent => ("Shortcut sent", "Check the result in the target window."),
             Self::ApplicationStarted => (
                 "Application started",

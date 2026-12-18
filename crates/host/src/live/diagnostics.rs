@@ -60,6 +60,8 @@ pub enum Event {
     UrlDispatched,
     ApplicationStarted,
     ShortcutSent,
+    SelectionApproved,
+    SelectionUnavailable,
     DeviceEvent,
     Received,
     TransferStopped,
@@ -166,6 +168,12 @@ impl Event {
                 "请到插件页核对来源、权限和运行状态。",
             ),
             Self::PluginReply => (Warning, "插件消息答复失败", "检查设备连接后重试。"),
+            Self::SelectionUnavailable => (
+                Warning,
+                "选区无法预览",
+                "请在受支持的窗口中选择单行文本，最多 500 个字符和 1024 字节。",
+            ),
+            Self::SelectionApproved => (Info, "已批准共享选区", "请在请求端核对回执。"),
             Self::ShortcutSent => (Info, "按键已发送", "请在目标窗口核实效果。"),
             Self::ApplicationStarted => (Info, "已启动本机应用", "每次启动请求都需要单独确认。"),
             Self::UrlDispatched => (
