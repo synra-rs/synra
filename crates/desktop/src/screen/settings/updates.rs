@@ -149,8 +149,8 @@ impl Workspace {
             ),
         ];
         let hint = lang.text(
-            "选择后立即保存，供使用此资料的守护进程执行。桌面端目前仅支持手动检查。",
-            "Saved for the daemon. The desktop app only checks on request.",
+            "开启后每天向已配置的来源发送已安装插件 ID。仅自动升级由原受信密钥签名且未新增权限的版本。",
+            "Daily checks send installed plugin IDs to configured sources. Automatic updates require trusted keys and no new permissions.",
         );
         let choices = modes.map(|(mode, label)| {
             let active = library.policy == mode;

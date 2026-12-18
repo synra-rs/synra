@@ -1,10 +1,9 @@
 //! Registry metadata selects a candidate. Only the verified bytes enter the review queue.
 use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
-use synra_core::install::{ReviewedPackage, unpack_published_tarball};
-use synra_plugin_host::registry::Integrity;
+use synra_core::install::ReviewedPackage;
 use synra_registry::{RegistryKind, RegistrySource};
-use synra_store::{PluginUpdateCheck, sqlite::now_ms};
+use synra_store::PluginUpdateCheck;
 
 use super::{
     Host, Listing, Manager, PluginKey, State, UpdateStatus, catalog::RegistryReview, check,
@@ -14,7 +13,8 @@ use super::{
 mod ticket;
 pub use ticket::DownloadTicket;
 
-const MAX_ARCHIVE: u64 = 64 * 1024 * 1024;
+mod archive;
+pub(super) use archive::Archive;
 
 enum Target {
     Upgrade(PluginKey, PluginUpdateCheck),
@@ -41,7 +41,6 @@ pub(crate) struct Download {
     target: Target,
     ticket: DownloadTicket,
     source: RegistrySource,
-    inline: Option<synra_plugin_api::Manifest>,
     package: ReviewedPackage,
 }
 
@@ -125,9 +124,6 @@ impl Host {
                 "来源清单与目标版本不符"
             );
         }
-        let integrity = entry.dist.integrity.as_deref().context("缺少插件包摘要")?;
-        Integrity::parse("package", integrity).map_err(|_| anyhow::anyhow!("摘要格式无效"))?;
-        let url = artifact_url(&source, target.id().as_str(), &entry.dist.tarball)?;
         // Release the document and profile before waiting for the artifact.
         drop(document);
         match &target {
@@ -140,34 +136,13 @@ impl Host {
                 );
             }
         }
-        let response = check::fetch(self, &source, url, MAX_ARCHIVE, &|| ticket.cancelled())?;
-        ensure!(!ticket.cancelled(), "下载已取消");
-        ensure!(
-            (200..300).contains(&response.status),
-            "下载失败 HTTP {}",
-            response.status
-        );
-        let scratch = tempfile::Builder::new().prefix("synra-update-").tempdir()?;
-        let package = unpack_published_tarball(
-            &response.body,
-            Some(integrity),
-            "package",
-            scratch.path(),
-            now_ms(),
-        )
-        .map_err(|e| anyhow::anyhow!("更新包校验失败 · {}", e.stage))?;
-        drop(response);
-        ensure!(!ticket.cancelled(), "下载已取消");
+        let archive = Archive::fetch(self, &source, &entry, &|| ticket.cancelled())?;
         self.prepare_review(move |_, db, backend| {
-            let package = package
-                .review(db, backend, &source, now_ms(), packages::facts())
-                .map_err(packages::refusal)?;
-            drop(scratch);
+            let package = archive.review(db, backend, &source, &entry)?;
             Ok(super::review::Candidate::Registry(Box::new(Download {
                 target,
                 ticket,
                 source,
-                inline: entry.synra,
                 package,
             })))
         })
@@ -236,13 +211,6 @@ impl Manager {
                 && package.previous_version() == previous,
             "安装包与所选插件不符"
         );
-        ensure!(
-            download
-                .inline
-                .as_ref()
-                .is_none_or(|inline| inline == manifest),
-            "安装包与来源声明的清单不一致"
-        );
         let label = match download.source.kind() {
             RegistryKind::Static => format!("static:{}", download.source.url()),
             RegistryKind::Npm => download.source.url().to_owned(),
@@ -253,28 +221,4 @@ impl Manager {
         }
         self.present(package, label, None, Some(guard))
     }
-}
-
-fn artifact_url(base: &RegistrySource, plugin: &str, link: &str) -> Result<String> {
-    ensure!(
-        !link.is_empty()
-            && !link.contains('\\')
-            && !link.starts_with("//")
-            && !link.chars().any(|c| c.is_control() || c.is_whitespace()),
-        "更新包地址无效"
-    );
-    if base.kind() == RegistryKind::Npm {
-        let path = base.npm_artifact_path(link)?;
-        return Ok(format!("{}{path}", base.url()));
-    }
-    let index = url::Url::parse(&format!("{}/{plugin}.json", base.url()))?;
-    let url = index.join(link)?;
-    ensure!(
-        url.origin() == index.origin()
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.fragment().is_none(),
-        "静态更新包必须与索引同源"
-    );
-    Ok(url.into())
 }

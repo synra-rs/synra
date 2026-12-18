@@ -1,4 +1,4 @@
-//! A manual check reads metadata only. The plugin worker never waits on HTTP.
+//! Manual and scheduled checks share one metadata request. The plugin worker never waits on HTTP.
 use anyhow::{Context, Result, bail, ensure};
 use synra_core::network::{IpPolicy, NetworkGuard};
 use synra_registry::{Packument, RegistryKind, RegistrySource};
@@ -6,9 +6,25 @@ use synra_store::{PluginUpdateCheck, sqlite::now_ms};
 
 use super::{Command, Host, Manager, PluginKey, UpdateSources};
 
+pub(super) struct Offer {
+    pub check: PluginUpdateCheck,
+    pub source: RegistrySource,
+    pub entry: synra_registry::Version,
+}
+
 impl Host {
     /// Run on the caller's background executor, outside the host and plugin locks.
     pub fn check_plugin_update(&self, key: PluginKey, sources: &UpdateSources) -> Result<()> {
+        let _permit = self.checking.try_lock().context("正在检查更新")?;
+        self.check_registry(key, sources, None).map(drop)
+    }
+
+    pub(super) fn check_registry(
+        &self,
+        key: PluginKey,
+        sources: &UpdateSources,
+        baseline: Option<u64>,
+    ) -> Result<Option<Offer>> {
         let state = self
             .running
             .lock()
@@ -16,9 +32,12 @@ impl Host {
             .context("宿主已停止")?
             .state
             .clone();
-        let _permit = self.checking.try_lock().context("正在检查更新")?;
         ensure!(!state.plugins_paused, "安全模式下无法检查更新");
         let library = state.library.lock().clone();
+        ensure!(
+            baseline.is_none_or(|rev| rev == library.revision),
+            "检查已过期"
+        );
         let plugin = library
             .installed
             .iter()
@@ -26,8 +45,10 @@ impl Host {
             .context("插件已变化")?;
         let order = state.db.lock().begin_plugin_update_check()?;
         // A stalled socket must not keep the profile lease alive after shutdown.
+        let cancelled = self.check_cancellation(&state, baseline);
         drop(state);
-        let (_, document) = read(self, sources, &key.id, Some(&key), None, &|| false)?;
+        let (source, mut document) = read(self, sources, &key.id, Some(&key), None, &cancelled)?;
+        ensure!(!cancelled(), "后台检查已让位");
         let latest = document.latest_upgrade(&plugin.version)?;
         let mut added = Vec::new();
         if let Some(entry) = latest
@@ -56,18 +77,68 @@ impl Host {
             retry_at_ms: None,
         };
         let (reply, wait) = async_channel::bounded(1);
-        self.request_plugin(Command::Checked(key, Box::new(check), reply))?;
-        wait.recv_blocking().context("插件服务已停止")?
+        self.request_plugin(Command::Checked(
+            key,
+            Box::new(check.clone()),
+            baseline,
+            reply,
+        ))?;
+        wait.recv_blocking().context("插件服务已停止")??;
+        let Some(version) = &check.available_version else {
+            return Ok(None);
+        };
+        let entry = document
+            .versions
+            .remove(version)
+            .context("来源未提供目标版本")?;
+        Ok(Some(Offer {
+            check,
+            source,
+            entry,
+        }))
     }
 }
 
 impl Manager {
-    pub(super) fn record_check(&self, key: PluginKey, check: &PluginUpdateCheck) -> Result<()> {
+    pub(super) fn record_check(
+        &self,
+        state: &super::State,
+        key: PluginKey,
+        check: PluginUpdateCheck,
+        baseline: Option<u64>,
+    ) -> Result<()> {
+        if let Some(revision) = baseline {
+            ensure!(
+                self.pending.is_none()
+                    && state.library.lock().revision == revision
+                    && synra_core::plugin_updates::configured_policy(&self.db).is_some(),
+                "后台检查已过期"
+            );
+        }
         self.current(key)?;
         ensure!(
-            self.db.save_plugin_update_check(check)?,
+            self.db.save_plugin_update_check(&check)?,
             "来源、插件或检查结果已变化"
         );
+        if baseline.is_some() {
+            // No management command ran since the baseline. Only this ordered
+            // check changed. Avoid reopening every manifest for each plugin.
+            let mut library = state.library.lock().clone();
+            let next = std::sync::Arc::make_mut(&mut library);
+            let status = super::UpdateStatus::from(check);
+            match next
+                .checks
+                .binary_search_by(|item| item.plugin_id.cmp(&status.plugin_id))
+            {
+                Ok(index) => next.checks[index] = status,
+                Err(index) => next.checks.insert(index, status),
+            }
+            next.revision += 1;
+            *state.library.lock() = library;
+            let _ = state.dirty.try_send(());
+        } else {
+            super::publish(state, self.catalog());
+        }
         Ok(())
     }
 }

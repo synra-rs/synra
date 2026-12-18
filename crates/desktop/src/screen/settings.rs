@@ -172,7 +172,16 @@ impl Workspace {
             .child(
                 ui.button(
                     "open-updates",
-                    lang.text("插件更新", "Plugin updates"),
+                    if snapshot
+                        .plugins
+                        .checks
+                        .iter()
+                        .any(|c| c.available.is_some())
+                    {
+                        lang.text("插件有更新", "Updates available")
+                    } else {
+                        lang.text("插件更新", "Plugin updates")
+                    },
                     ButtonStyle::Quiet,
                 )
                 .on_click(cx.listener(|this, _, w, cx| this.open_updates(w, cx))),

@@ -139,6 +139,8 @@ impl Host {
             running: Mutex::new(Some(running)),
             #[cfg(feature = "registry")]
             checking: Mutex::new(()),
+            #[cfg(feature = "registry")]
+            scheduled: Mutex::new(()),
             reviewing: Mutex::new(()),
             hub,
             appearance,

@@ -53,6 +53,14 @@ impl Workspace {
             }
             return;
         }
+        if snapshot.plugins.ready
+            && self.live.snapshot.as_ref().is_none_or(|s| !s.plugins.ready)
+            && !self.live.recovery.plugins_paused()
+            && let Source::Live(_, slot) = &self.source
+            && slot.get().is_some()
+        {
+            slot.schedule_updates(cx.background_executor());
+        }
         #[cfg(windows)]
         self.follow_receipts(&snapshot, cx);
         #[cfg(windows)]

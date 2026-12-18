@@ -92,14 +92,20 @@ impl UpdateStatus {
         Ok(db
             .plugin_update_checks()?
             .into_iter()
-            .map(|row| Self {
-                plugin_id: row.plugin_id,
-                order: row.request_order,
-                checked_at_ms: row.checked_at_ms,
-                available: row.available_version,
-                added: row.added_capabilities,
-            })
+            .map(Self::from)
             .collect())
+    }
+}
+
+impl From<synra_store::PluginUpdateCheck> for UpdateStatus {
+    fn from(row: synra_store::PluginUpdateCheck) -> Self {
+        Self {
+            plugin_id: row.plugin_id,
+            order: row.request_order,
+            checked_at_ms: row.checked_at_ms,
+            available: row.available_version,
+            added: row.added_capabilities,
+        }
     }
 }
 

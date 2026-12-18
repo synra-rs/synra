@@ -75,6 +75,8 @@ pub struct Host {
     reviewing: Mutex<()>,
     #[cfg(feature = "registry")]
     checking: Mutex<()>,
+    #[cfg(feature = "registry")]
+    scheduled: Mutex<()>,
     hub: Arc<Mutex<Hub>>,
 }
 

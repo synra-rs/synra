@@ -14,6 +14,8 @@ mod discovery;
 #[cfg(feature = "registry")]
 mod download;
 #[cfg(feature = "registry")]
+mod scheduled;
+#[cfg(feature = "registry")]
 pub use discovery::{Discovery, Listing};
 #[cfg(feature = "registry")]
 pub use download::DownloadTicket;
@@ -95,8 +97,11 @@ pub(super) enum Command {
     Checked(
         PluginKey,
         Box<synra_store::PluginUpdateCheck>,
+        Option<u64>,
         Sender<Result<()>>,
     ),
+    #[cfg(feature = "registry")]
+    Automatic(Box<scheduled::Replacement>, Sender<Result<()>>),
     Manage(PluginAction, Sender<Result<()>>),
     Invoke(
         PluginKey,
@@ -182,8 +187,16 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
                 let _ = reply.try_send(result);
             }
             #[cfg(feature = "registry")]
-            Command::Checked(key, check, reply) => {
-                let result = manager.record_check(key, &check);
+            Command::Checked(key, check, baseline, reply) => {
+                let result = manager.record_check(state, key, *check, baseline);
+                let _ = reply.try_send(result);
+            }
+            #[cfg(feature = "registry")]
+            Command::Automatic(candidate, reply) => {
+                let result = manager.replace_automatically(state, *candidate);
+                if result.is_ok() {
+                    state.journal.record(super::Event::PluginChanged);
+                }
                 publish(state, manager.catalog());
                 let _ = reply.try_send(result);
             }

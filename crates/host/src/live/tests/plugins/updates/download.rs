@@ -1,6 +1,8 @@
 use super::*;
 use crate::{UpdateStatus, published_fixture, signed_fixture};
 
+mod scheduled;
+
 struct Registry {
     endpoint: TcpListener,
     sources: UpdateSources,
@@ -12,10 +14,14 @@ struct Registry {
 
 impl Registry {
     fn new(host: &Host, root: &Path, npm: bool) -> Result<Self> {
+        Self::offering(host, root, npm, &["device:list"])
+    }
+
+    fn offering(host: &Host, root: &Path, npm: bool, capabilities: &[&str]) -> Result<Self> {
         let local = install(host, &signed_fixture(root, ID, &[], false)?)?;
         let endpoint = TcpListener::bind("127.0.0.1:0")?;
         let origin = format!("http://{}", endpoint.local_addr()?);
-        let (bytes, digest) = published_fixture(ID, "1.2.0", &["device:list"], false)?;
+        let (bytes, digest) = published_fixture(ID, "1.2.0", capabilities, false)?;
         let (url, index) = if npm {
             (
                 origin.clone(),
