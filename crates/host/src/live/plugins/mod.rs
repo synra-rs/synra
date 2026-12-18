@@ -5,6 +5,8 @@ mod access;
 mod audit;
 pub use audit::{AuditOutcome, AuditRow, MAX_AUDIT_DAYS, PluginActivity};
 mod catalog;
+#[cfg(test)]
+mod catalog_timing;
 #[cfg(feature = "registry")]
 mod check;
 #[cfg(feature = "registry")]

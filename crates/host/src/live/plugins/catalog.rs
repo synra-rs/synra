@@ -175,8 +175,8 @@ pub(super) fn requested(manifest: &Manifest) -> Vec<Capability> {
 }
 
 fn source(path: &Path) -> Option<String> {
-    let note = std::fs::read(path.join("source.json")).ok()?;
-    let value: serde_json::Value = serde_json::from_slice(&note).ok()?;
+    let note = synra_core::install::read_document(path.join("source.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&note).ok()?;
     if let Some(url) = value.get("registry").and_then(|v| v.as_str()) {
         return Some(if value.get("kind")?.as_str()? == "static" {
             format!("static:{url}")
@@ -187,18 +187,22 @@ fn source(path: &Path) -> Option<String> {
     value.get("path")?.as_str().map(str::to_owned)
 }
 
+fn parse_manifest(id: &PluginId, version: &str, text: String) -> Result<(Manifest, String)> {
+    let manifest = Manifest::from_json(&text)?;
+    anyhow::ensure!(
+        manifest.id == *id && manifest.version == version,
+        "插件与清单不一致"
+    );
+    Ok((manifest, text))
+}
+
 impl Manager {
     pub(super) fn manifest(&self, id: &PluginId, version: &str) -> Result<(Manifest, String)> {
         let text = self
             .db
             .active_plugin_manifest(id.as_str(), version)?
             .context("找不到安装清单")?;
-        let manifest = Manifest::from_json(&text)?;
-        anyhow::ensure!(
-            manifest.id == *id && manifest.version == version,
-            "插件与清单不一致"
-        );
-        Ok((manifest, text))
+        parse_manifest(id, version, text)
     }
 
     pub(super) fn catalog(&self) -> Result<PluginLibrary> {
@@ -210,18 +214,14 @@ impl Manager {
             .iter()
             .map(super::SigningKey::from)
             .collect();
-        for row in self.db.plugins()? {
+        for entry in self.db.plugin_catalog()? {
+            let row = entry.plugin;
             let id = PluginId::try_from(row.plugin_id.clone())?;
-            let auth = self
-                .db
-                .plugin_ui_snapshot(id.as_str())?
-                .context("插件记录已变化")?;
-            let version = self.db.active_plugin(id.as_str())?;
             let directory = self.root.join(synra_store::sanitise_component(id.as_str()));
             let mut card = PluginCard {
                 key: PluginKey {
                     id: id.clone(),
-                    revision: auth.authority.revision,
+                    revision: entry.revision,
                 },
                 title: row.plugin_id,
                 description: None,
@@ -234,25 +234,26 @@ impl Manager {
                 enabled: row.enabled,
                 has_view: false,
                 favorite: false,
-                active: self
-                    .runtime
-                    .as_ref()
-                    .is_some_and(|set| set.lock().contains(&id)),
+                active: false,
                 capabilities: Vec::new(),
                 failure: self.failures.get(&id).cloned(),
             };
-            if let Some(version) = version {
+            if let Some(version) = entry.version {
                 card.signer = super::SigningKey::read(&publishers, &version);
                 card.version = version.version;
             }
-            match self.manifest(&id, &card.version) {
+            let parsed = entry
+                .manifest
+                .context("找不到安装清单")
+                .and_then(|text| parse_manifest(&id, &card.version, text));
+            match parsed {
                 Ok((manifest, text)) => {
                     let digest = synra_plugin_api::manifest_digest(&text);
                     card.capabilities = requested(&manifest);
                     card.has_view = manifest.runtime.view.is_some();
                     card.favorite = card.has_view && favorites.contains(id.as_str());
                     for cap in &mut card.capabilities {
-                        cap.granted = auth.grants.iter().any(|g| {
+                        cap.granted = entry.grants.iter().any(|g| {
                             g.granted && g.capability == cap.name && g.manifest_digest == digest
                         });
                     }
@@ -264,7 +265,13 @@ impl Manager {
             }
             installed.push(card);
         }
-        installed.sort_by(|a, b| a.key.id.as_str().cmp(b.key.id.as_str()));
+        // SQLite returns ID order. Hold the runtime lock only for membership checks.
+        if let Some(runtime) = &self.runtime {
+            let set = runtime.lock();
+            for card in &mut installed {
+                card.active = set.contains(&card.key.id);
+            }
+        }
         Ok(PluginLibrary {
             revision: 0,
             ready: true,
