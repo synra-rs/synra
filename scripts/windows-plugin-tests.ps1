@@ -28,6 +28,7 @@ try {
         'unsupported_desktop_controls_block_only_the_window'
         'a_mobile_declaration_cannot_enable_a_desktop_control'
         'mobile_only_gestures_do_not_block_a_desktop_window'
+        'revoking_after_a_queued_click_prevents_publication_and_replay'
         'retained_handle_must_be_reported'
         'focus_survives_a_pending_click_label_change_and_grid_move'
         'held_enter_cannot_cross_a_publication_even_with_identical_buttons'

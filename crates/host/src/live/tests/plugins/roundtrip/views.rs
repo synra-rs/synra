@@ -21,6 +21,37 @@ fn a_guest_trap_closes_the_view_and_invalidates_all_old_controls() -> Result<()>
     Ok(())
 }
 
+#[test]
+#[ignore = "requires scripts/roundtrip.ps1"]
+fn revoking_after_a_queued_click_prevents_publication_and_replay() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "pending-click"))?;
+    let first = run(&host, install(&host, &prepare(dir.path())?)?, "none")?;
+    let mut page = block_on(host.open_plugin_page(first.key.clone()))?;
+    let click = page.session().unwrap().activation(4).unwrap();
+
+    // activate queues the guest interaction synchronously. Hold the response
+    // until the same worker has acknowledged revocation, without timing sleeps.
+    let pending = page.activate(&click)?;
+    host.manage_plugin(Revoke(first.key))?;
+    assert!(page.apply(block_on(pending)).is_err());
+    assert!(page.session().is_none());
+    assert!(page.activate(&click).is_err());
+
+    let active = run(&host, card(&host, |p| !p.approved), "none")?;
+    let mut reopened = block_on(host.open_plugin_page(active.key.clone()))?;
+    assert!(reopened.activate(&click).is_err());
+    drop(page);
+    check(&reopened, 0);
+    let fresh = reopened.session().unwrap().activation(4).unwrap();
+    let update = block_on(reopened.activate(&fresh)?);
+    reopened.apply(update)?;
+    check(&reopened, 1);
+    drop(reopened);
+    check(&block_on(host.open_plugin_page(active.key))?, 0);
+    Ok(())
+}
+
 fn check(page: &PluginPage, n: u32) {
     let view = page.session().unwrap().view().unwrap();
     assert_eq!(view.activation(4), Some("increment"));
