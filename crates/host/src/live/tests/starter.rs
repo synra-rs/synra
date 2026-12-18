@@ -12,6 +12,7 @@ mod applications;
 mod approval;
 mod files;
 mod selection;
+mod setup;
 mod timeout;
 
 fn start(host: &Host, network: bool) -> Result<PluginKey> {

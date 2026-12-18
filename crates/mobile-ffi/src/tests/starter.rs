@@ -1,4 +1,4 @@
-//! File delivery needs neither a second copy of Starter nor its event subscriptions.
+//! Starter can send files and check setup before the peer has installed it.
 use super::{peers::*, *};
 
 #[test]
@@ -52,6 +52,42 @@ fn mobile_starter_sends_with_only_file_and_target_permissions() {
         .unwrap();
     assert_eq!(reader.next_chunk().unwrap(), b"notes");
     assert!(b.library().installed.is_empty());
+    panel.dismiss();
+    a.shutdown().unwrap();
+    b.shutdown().unwrap();
+}
+
+#[test]
+#[ignore = "requires SYNRA_STARTER_PACKAGE from scripts/starter.ps1"]
+fn mobile_starter_checks_missing_peer_and_cancels_sync() {
+    let root = tempfile::tempdir().unwrap();
+    let (a, b) = hosts(&root);
+    a.host.emulate_controller(true).unwrap();
+    let package = std::env::var_os("SYNRA_STARTER_PACKAGE").unwrap();
+    let key = install_with(
+        &a,
+        std::path::Path::new(&package),
+        "@synra-plugin/starter",
+        |p| matches!(p.name.as_str(), "device:list" | "device:send:*"),
+    );
+    a.host.discover_local(&b.host).unwrap();
+    let panel = block_on(a.open_panel(key)).unwrap();
+    let click = |node| block_on(panel.dispatch(panel.tree().unwrap().token, node, None)).unwrap();
+    click(10);
+    let prior = a.host.plugin_events().unwrap().1.delivered;
+    click(120);
+    let start = std::time::Instant::now();
+    while a.host.plugin_events().unwrap().1.delivered == prior {
+        assert!(start.elapsed() < Duration::from_secs(7));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    block_on(panel.refresh()).unwrap();
+    let offer = click(122).sync_offer.unwrap();
+    assert_eq!(offer.peer_id, b.snapshot().local_id);
+    assert_eq!(offer.plugin_id, "@synra-plugin/starter");
+    panel.decide_sync(offer.token.clone(), false).unwrap();
+    assert!(panel.decide_sync(offer.token, true).is_err());
+    assert!(b.snapshot().packages.is_empty());
     panel.dismiss();
     a.shutdown().unwrap();
     b.shutdown().unwrap();

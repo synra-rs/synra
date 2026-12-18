@@ -199,40 +199,42 @@ impl Page {
                 }
             });
             drop(approved);
-            if let Some(ticket) = probe {
+            // Supersede an earlier check even if the guest returns an invalid
+            // effect. A new receipt only becomes usable after publication.
+            if probe.is_some() {
                 self.probe = None;
-                if press
-                    && matches!(
-                        outcome,
-                        Ok(CallOutcome::Effect(
-                            ViewEffect::Refresh | ViewEffect::RefreshAt(_) | ViewEffect::Unchanged
-                        ))
-                    )
-                {
-                    self.probe = Some((self.generation, ticket));
-                }
             }
-            match outcome? {
-                CallOutcome::Effect(ViewEffect::Unchanged) => return self.publish(tree),
-                CallOutcome::Effect(ViewEffect::Refresh) => {}
-                CallOutcome::Effect(ViewEffect::RefreshAt(deadline)) => {
-                    self.lease.refresh_at(deadline)?;
+            let CallOutcome::Effect(effect) = outcome? else {
+                bail!("插件未能处理操作，请刷新页面");
+            };
+            match &effect {
+                ViewEffect::Unchanged | ViewEffect::Refresh => {}
+                ViewEffect::RefreshAt(deadline) => {
+                    self.lease.refresh_at(*deadline)?;
                 }
-                CallOutcome::Effect(ViewEffect::RefreshSchedule(times)) => {
-                    self.lease.refresh_schedule(&times)?;
+                ViewEffect::RefreshSchedule(times) => {
+                    self.lease.refresh_schedule(times)?;
                 }
-                CallOutcome::Effect(ViewEffect::RequestSync(ticket)) => {
+                ViewEffect::RequestSync(ticket) => {
                     ensure!(
-                        press && self.probe.take() == Some((self.generation, ticket)),
+                        press && self.probe.take() == Some((self.generation, *ticket)),
                         "请在当前插件页面重新检查设备"
                     );
-                    let plan = state.plan_for_receipt(self.key.clone(), ticket)?;
+                    let plan = state.plan_for_receipt(self.key.clone(), *ticket)?;
                     let mut frame = self.read(manager, ViewCall::Read(self.id))?;
                     frame.sync = Some(Box::new(plan));
                     return Ok(frame);
                 }
-                _ => bail!("插件未能处理操作，请刷新页面"),
             }
+            let frame = if effect == ViewEffect::Unchanged {
+                self.publish(tree)?
+            } else {
+                self.read(manager, ViewCall::Read(self.id))?
+            };
+            if press && let Some(ticket) = probe {
+                self.probe = Some((self.generation, ticket));
+            }
+            return Ok(frame);
         }
         self.read(manager, ViewCall::Read(self.id))
     }
