@@ -238,7 +238,13 @@ impl Workspace {
                     this.settings.error = Some(e.to_string());
                     return None;
                 }
-                let next = this.settings.destination;
+                let next = this.settings.destination.or_else(|| {
+                    this.settings
+                        .updates
+                        .as_ref()
+                        .filter(|u| u.from_discovery)
+                        .map(|_| Page::Plugins)
+                });
                 if next.is_none()
                     && let Some(updates) = &mut this.settings.updates
                 {

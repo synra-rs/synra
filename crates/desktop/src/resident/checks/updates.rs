@@ -3,6 +3,7 @@ use super::*;
 use gpui::{EntityInputHandler, Focusable};
 use language::capture;
 use settings::{activate, key};
+mod discovery;
 mod server;
 use server::serve;
 use std::net::TcpListener;
@@ -127,7 +128,7 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     publishers::install(main, "@acme/note".into(), cx).await?;
     let server = cx
         .background_executor()
-        .spawn(async move { serve(listener) });
+        .spawn(async move { serve(listener, 2) });
     activate(main, 7, cx)?;
     until(cx, "manual update", |cx| {
         main.read_with(cx, |v, _| {
@@ -235,6 +236,7 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
         })
     })
     .await?;
+    discovery::exercise(main, cx).await?;
     println!("OK: update sources, conflicts, policy, manual check, signed upgrade and clear");
     Ok(())
 }

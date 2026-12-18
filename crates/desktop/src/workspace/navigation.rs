@@ -56,13 +56,31 @@ impl Workspace {
             return;
         }
         let devices = self.page == Page::Devices;
-        if (devices && self.field.read(cx).composing())
+        let searching = self.page == Page::Plugins
+            && self
+                .plugins
+                .discover
+                .as_ref()
+                .is_some_and(|b| b.open && b.field.focus_handle(cx).is_focused(window))
+            && self
+                .live
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| s.plugins.review.is_none());
+        if (searching
+            && self
+                .plugins
+                .discover
+                .as_ref()
+                .is_some_and(|b| b.field.read(cx).composing()))
+            || (devices && self.field.read(cx).composing())
             || self.settings.composing(cx)
             || self.plugins.editors.composing(window, cx)
         {
             return;
         }
         match key.key.as_str() {
+            "enter" if searching && !event.is_held => self.search_plugins(false, window, cx),
             #[cfg(windows)]
             "escape" if self.settings.system => self.show_system(false, window, cx),
             "escape" if self.settings.updates.is_some() => self.back_from_updates(window, cx),

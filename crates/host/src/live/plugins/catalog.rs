@@ -34,13 +34,20 @@ impl PluginLibrary {
         {
             return false;
         }
-        review.update_order.is_none_or(|order| {
-            self.checks.iter().any(|check| {
-                check.order == order
+        match &review.registry {
+            None => true,
+            #[cfg(feature = "registry")]
+            Some(RegistryReview::Stale) => false,
+            #[cfg(feature = "registry")]
+            Some(RegistryReview::New(sources)) => {
+                sources == &self.sources && !self.installed.iter().any(|p| p.key.id == review.id)
+            }
+            Some(RegistryReview::Upgrade(order)) => self.checks.iter().any(|check| {
+                check.order == *order
                     && check.plugin_id == review.id.as_str()
                     && check.available.as_deref() == Some(&review.version)
-            })
-        })
+            }),
+        }
     }
 
     pub fn fingerprint_revoked(&self, fingerprint: &str) -> bool {
@@ -125,11 +132,21 @@ pub struct PluginCard {
 }
 
 #[derive(Debug, Clone)]
+pub(super) enum RegistryReview {
+    #[cfg(feature = "registry")]
+    New(super::UpdateSources),
+    #[cfg(feature = "registry")]
+    Stale,
+    #[cfg_attr(not(feature = "registry"), allow(dead_code))]
+    Upgrade(synra_store::PluginUpdateOrder),
+}
+
+#[derive(Debug, Clone)]
 pub struct PackageReview {
     pub request: RequestId,
     pub(super) incoming: Option<super::super::transfers::IncomingBundle>,
     pub source: String,
-    pub(super) update_order: Option<synra_store::PluginUpdateOrder>,
+    pub(super) registry: Option<RegistryReview>,
     pub id: PluginId,
     pub title: String,
     pub version: String,

@@ -6,6 +6,7 @@ use std::{
     thread,
 };
 
+mod discovery;
 mod download;
 
 fn configure(host: &Host, urls: &str) -> Result<UpdateSources> {

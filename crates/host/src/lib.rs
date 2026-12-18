@@ -17,6 +17,8 @@ pub use live::plugins::{
     SendDecision, SendReport, SigningKey, UpdatePolicy, UpdateSources, UpdateStatus,
 };
 pub use live::plugins::{CapabilityKind, GestureConnection, GestureOffer, GesturePad};
+#[cfg(feature = "registry")]
+pub use live::plugins::{Discovery, Listing};
 pub use live::plugins::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
 pub use live::{
     Host, HostConfig, Language, Locale, Network, PairingAction, PluginSyncPlan, Profile, Recovery,

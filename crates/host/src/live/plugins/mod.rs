@@ -6,7 +6,11 @@ mod catalog;
 #[cfg(feature = "registry")]
 mod check;
 #[cfg(feature = "registry")]
+mod discovery;
+#[cfg(feature = "registry")]
 mod download;
+#[cfg(feature = "registry")]
+pub use discovery::{Discovery, Listing};
 mod events;
 mod invoke;
 mod management;

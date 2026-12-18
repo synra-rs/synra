@@ -1,7 +1,7 @@
 use super::*;
 use std::io::{BufRead, BufReader, Write};
 
-pub(super) fn serve(listener: TcpListener) -> Result<()> {
+pub(super) fn serve(listener: TcpListener, rounds: usize) -> Result<()> {
     let (package, digest) =
         synra_host::published_fixture("@acme/note", "1.2.0", &["device:list"], false)?;
     let metadata = serde_json::json!({
@@ -9,7 +9,7 @@ pub(super) fn serve(listener: TcpListener) -> Result<()> {
     })
     .to_string();
     let index = "/plugins/@acme/note.json";
-    for _ in 0..2 {
+    for _ in 0..rounds {
         // One user check, then fresh metadata for download.
         reply(&listener, index, metadata.as_bytes())?;
         reply(&listener, index, metadata.as_bytes())?;

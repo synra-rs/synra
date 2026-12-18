@@ -97,7 +97,7 @@ impl Manager {
         package: install::ReviewedPackage,
         source: String,
         incoming: Option<IncomingBundle>,
-        update_order: Option<synra_store::PluginUpdateOrder>,
+        registry: Option<super::catalog::RegistryReview>,
     ) -> Result<()> {
         let manifest = package.manifest();
         if let Some(offer) = &incoming {
@@ -119,7 +119,7 @@ impl Manager {
             request: RequestId::new(),
             incoming,
             source,
-            update_order,
+            registry,
             id: manifest.id.clone(),
             title: manifest.title.clone(),
             version: manifest.version.clone(),
@@ -142,14 +142,27 @@ impl Manager {
             if let Some(offer) = &card.incoming {
                 offer.validate(&self.db)?;
             }
-            if let Some(order) = card.update_order {
-                ensure!(
-                    self.db
-                        .plugin_update_check(card.id.as_str())?
-                        .is_some_and(|row| row.request_order == order
-                            && row.available_version.as_deref() == Some(&card.version)),
-                    "来源或检查结果已变化，请重新检查"
-                );
+            match card.registry {
+                None => (),
+                #[cfg(feature = "registry")]
+                Some(super::catalog::RegistryReview::Stale) => bail!("来源已变化，请重新下载"),
+                #[cfg(feature = "registry")]
+                Some(super::catalog::RegistryReview::New(sources)) => {
+                    ensure!(
+                        super::UpdateSources::load(&self.db)? == sources
+                            && self.db.plugin_authority(card.id.as_str())?.is_none(),
+                        "来源或安装状态已变化"
+                    );
+                }
+                Some(super::catalog::RegistryReview::Upgrade(order)) => {
+                    ensure!(
+                        self.db
+                            .plugin_update_check(card.id.as_str())?
+                            .is_some_and(|row| row.request_order == order
+                                && row.available_version.as_deref() == Some(&card.version)),
+                        "来源或检查结果已变化，请重新检查"
+                    );
+                }
             }
             package
                 .install(&mut self.db, &self.root, now_ms())

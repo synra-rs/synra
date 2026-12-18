@@ -2,6 +2,7 @@
 mod decisions;
 pub(super) use decisions::{cancel, publisher_message};
 mod detail;
+mod discovery;
 mod file;
 mod permissions;
 mod surface;
@@ -139,6 +140,8 @@ impl Workspace {
             area = area.child(self.package_review(review, cx));
         } else if let Some(key) = &self.plugins.choosing {
             area = area.child(self.sync_panel(snapshot, key, cx));
+        } else if self.plugins.discovering() && !self.live.recovery.plugins_paused() {
+            area = area.child(self.discovery(library, cx));
         } else if let Some(card) = self.plugins.current(library) {
             if let Some(page) = &self.plugins.surface
                 && card.key == *page.key()
@@ -178,7 +181,9 @@ impl Workspace {
             .gap(px(10.))
             .children(library.installed.iter().map(|card| {
                 let id = card.key.id.to_string();
-                let current = Some(&card.key) == selected && library.review.is_none();
+                let current = !self.plugins.discovering()
+                    && Some(&card.key) == selected
+                    && library.review.is_none();
                 let style = if library.review.is_some() || busy {
                     ButtonStyle::Disabled
                 } else {
@@ -197,6 +202,7 @@ impl Workspace {
                     .child(item.when(!busy && library.review.is_none(), |el| {
                         el.on_click(cx.listener(move |this, _, window, cx| {
                             this.focus_page(window, cx);
+                            this.plugins.show_installed();
                             this.plugins.selected = Some(id.clone());
                             this.plugins.clear_draft();
                             this.plugins.error = None;
@@ -231,10 +237,20 @@ impl Workspace {
                         ui.button(
                             "pick-package",
                             lang.text("选择插件包", "Choose package"),
-                            ButtonStyle::Selected,
+                            option(!self.plugins.discovering()),
                         )
                         .on_click(
                             cx.listener(|this, _, window, cx| this.choose_plugin(window, cx)),
+                        ),
+                    )
+                    .child(
+                        ui.button(
+                            "discover-plugins",
+                            lang.text("发现插件", "Discover plugins"),
+                            option(self.plugins.discovering()),
+                        )
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.open_discovery(window, cx)),
                         ),
                     )
                 },

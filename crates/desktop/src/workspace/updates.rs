@@ -5,6 +5,7 @@ use synra_ui::TextField;
 
 #[derive(Default)]
 pub(crate) struct Updates {
+    pub from_discovery: bool,
     pub editor: Option<SourceEdit>,
     pub checking: Option<(PluginKey, Task<()>)>,
 }
@@ -43,6 +44,13 @@ impl Workspace {
     pub(crate) fn back_from_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings.destination.is_some() && self.settings.saving.is_none() {
             self.continue_edit(window, cx);
+        } else if self
+            .settings
+            .updates
+            .as_ref()
+            .is_some_and(|u| u.from_discovery)
+        {
+            self.navigate(Page::Plugins, window, cx);
         } else if self.leave_settings(Page::Settings, cx) {
             self.focus_page(window, cx);
             cx.notify();
@@ -83,6 +91,15 @@ impl Workspace {
     }
 
     pub(crate) fn follow_sources(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
+        if let Some(browser) = &mut self.plugins.discover
+            && self
+                .live
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| s.plugins.sources != snapshot.plugins.sources)
+        {
+            browser.reset_sources();
+        }
         if let Some(edit) = self
             .settings
             .updates
@@ -108,6 +125,14 @@ impl Workspace {
         }
         if self.settings.destination.is_some() {
             self.discard_setting(window, cx);
+        } else if self
+            .settings
+            .updates
+            .as_ref()
+            .is_some_and(|u| u.from_discovery)
+        {
+            self.settings = Settings::default();
+            self.navigate(Page::Plugins, window, cx);
         } else if let Some(updates) = &mut self.settings.updates {
             updates.editor = None;
             self.settings.error = None;

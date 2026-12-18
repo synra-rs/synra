@@ -27,7 +27,7 @@ impl Host {
         let order = state.db.lock().begin_plugin_update_check()?;
         // A stalled socket must not keep the profile lease alive after shutdown.
         drop(state);
-        let (_, document) = read(self, sources, &key)?;
+        let (_, document) = read(self, sources, &key.id, Some(&key), None)?;
         let latest = document.latest_upgrade(&plugin.version)?;
         let mut added = Vec::new();
         if let Some(entry) = latest
@@ -72,35 +72,52 @@ impl Manager {
     }
 }
 
+pub(super) fn validate(
+    host: &Host,
+    sources: &UpdateSources,
+    installed: Option<&PluginKey>,
+) -> Result<()> {
+    let state = host
+        .running
+        .lock()
+        .as_ref()
+        .context("宿主已停止")?
+        .state
+        .clone();
+    ensure!(
+        !state.stop.is_cancelled() && !state.plugins_paused,
+        "插件服务不可用"
+    );
+    let library = state.library.lock();
+    ensure!(
+        library.sources == *sources
+            && installed.is_none_or(|key| library.installed.iter().any(|p| p.key == *key)),
+        "来源或插件已变化"
+    );
+    drop(library);
+    ensure!(
+        UpdateSources::load(&state.db.lock())? == *sources,
+        "来源已变化"
+    );
+    Ok(())
+}
+
 pub(super) fn read(
     host: &Host,
     sources: &UpdateSources,
-    key: &PluginKey,
+    id: &synra_protocol::PluginId,
+    installed: Option<&PluginKey>,
+    selected: Option<&RegistrySource>,
 ) -> Result<(RegistrySource, Packument)> {
     let config = sources.parse()?;
     ensure!(!config.sources().is_empty(), "请先配置插件来源");
-    let package = key.id.as_str();
-    for base in config.sources() {
-        {
-            let state = host
-                .running
-                .lock()
-                .as_ref()
-                .context("宿主已停止")?
-                .state
-                .clone();
-            ensure!(!state.stop.is_cancelled(), "宿主正在停止");
-            let library = state.library.lock();
-            ensure!(
-                library.sources == *sources && library.installed.iter().any(|p| p.key == *key),
-                "来源或插件已变化"
-            );
-            drop(library);
-            ensure!(
-                UpdateSources::load(&state.db.lock())? == *sources,
-                "来源已变化"
-            );
-        }
+    let package = id.as_str();
+    for base in config
+        .sources()
+        .iter()
+        .filter(|base| selected.is_none_or(|s| s == *base))
+    {
+        validate(host, sources, installed)?;
         let path = match base.kind() {
             RegistryKind::Static => format!("{package}.json"),
             RegistryKind::Npm => package.replace('/', "%2F"),

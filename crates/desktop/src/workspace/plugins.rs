@@ -4,6 +4,7 @@ use gpui::{Context, PathPromptOptions, Task, Window};
 use synra_host::{PluginAction, PluginCard, PluginKey, PluginLibrary};
 
 use super::{Source, Workspace};
+mod discovery;
 mod file;
 mod observe;
 mod surface;
@@ -11,6 +12,7 @@ mod sync;
 
 #[derive(Default)]
 pub(crate) struct Panel {
+    pub discover: Option<discovery::Browser>,
     pub editors: crate::renderer::Editors,
     pub surface: Option<synra_host::PluginPage>,
     pub file: Option<synra_host::FileChoice>,
@@ -34,6 +36,16 @@ pub(crate) struct Panel {
 }
 
 impl Panel {
+    pub fn discovering(&self) -> bool {
+        self.discover.as_ref().is_some_and(|b| b.open)
+    }
+
+    pub fn show_installed(&mut self) {
+        if let Some(browser) = &mut self.discover {
+            browser.open = false;
+        }
+    }
+
     pub fn clear_draft(&mut self) {
         self.editors.clear();
         self.clear_sync();
@@ -129,6 +141,7 @@ impl Workspace {
                 .and_then(|s| s.plugins.review.as_ref())
             && token == review.request
         {
+            self.plugins.show_installed();
             self.plugins.selected = Some(review.id.to_string());
         }
         self.plugin_job(move |host| host.manage_plugin(action), cx);
@@ -151,6 +164,7 @@ impl Workspace {
         if self.page != super::Page::Plugins {
             return;
         }
+        self.plugins.show_installed();
         self.plugins.selected = Some(key.id.to_string());
         let lang = crate::language::language(cx);
         let message = lang.text(

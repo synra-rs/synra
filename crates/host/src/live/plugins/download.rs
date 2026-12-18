@@ -6,13 +6,36 @@ use synra_plugin_host::registry::Integrity;
 use synra_registry::{RegistryKind, RegistrySource};
 use synra_store::{PluginUpdateCheck, sqlite::now_ms};
 
-use super::{Command, Host, Manager, PluginKey, State, UpdateStatus, check, packages};
+use super::{
+    Command, Host, Listing, Manager, PluginKey, State, UpdateStatus, catalog::RegistryReview,
+    check, packages,
+};
 
 const MAX_ARCHIVE: u64 = 64 * 1024 * 1024;
 
+enum Target {
+    Upgrade(PluginKey, PluginUpdateCheck),
+    New(Listing),
+}
+
+impl Target {
+    fn id(&self) -> &synra_protocol::PluginId {
+        match self {
+            Self::Upgrade(key, _) => &key.id,
+            Self::New(item) => &item.id,
+        }
+    }
+
+    fn version(&self) -> Result<&str> {
+        match self {
+            Self::Upgrade(_, row) => row.available_version.as_deref().context("未找到更新"),
+            Self::New(item) => Ok(&item.version),
+        }
+    }
+}
+
 pub(crate) struct Download {
-    key: PluginKey,
-    expected: PluginUpdateCheck,
+    target: Target,
     source: RegistrySource,
     inline: Option<synra_plugin_api::Manifest>,
     package: UnpackedTarball,
@@ -41,15 +64,40 @@ impl Host {
             );
             (sources, row)
         };
-        let version = expected
-            .available_version
-            .as_deref()
-            .context("未找到更新")?;
-        let (source, mut document) = check::read(self, &sources, &key)?;
+        self.download(Target::Upgrade(key, expected), &sources)
+    }
+
+    pub fn review_listing(&self, item: &Listing) -> Result<()> {
+        let _permit = self.checking.try_lock().context("正在读取插件来源")?;
+        self.check_new(item)?;
+        self.download(Target::New(item.clone()), &item.sources)
+    }
+
+    fn check_new(&self, item: &Listing) -> Result<()> {
+        check::validate(self, &item.sources, None)?;
+        let running = self.running.lock();
+        let state = &running.as_ref().context("宿主已停止")?.state;
+        let library = state.library.lock();
         ensure!(
-            document
-                .latest_upgrade(&expected.current_version)?
-                .is_some_and(|entry| entry.version == version),
+            library.review.is_none() && !library.installed.iter().any(|p| p.key.id == item.id),
+            "请先处理现有安装，已安装插件请从设置检查更新"
+        );
+        Ok(())
+    }
+
+    fn download(&self, target: Target, sources: &super::UpdateSources) -> Result<()> {
+        let (installed, selected) = match &target {
+            Target::Upgrade(key, _) => (Some(key), None),
+            Target::New(item) => (None, Some(&item.source)),
+        };
+        let version = target.version()?;
+        let (source, mut document) = check::read(self, sources, target.id(), installed, selected)?;
+        let latest = match &target {
+            Target::Upgrade(_, row) => document.latest_upgrade(&row.current_version)?,
+            Target::New(_) => Some(document.select(None)?),
+        };
+        ensure!(
+            latest.is_some_and(|entry| entry.version == version),
             "最新版本已变化，请重新检查"
         );
         let entry = document
@@ -58,21 +106,24 @@ impl Host {
             .context("未找到目标版本")?;
         if let Some(manifest) = &entry.synra {
             ensure!(
-                manifest.id == key.id && manifest.version == version,
+                &manifest.id == target.id() && manifest.version == version,
                 "来源清单与目标版本不符"
             );
         }
         let integrity = entry.dist.integrity.as_deref().context("缺少插件包摘要")?;
         Integrity::parse("package", integrity).map_err(|_| anyhow::anyhow!("摘要格式无效"))?;
-        let url = artifact_url(&source, key.id.as_str(), &entry.dist.tarball)?;
+        let url = artifact_url(&source, target.id().as_str(), &entry.dist.tarball)?;
         // Release the document and profile before waiting for the artifact.
         drop(document);
-        {
-            let state = self.update_state(&key)?;
-            ensure!(
-                state.db.lock().is_plugin_update_check_current(&expected)?,
-                "检查结果已失效"
-            );
+        match &target {
+            Target::New(item) => self.check_new(item)?,
+            Target::Upgrade(key, expected) => {
+                let state = self.update_state(key)?;
+                ensure!(
+                    state.db.lock().is_plugin_update_check_current(expected)?,
+                    "检查结果已失效"
+                );
+            }
         }
         let response = check::fetch(&source, url, MAX_ARCHIVE)?;
         ensure!(
@@ -91,8 +142,7 @@ impl Host {
         .map_err(|e| anyhow::anyhow!("更新包校验失败 · {}", e.stage))?;
         drop(response);
         let download = Download {
-            key,
-            expected,
+            target,
             source,
             inline: entry.synra,
             package,
@@ -141,12 +191,27 @@ impl Manager {
             !state.plugins_paused && self.pending.is_none(),
             "无法打开更新审核"
         );
-        let (id, _, enabled) = self.current(download.key)?;
-        let expected = download.expected;
-        ensure!(
-            !enabled && self.db.is_plugin_update_check_current(&expected)?,
-            "插件或来源已变化"
-        );
+        let (guard, previous) = match &download.target {
+            Target::Upgrade(key, expected) => {
+                let (_, _, enabled) = self.current(key.clone())?;
+                ensure!(
+                    !enabled && self.db.is_plugin_update_check_current(expected)?,
+                    "插件或来源已变化"
+                );
+                (
+                    RegistryReview::Upgrade(expected.request_order),
+                    Some(expected.current_version.as_str()),
+                )
+            }
+            Target::New(item) => {
+                ensure!(
+                    super::UpdateSources::load(&self.db)? == item.sources
+                        && self.db.plugin_authority(item.id.as_str())?.is_none(),
+                    "来源或安装状态已变化"
+                );
+                (RegistryReview::New(item.sources.clone()), None)
+            }
+        };
         let backend = self.engine(state)?;
         let package = download
             .package
@@ -160,10 +225,10 @@ impl Manager {
             .map_err(packages::refusal)?;
         let manifest = package.manifest();
         ensure!(
-            manifest.id == id
-                && Some(manifest.version.as_str()) == expected.available_version.as_deref()
-                && package.previous_version() == Some(expected.current_version.as_str()),
-            "安装包与所选更新不符"
+            &manifest.id == download.target.id()
+                && manifest.version == download.target.version()?
+                && package.previous_version() == previous,
+            "安装包与所选插件不符"
         );
         ensure!(
             download
@@ -176,7 +241,7 @@ impl Manager {
             RegistryKind::Static => format!("static:{}", download.source.url()),
             RegistryKind::Npm => download.source.url().to_owned(),
         };
-        self.present(package, label, None, Some(expected.request_order))
+        self.present(package, label, None, Some(guard))
     }
 }
 

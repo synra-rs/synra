@@ -104,7 +104,7 @@ impl UpdateStatus {
 }
 
 impl Manager {
-    pub(super) fn sources(&self, baseline: &UpdateSources, next: &UpdateSources) -> Result<()> {
+    pub(super) fn sources(&mut self, baseline: &UpdateSources, next: &UpdateSources) -> Result<()> {
         ensure!(
             UpdateSources::load(&self.db)? == *baseline,
             "插件来源已变化，请重新核对"
@@ -115,6 +115,14 @@ impl Manager {
                 .set_config(REGISTRY_KEY, &serde_json::from_str(raw)?, now_ms())?;
         } else {
             self.db.unset_config(REGISTRY_KEY)?;
+        }
+        // Restoring a previous URL must not revive a superseded confirmation.
+        #[cfg(feature = "registry")]
+        if baseline != next
+            && let Some((card, _)) = self.pending.as_mut()
+            && matches!(card.registry, Some(super::catalog::RegistryReview::New(_)))
+        {
+            card.registry = Some(super::catalog::RegistryReview::Stale);
         }
         Ok(())
     }
