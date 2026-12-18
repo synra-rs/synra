@@ -3,7 +3,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use synra_core::{inbound::INBOX_DIR, listener::IncomingTransfer, supervisor::Cancellation};
+use synra_core::{
+    SessionError, listener::IncomingTransfer, supervisor::Cancellation, transfer::TransferError,
+};
 use synra_protocol::{RequestId, session::TransferMeta};
 use synra_store::sqlite::now_ms;
 
@@ -36,14 +38,14 @@ impl State {
             return;
         };
         let interactive = file.request().wait_for_approval.then_some(&mut file);
-        let verified = if self.transfers.wait(id, interactive) {
-            self.store(id, file).ok()
+        let result = if self.transfers.wait(id, interactive) {
+            Some(self.store(id, file))
         } else {
             let _ = file.refuse(now_ms());
             None
         };
         use crate::diagnostics::Event;
-        if let Some(status) = self.transfers.finish(id, verified) {
+        if let Some(status) = self.transfers.finish(id, result) {
             self.journal.record(match status {
                 TransferState::Received => Event::Received,
                 TransferState::Declined | TransferState::Cancelled => Event::TransferStopped,
@@ -113,30 +115,60 @@ impl State {
             TransferMeta::PluginBundle { .. } => "plugin.synra".to_owned(),
             _ => anyhow::bail!("不支持的传输"),
         };
-        let inbox = self.directory.join(INBOX_DIR);
-        std::fs::create_dir_all(&inbox)?;
-        // Each attempt gets a fresh directory. Prefix the name so that
-        // Windows device names cannot become special path components.
-        let area = tempfile::Builder::new()
-            .prefix("incoming-")
-            .tempdir_in(&inbox)?;
+        // Each attempt gets a fresh directory. The file- prefix also prevents
+        // Windows device names from becoming special path components.
+        let (inbox, area) = match super::saved::stage(&self.directory) {
+            Ok(staging) => staging,
+            Err(error) => {
+                let _ = file.storage_unavailable(now_ms());
+                return Err(error.into());
+            }
+        };
         let destination = area.path().join(&name);
         let mut last = None;
-        file.receive(&destination, now_ms, |received| {
-            if last.is_none_or(|at: Instant| at.elapsed() >= REPORT_INTERVAL) {
-                self.transfers.progress(id, received);
-                last = Some(Instant::now());
-            }
-        })?;
-        // Only a verified ordinary file enters the durable attachment list.
-        if attachment {
-            let folder = super::saved::folder(&inbox, id);
-            std::fs::rename(area.path(), &folder)?;
-            let _ = area.keep();
-            return Ok(folder.join(name));
+        let saved = file.receive(
+            &destination,
+            now_ms,
+            |received| {
+                if last.is_none_or(|at: Instant| at.elapsed() >= REPORT_INTERVAL) {
+                    self.transfers.progress(id, received);
+                    last = Some(Instant::now());
+                }
+            },
+            || {
+                // Publish before the wire receipt. A failed rename drops only our staging area.
+                if attachment {
+                    let folder = super::saved::folder(&inbox, id);
+                    std::fs::rename(area.path(), &folder)?;
+                    let _ = area.keep();
+                    Ok(folder.join(name))
+                } else {
+                    Ok(area.keep().join(name))
+                }
+            },
+        )?;
+        Ok(saved)
+    }
+}
+
+/// Discard OS messages and paths before the transfer enters a UI snapshot.
+pub(super) fn failure(error: &anyhow::Error) -> TransferState {
+    use std::io::{Error, ErrorKind};
+    let kind = match error.downcast_ref::<SessionError>() {
+        Some(SessionError::Transfer(TransferError::Write { kind, .. })) => *kind,
+        Some(SessionError::Transfer(TransferError::Read { .. })) => {
+            return TransferState::StorageFailed;
         }
-        let _ = area.keep();
-        Ok(destination)
+        Some(_) => return TransferState::Failed,
+        None => match error.downcast_ref::<Error>() {
+            Some(error) => error.kind(),
+            None => return TransferState::Failed,
+        },
+    };
+    match kind {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => TransferState::StorageFull,
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => TransferState::WriteDenied,
+        _ => TransferState::StorageFailed,
     }
 }
 

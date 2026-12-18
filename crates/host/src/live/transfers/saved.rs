@@ -51,20 +51,38 @@ fn entry(root: &Path, id: RequestId) -> Result<(SavedFile, PathBuf)> {
     ))
 }
 
+// Writers and readers must agree on the inbox. A link or a regular file in its
+// place cannot be used to publish a receipt that the application cannot reopen.
+fn inbox_path(directory: &Path) -> std::io::Result<PathBuf> {
+    let root = directory.join(INBOX_DIR);
+    match root.symlink_metadata() {
+        Ok(meta) if meta.is_dir() => Ok(root),
+        Ok(_) => Err(std::io::ErrorKind::NotADirectory.into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(root),
+        Err(error) => Err(error),
+    }
+}
+
+pub(super) fn stage(directory: &Path) -> std::io::Result<(PathBuf, tempfile::TempDir)> {
+    let inbox = inbox_path(directory)?;
+    fs::create_dir_all(&inbox)?;
+    let area = tempfile::Builder::new()
+        .prefix("incoming-")
+        .tempdir_in(&inbox)?;
+    Ok((inbox, area))
+}
+
 impl Host {
     fn inbox_root(&self) -> Result<PathBuf> {
-        let root = self
+        let directory = self
             .running
             .lock()
             .as_ref()
             .context("host stopped")?
             .state
             .directory
-            .join(INBOX_DIR);
-        if let Ok(meta) = root.symlink_metadata() {
-            ensure!(meta.is_dir(), "invalid inbox");
-        }
-        Ok(root)
+            .clone();
+        Ok(inbox_path(&directory)?)
     }
 
     /// Explicit user navigation only. Bound the working set and FFI response.

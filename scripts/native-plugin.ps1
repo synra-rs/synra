@@ -28,7 +28,7 @@ try {
     $env:SYNRA_TOUCHPAD_PACKAGE = $null
     [Environment]::SetEnvironmentVariable("SYNRA_$($Name.ToUpperInvariant())_PACKAGE", $package)
     $core = (Resolve-Path '../synra-core').Path
-    $hostRevision = '9dbaa07e53434adb4b739a6371748c7e43248054'
+    $hostRevision = 'ce008a2aa733902973651676240e208eea9322a7'
     $sdkRevision = '5c8688f63334c32fd4e0d24b382e875b75351b0b'
     $rev = git -C $core rev-parse HEAD
     Assert-PluginStep 'Identify Core'

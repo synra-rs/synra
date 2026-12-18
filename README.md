@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。将 [Core 9dbaa07](https://github.com/synra-rs/synra-core/commit/9dbaa07e53434adb4b739a6371748c7e43248054) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用 [SDK 5c8688f](https://github.com/synra-rs/synra-core/commit/5c8688f63334c32fd4e0d24b382e875b75351b0b)，打包使用宿主对应的 Core CLI。三个插件均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。将 [Core ce008a2](https://github.com/synra-rs/synra-core/commit/ce008a2aa733902973651676240e208eea9322a7) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用 [SDK 5c8688f](https://github.com/synra-rs/synra-core/commit/5c8688f63334c32fd4e0d24b382e875b75351b0b)，打包使用宿主对应的 Core CLI。三个插件均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -129,7 +129,7 @@ Windows 局域网资料支持逐次确认固定快捷键。让目标窗口保持
 
 ### 独立 Starter 插件
 
-将 [Starter](https://github.com/synra-rs/synra-plugin-starter) 检出到 `../synra-plugin-starter`。在本仓库用 PowerShell 7 运行 `.\scripts\starter.ps1`，或传入 `-Plugin` 指定其路径。CLI 和 SDK 使用相同的 Core 修订。脚本生成未签名的 `dist/starter.synra`，用两个隔离资料进行安装、授权、配对和回执验证。`-HostOnly` 可跳过移动端绑定与实窗检查。只使用你已检查的源码和依赖。
+将 [Starter](https://github.com/synra-rs/synra-plugin-starter) 检出到 `../synra-plugin-starter`。在本仓库用 PowerShell 7 运行 `.\scripts\starter.ps1`，或传入 `-Plugin` 指定其路径。CLI 与 SDK 的修订分别按上面的版本固定。脚本生成未签名的 `dist/starter.synra`，用两个隔离资料进行安装、授权、配对和回执验证。`-HostOnly` 可跳过移动端绑定与实窗检查。只使用你已检查的源码和依赖。
 
 前台从已配对电脑中明确选择目标，后台可在没有打开页面时响应诊断。GPUI 用例通过键盘检查版本、等待回执自动刷新、查看系统能力拒绝提示、更换电脑和卸载。截图保存在 `target/render-starter`。该流程不执行真实系统操作。除了预设示例，还会输入自定义链接，刷新后回放旧按钮，确认草稿未被清空且对端没有收到额外事件。
 
@@ -175,7 +175,7 @@ Windows 关闭到托盘时丢弃未确认的文件选择和同步请求，清空
 | `transfer_status(id)` | `file:transfer:read` | 当前插件对应任务的 `state`、`acknowledged`、`total` |
 | `transfer_cancel(id)` | `file:transfer:send` | 请求中止。随后查终态，已完成的任务保持原结果 |
 
-状态按 `queued`、`transferring`、`cancelling` 和终态 `completed`、`failed`、`cancelled` 区分。只有接收端校验并回复后才显示 `completed`。记录限本次运行、同一插件与授权修订。组件得不到文件内容或本机路径。旧版带三个参数的 `transfer_send` 已移除，需要使用对应 SDK 重编译。
+状态按 `queued`、`transferring`、`cancelling` 和终态 `completed`、`failed`、`cancelled` 区分。只有接收端校验、保存文件并回复后才显示 `completed`。回执丢失时先核对对方收件箱，再决定是否重发。记录限本次运行、同一插件与授权修订。组件得不到文件内容或本机路径。旧版带三个参数的 `transfer_send` 已移除，需要使用对应 SDK 重编译。
 
 ### 对端状态与插件同步
 

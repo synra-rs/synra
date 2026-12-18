@@ -9,6 +9,7 @@ use crate::{RequestId, Transfer, TransferAction as Act, TransferState::*};
 
 mod alerts;
 mod pressure;
+mod storage;
 
 fn progress_projection(before: &Snapshot) {
     let mut progress = before.clone();

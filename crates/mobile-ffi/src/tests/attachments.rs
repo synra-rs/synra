@@ -1,5 +1,35 @@
 use super::{peers::*, *};
 
+#[test]
+fn local_inbox_failure_is_not_reported_as_a_decline_or_a_receipt() {
+    let root = tempfile::tempdir().unwrap();
+    let (a, b) = hosts(&root);
+    let source = root.path().join("sample.txt");
+    std::fs::write(&source, "data").unwrap();
+    let peer = b.host.snapshot().local_id;
+    let conflict = root.path().join("recipient/inbox");
+    std::fs::write(&conflict, "keep").unwrap();
+    std::thread::scope(|scope| {
+        let sending = scope.spawn(|| a.host.send_loopback_fixture(peer, &source));
+        let pending = until(&b.subscribe(), |s| {
+            s.files
+                .iter()
+                .any(|row| row.status == TransferStatus::Pending)
+        });
+        let id = pending.files[0].token.clone();
+        b.incoming_file(pending.epoch, id.clone(), ReceiveAction::Accept)
+            .unwrap();
+        assert!(sending.join().unwrap().is_err());
+        let failed = until(&b.subscribe(), |s| {
+            s.files
+                .iter()
+                .any(|row| row.token == id && row.status == TransferStatus::StorageFailed)
+        });
+        assert!(b.open_saved_file(failed.epoch, id).is_err());
+        assert_eq!(std::fs::read_to_string(&conflict).unwrap(), "keep");
+    });
+}
+
 fn choose(panel: &Panel) -> FilePicker {
     let token = panel.tree().unwrap().token;
     assert!(panel.begin_file(token.clone(), 4).is_err());

@@ -22,6 +22,9 @@ pub enum TransferStatus {
     Declined,
     Expired,
     Cancelled,
+    StorageFull,
+    WriteDenied,
+    StorageFailed,
     Failed,
 }
 
@@ -54,6 +57,9 @@ impl From<&Transfer> for IncomingTransfer {
                 TransferState::Declined => TransferStatus::Declined,
                 TransferState::Expired => TransferStatus::Expired,
                 TransferState::Cancelled => TransferStatus::Cancelled,
+                TransferState::StorageFull => TransferStatus::StorageFull,
+                TransferState::WriteDenied => TransferStatus::WriteDenied,
+                TransferState::StorageFailed => TransferStatus::StorageFailed,
                 TransferState::Failed => TransferStatus::Failed,
             },
         }

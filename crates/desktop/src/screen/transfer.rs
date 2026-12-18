@@ -23,6 +23,9 @@ fn badge(ui: &Palette, task: &Transfer, lang: synra_host::Language) -> Div {
         Declined => (lang.text("已拒绝", "Declined"), Tone::Neutral),
         Expired => (lang.text("已超时", "Expired"), Tone::Neutral),
         Cancelled => (lang.text("已取消", "Canceled"), Tone::Neutral),
+        StorageFull => (lang.text("空间不足", "Storage full"), Tone::Warning),
+        WriteDenied => (lang.text("无法写入", "Write denied"), Tone::Warning),
+        StorageFailed => (lang.text("保存失败", "Save failed"), Tone::Warning),
         Failed => (lang.text("接收失败", "Failed"), Tone::Warning),
     };
     ui.status(label, tone)
@@ -166,6 +169,21 @@ impl Workspace {
 pub(super) fn history(task: &Transfer, available: bool, cx: &mut Context<Workspace>) -> Div {
     let lang = crate::language::language(cx);
     let ui = current(cx);
+    let hint = match task.status {
+        StorageFull => Some(lang.text(
+            "本机未保存文件。请释放存储空间后让对方重发。",
+            "File not saved. Free some storage, then ask the sender to resend.",
+        )),
+        WriteDenied => Some(lang.text(
+            "本机未保存文件。请检查资料目录的写入权限后让对方重发。",
+            "File not saved. Check profile write access before requesting another copy.",
+        )),
+        StorageFailed => Some(lang.text(
+            "本机未保存文件。请检查收件箱目录是否可用后让对方重发。",
+            "File not saved. Check the inbox directory before requesting another copy.",
+        )),
+        _ => None,
+    };
     let at = task.started_at;
     let meta = format!(
         "{} · {} · {:02}:{:02}:{:02}",
@@ -188,6 +206,7 @@ pub(super) fn history(task: &Transfer, available: bool, cx: &mut Context<Workspa
                 .child(badge(ui, task, lang)),
         )
         .child(ui.caption(meta).truncate())
+        .when_some(hint, |card, message| card.child(ui.caption(message)))
         .when(
             task.is_plugin() && task.status == Received && available,
             |card| {

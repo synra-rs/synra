@@ -28,6 +28,9 @@ pub enum TransferState {
     Declined,
     Expired,
     Cancelled,
+    StorageFull,
+    WriteDenied,
+    StorageFailed,
     Failed,
 }
 

@@ -25,6 +25,28 @@ fn task() -> Transfer {
 }
 
 #[test]
+fn storage_errors_survive_as_safe_statuses_at_both_filesystem_boundaries() {
+    use std::io::{Error, ErrorKind};
+    use synra_core::{SessionError, transfer::TransferError};
+    for (kind, expected) in [
+        (ErrorKind::StorageFull, StorageFull),
+        (ErrorKind::QuotaExceeded, StorageFull),
+        (ErrorKind::PermissionDenied, WriteDenied),
+        (ErrorKind::ReadOnlyFilesystem, WriteDenied),
+        (ErrorKind::Other, StorageFailed),
+    ] {
+        let outer = anyhow::Error::from(Error::from(kind));
+        let inner = anyhow::Error::from(SessionError::Transfer(TransferError::Write {
+            kind,
+            path: PathBuf::from("private"),
+            why: "private".into(),
+        }));
+        assert_eq!(super::receive::failure(&outer), expected);
+        assert_eq!(super::receive::failure(&inner), expected);
+    }
+}
+
+#[test]
 fn expiry_refuses_approval_even_if_no_one_is_subscribed() {
     let ledger = Desk::new(async_channel::bounded(1).0, super::Alerts::load(&[]));
     let mut row = task();
@@ -73,7 +95,7 @@ fn coalescing_never_loses_an_active_question_and_recent_results_are_bounded() {
         assert!(ledger.register(row, Cancellation::new()));
         ledger.decide(Accept(id)).unwrap();
         ledger.progress(id, 15);
-        ledger.finish(id, Some(PathBuf::from("received")));
+        ledger.finish(id, Some(Ok(PathBuf::from("received"))));
         newest = Some(id);
     }
     assert_eq!(queue.len(), 1);

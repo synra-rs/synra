@@ -184,23 +184,24 @@ impl Desk {
     pub(super) fn finish(
         &self,
         id: RequestId,
-        verified: Option<std::path::PathBuf>,
+        result: Option<Result<std::path::PathBuf>>,
     ) -> Option<TransferState> {
         use TransferState::*;
         let mut ledger = self.ledger.lock();
         let index = ledger.active.iter().position(|e| e.row.id == id)?;
         let mut row = ledger.active.remove(index).row;
-        // A confirmed file wins a race with a late local cancellation.
-        row.saved_path = verified.map(Arc::from);
-        row.status = match row.status {
-            _ if row.saved_path.is_some() => {
+        // A published file wins a race with a late local cancellation.
+        row.status = match (row.status, result) {
+            (_, Some(Ok(path))) => {
+                row.saved_path = Some(Arc::from(path));
                 row.received = row.total;
                 Received
             }
-            Cancelling => Cancelled,
-            Declined => Declined,
-            Expired => Expired,
-            _ => Failed,
+            (Cancelling, _) => Cancelled,
+            (Declined, _) => Declined,
+            (Expired, _) => Expired,
+            (_, Some(Err(error))) => super::receive::failure(&error),
+            (_, None) => Failed,
         };
         let status = row.status;
         ledger.alerts.finished(&row);

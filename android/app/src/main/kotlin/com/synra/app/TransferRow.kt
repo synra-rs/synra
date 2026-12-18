@@ -56,6 +56,9 @@ internal fun TransferRow(row: IncomingTransfer, ready: Boolean, packageOffer: Bo
                 TransferStatus.EXPIRED -> Text("已过期")
                 TransferStatus.CANCELLING -> Text("正在取消…")
                 TransferStatus.CANCELLED -> Text("已取消")
+                TransferStatus.STORAGE_FULL -> Text("本机空间不足，未保存文件。请释放空间后让对方重发。")
+                TransferStatus.WRITE_DENIED -> Text("本机无法写入文件。请检查存储权限后让对方重发。")
+                TransferStatus.STORAGE_FAILED -> Text("本机保存失败。请检查收件箱是否可用后让对方重发。")
                 TransferStatus.FAILED -> Text("接收失败")
             }
         }
