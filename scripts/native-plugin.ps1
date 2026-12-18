@@ -28,9 +28,7 @@ try {
     $env:SYNRA_TOUCHPAD_PACKAGE = $null
     [Environment]::SetEnvironmentVariable("SYNRA_$($Name.ToUpperInvariant())_PACKAGE", $package)
     $core = (Resolve-Path '../synra-core').Path
-    # Pin the guest SDK separately. Host-only changes need no new Wasm SDK.
-    $hostRevision = '3e4322a0e91727aae18b433dba87521995f84ad5'
-    $sdkRevision = if ($Name -eq 'starter') { $hostRevision } else { 'c24169f9c5aa957c11d43c832669438cdfcfb2d8' }
+    $hostRevision = '5c8688f63334c32fd4e0d24b382e875b75351b0b'
     $rev = git -C $core rev-parse HEAD
     Assert-PluginStep 'Identify Core'
     if ($rev -ne $hostRevision) { throw "Use the pinned sibling Core checkout $hostRevision" }
@@ -39,8 +37,8 @@ try {
         $meta = cargo metadata --locked --no-deps --format-version 1
         Assert-PluginStep 'Read SDK version'
         $sdk = (($meta | ConvertFrom-Json).packages.dependencies | Where-Object name -eq 'synra-plugin-sdk').source
-        if ($sdk -ne "git+https://github.com/synra-rs/synra-core.git?rev=$sdkRevision") {
-            throw "Expected plugin SDK revision $sdkRevision, got $sdk"
+        if ($sdk -ne "git+https://github.com/synra-rs/synra-core.git?rev=$hostRevision") {
+            throw "Expected plugin SDK revision $hostRevision, got $sdk"
         }
     } finally {
         Pop-Location
@@ -72,6 +70,10 @@ try {
     } finally {
         $env:CARGO_TARGET_DIR = $saved['CARGO_TARGET_DIR']
         Pop-Location
+    }
+    if (!$HostOnly) {
+        cargo test --locked -p synra-mobile --lib "tests::setup::${Name}_" -- --ignored --test-threads=1
+        Assert-PluginStep 'Mobile setup and cancelled sync'
     }
     if ($Name -eq 'touchpad') {
         $env:SYNRA_TOUCHPAD_WASM = (Resolve-Path "$source/dist/plugin.wasm").Path

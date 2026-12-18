@@ -6,6 +6,7 @@ mod packages;
 mod peers;
 mod projection_timing;
 mod publishers;
+mod setup;
 mod starter;
 mod sync;
 mod touchpad;
