@@ -27,6 +27,20 @@ impl Workspace {
         }
         if let Some(action) = self.plugins.confirm.as_ref() {
             let prompt = match action {
+                Act::Enable(target) if target == &key && card.approved && !card.enabled => Some((
+                    lang.text(
+                        "启用后，插件可以使用已授予的权限，并在下次启动时自动运行。",
+                        "The plugin can use its granted permissions and run at the next startup.",
+                    ),
+                    lang.text("确认启用", "Enable plugin"),
+                )),
+                Act::Disable(target) if target == &key && card.enabled => Some((
+                    lang.text(
+                        "将关闭插件窗口并停止正在进行的控制。保留权限和本地数据。",
+                        "This closes plugin windows and stops remote control. Permissions and local data are kept.",
+                    ),
+                    lang.text("确认停用", "Disable plugin"),
+                )),
                 Act::Remove(target) if target == &key => Some((
                     lang.text(
                         "将永久删除插件文件、授权和本地插件数据。宿主审计记录按保留期清理。",
@@ -63,10 +77,8 @@ impl Workspace {
                 return column()
                     .gap(px(8.))
                     .child(ui.text(message).text_color(rgb(ui.warn)))
-                    .child(actions.child(cancel(cx)).child(command(
-                        "confirm-change",
+                    .child(actions.child(cancel(cx)).child(apply_change(
                         label,
-                        ButtonStyle::Selected,
                         action.clone(),
                         cx,
                     )));
@@ -85,7 +97,7 @@ impl Workspace {
                     Act::Revoke(key.clone()),
                     cx,
                 ))
-                .child(command(
+                .child(request_change(
                     "disable",
                     lang.text("停用", "Disable"),
                     ButtonStyle::Selected,
@@ -153,7 +165,7 @@ impl Workspace {
                     })),
                 )
                 .when(card.approved, |el| {
-                    el.child(command(
+                    el.child(request_change(
                         "enable",
                         lang.text("启用", "Enable"),
                         ButtonStyle::Primary,
@@ -185,14 +197,37 @@ pub(super) fn confirm(
     action: Act,
     cx: &mut Context<Workspace>,
 ) -> Stateful<Div> {
+    request_change(label, label, ButtonStyle::Quiet, action, cx)
+}
+
+fn request_change(
+    id: &'static str,
+    label: &'static str,
+    style: ButtonStyle,
+    action: Act,
+    cx: &mut Context<Workspace>,
+) -> Stateful<Div> {
     let ui = current(cx);
-    ui.button(label, label, ButtonStyle::Quiet)
+    ui.button(id, label, style)
         .on_click(cx.listener(move |this, _, w, cx| {
             this.focus_page(w, cx);
             this.plugins.error = None;
             this.plugins.notice = None;
             this.plugins.confirm = Some(action.clone());
             cx.notify();
+        }))
+}
+
+fn apply_change(label: &'static str, action: Act, cx: &mut Context<Workspace>) -> Stateful<Div> {
+    current(cx)
+        .button("confirm-change", label, ButtonStyle::Selected)
+        .on_click(cx.listener(move |this, _, w, cx| {
+            // An old button cannot approve another decision after cancellation,
+            // navigation or a catalog refresh invalidating the selected revision.
+            if this.plugins.confirm.as_ref() == Some(&action) {
+                this.focus_page(w, cx);
+                this.plugin_command(action.clone(), cx);
+            }
         }))
 }
 

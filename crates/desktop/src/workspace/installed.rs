@@ -72,11 +72,11 @@ impl Workspace {
         let previous = self.installed.index.position();
         self.installed.index.refresh(library);
         let current = self.installed.index.position();
-        use synra_host::PluginAction::{Reload, Remove, Revoke};
+        use synra_host::PluginAction::{Disable, Enable, Reload, Remove, Revoke};
         let selected = self.installed.index.current(library);
         let stale =
             |key: &PluginKey| library.review.is_some() || selected.is_none_or(|p| p.key != *key);
-        if matches!(&self.plugins.confirm, Some(Reload(key) | Remove(key) | Revoke(key)) if stale(key))
+        if matches!(&self.plugins.confirm, Some(Enable(key) | Disable(key) | Reload(key) | Remove(key) | Revoke(key)) if stale(key))
         {
             self.plugins.confirm = None;
         }

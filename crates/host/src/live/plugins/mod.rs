@@ -65,7 +65,7 @@ const HOST_KIND: &str = if cfg!(any(target_os = "android", target_os = "ios")) {
     "desktop"
 };
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PluginAction {
     Review(PathBuf),
     ReviewReceived(RequestId),

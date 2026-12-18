@@ -120,6 +120,15 @@ pub(super) async fn disable(
     key: &impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
     click(cx, 4)?;
+    ensure!(view.read_with(cx, |v, _| matches!(
+        v.plugins.confirm,
+        Some(synra_host::PluginAction::Disable(_))
+    ))?);
+    draw(cx, "disable-confirm.png")?;
+    click(cx, 1)?;
+    ensure!(view.read_with(cx, |v, _| v.plugins.confirm.is_none() && !v.plugins.busy())?);
+    click(cx, 4)?;
+    click(cx, 2)?;
     ready(view, cx, "disable pinned guest", |lib| {
         lib.installed.iter().any(|p| p.favorite && !p.enabled)
     })

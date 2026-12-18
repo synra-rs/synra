@@ -11,6 +11,16 @@ use anyhow::{Result, ensure};
 use gpui::{AnyWindowHandle, AsyncApp, EntityInputHandler, Keystroke, WindowHandle, px, size};
 use std::{path::PathBuf, time::Duration};
 
+/// GPUI buttons commit on key release. A key-down alone only starts the press.
+pub(crate) fn press_key(w: &mut gpui::Window, cx: &mut gpui::App, name: &'static str) {
+    let keystroke = Keystroke::parse(name).unwrap();
+    w.dispatch_keystroke(keystroke.clone(), cx);
+    w.dispatch_event(
+        gpui::PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }),
+        cx,
+    );
+}
+
 /// Count content controls from the end of the header. Verify actual keyboard
 /// traversal whenever a page action has restored focus to its navigation tab.
 fn activate(
@@ -146,14 +156,7 @@ pub async fn run(
                     .unwrap_or(handle),
             )
         };
-        target(cx).update(cx, |_, w, cx| {
-            let keystroke = Keystroke::parse(name).unwrap();
-            w.dispatch_keystroke(keystroke.clone(), cx);
-            w.dispatch_event(
-                gpui::PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }),
-                cx,
-            );
-        })?;
+        target(cx).update(cx, |_, w, cx| press_key(w, cx, name))?;
         // Escape may have destroyed the original window.
         target(cx).update(cx, |_, w, cx| w.draw(cx).clear(cx))?;
         Ok(())

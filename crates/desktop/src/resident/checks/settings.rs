@@ -1,15 +1,13 @@
 //! Use an isolated, writable profile and the same field and shortcuts as the user.
 use super::*;
 use crate::workspace::Page;
-use gpui::{EntityInputHandler, KeyUpEvent, Keystroke, PlatformInput};
+use gpui::EntityInputHandler;
 use std::sync::Arc;
 
 pub(super) fn key(main: Main, name: &'static str, cx: &mut AsyncApp) -> Result<()> {
     AnyWindowHandle::from(main).update(cx, |_, w, cx| {
         w.draw(cx).clear(cx);
-        let keystroke = Keystroke::parse(name).unwrap();
-        w.dispatch_keystroke(keystroke.clone(), cx);
-        w.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
+        crate::smoke::press_key(w, cx, name);
     })?;
     Ok(())
 }

@@ -3,6 +3,8 @@ use super::*;
 use gpui::VisualTestContext;
 use synra_host::{PluginAction::*, PluginLibrary, RequestId};
 
+mod registry;
+
 const ID: &str = "@acme/note";
 
 fn publish(s: &Session, cx: &mut TestAppContext, ready: impl Fn(&PluginLibrary) -> bool) {
@@ -145,6 +147,111 @@ fn upgrade_cancel_and_conflict_keep_the_installed_version_retryable(cx: &mut Tes
         p.review.is_none()
             && p.find_by_id(ID)
                 .is_some_and(|c| c.version == "2.0.0" && !c.approved && !c.enabled)
+    });
+    s.close(cx);
+}
+
+fn card(s: &Session, cx: &TestAppContext) -> synra_host::PluginCard {
+    s.window
+        .read_with(cx, |v, _| {
+            v.live
+                .snapshot
+                .as_ref()
+                .unwrap()
+                .plugins
+                .find_by_id(ID)
+                .unwrap()
+                .clone()
+        })
+        .unwrap()
+}
+
+fn press_detail(s: &Session, cx: &mut TestAppContext, tabs: usize) {
+    s.window
+        .update(cx, |v, w, cx| v.installed.list.focus(w, cx))
+        .unwrap();
+    let mut visual = VisualTestContext::from_window(s.window.into(), cx);
+    for name in std::iter::repeat_n("tab", tabs).chain(["enter"]) {
+        visual.update(|w, cx| {
+            w.draw(cx).clear(cx);
+            crate::smoke::press_key(w, cx, name);
+        });
+    }
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn empty_grants_require_consent_and_failed_start_can_be_retried(cx: &mut TestAppContext) {
+    let s = Session::open(cx, Page::Plugins);
+    let request = review(&s, cx, "1.0.0");
+    command(&s, cx, Install(request));
+    publish(&s, cx, |p| p.review.is_none() && p.find_by_id(ID).is_some());
+
+    // Uninstall, then review access. Even an empty list has a separate decision.
+    press_detail(&s, cx, 2);
+    s.window
+        .read_with(cx, |v, _| {
+            assert!(
+                v.plugins
+                    .draft
+                    .as_ref()
+                    .is_some_and(|(_, grants)| grants.is_empty())
+            );
+        })
+        .unwrap();
+    escape(&s, cx);
+    assert!(!card(&s, cx).approved);
+    press_detail(&s, cx, 2);
+    press_detail(&s, cx, 2);
+    publish(&s, cx, |p| {
+        p.find_by_id(ID).is_some_and(|c| c.approved && !c.enabled)
+    });
+
+    let artifact = card(&s, cx).directory.join("plugin.wasm");
+    let bytes = std::fs::read(&artifact).unwrap();
+    std::fs::write(&artifact, b"corrupt fixture").unwrap();
+    press_detail(&s, cx, 4);
+    escape(&s, cx);
+    assert!(!card(&s, cx).enabled);
+    press_detail(&s, cx, 4);
+    press_detail(&s, cx, 2);
+    publish(&s, cx, |p| {
+        p.find_by_id(ID).is_some_and(|c| c.failure.is_some())
+    });
+    let failed = card(&s, cx);
+    assert!(!failed.enabled && !failed.active && failed.approved);
+
+    std::fs::write(&artifact, bytes).unwrap();
+    press_detail(&s, cx, 4);
+    press_detail(&s, cx, 2);
+    publish(&s, cx, |p| {
+        p.find_by_id(ID)
+            .is_some_and(|c| c.active && c.failure.is_none())
+    });
+    let active = card(&s, cx);
+    // A delayed disable for an old revision must leave the active instance alone.
+    command(&s, cx, Disable(failed.key));
+    s.window
+        .read_with(cx, |v, _| assert!(v.plugins.error.is_some()))
+        .unwrap();
+    assert!(
+        s.slot
+            .get()
+            .unwrap()
+            .snapshot()
+            .plugins
+            .find_by_id(ID)
+            .unwrap()
+            .active
+    );
+    press_detail(&s, cx, 3);
+    escape(&s, cx);
+    assert_eq!(card(&s, cx).key, active.key);
+    press_detail(&s, cx, 3);
+    press_detail(&s, cx, 2);
+    publish(&s, cx, |p| {
+        p.find_by_id(ID)
+            .is_some_and(|c| c.approved && !c.enabled && !c.active)
     });
     s.close(cx);
 }

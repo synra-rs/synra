@@ -207,6 +207,15 @@ pub(super) async fn run(
     )?;
     draw(cx, "approved.png")?;
     click(cx, 4)?;
+    ensure!(view.read_with(cx, |v, _| matches!(
+        v.plugins.confirm,
+        Some(synra_host::PluginAction::Enable(_))
+    ))?);
+    draw(cx, "enable-confirm.png")?;
+    key(cx, "escape")?;
+    ensure!(view.read_with(cx, |v, _| v.plugins.confirm.is_none() && !v.plugins.busy())?);
+    click(cx, 4)?;
+    click(cx, 2)?;
     ready(view, cx, "Wasm activation", |p| {
         p.installed.first().is_some_and(|c| c.active)
     })
