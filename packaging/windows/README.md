@@ -10,14 +10,21 @@
 
 ## 构建与隔离测试
 
-在 Windows x64 MSVC 开发者 PowerShell 中，从仓库根目录运行。要求 Rust 工具链、相邻的 [Core 工作区](../../README.md)、Windows SDK 的 `fxc.exe`、MSVC 的 `dumpbin.exe` 和 Unicode NSIS 3 的 `makensis.exe`。本机用 NSIS 3.13 验证。工具路径可通过 `-MakeNSIS` 和 `-Dumpbin` 指定。
+在 Windows x64 MSVC 开发者环境的 PowerShell 7 中，从仓库根目录运行。要求 Rust 工具链、相邻的 [Core 工作区](../../README.md)、Windows SDK 的 `fxc.exe`、MSVC 的 `dumpbin.exe` 和 Unicode NSIS 3 的 `makensis.exe`。本机用 NSIS 3.13 验证。工具路径可通过 `-MakeNSIS` 和 `-Dumpbin` 指定。
 
 ```powershell
 cargo fetch --locked --target x86_64-pc-windows-msvc
 .\scripts\windows-package.ps1 -TestInstall
 ```
 
-首次准备缓存需要网络。脚本使用 `--frozen` 检查依赖并构建默认功能的 Release 程序，检查 GUI 子系统、x64 架构和直接导入的 DLL。`target\windows` 内生成未签名的预览安装程序与 JSON 报告，报告包含两个 SHA-256、正常依赖与构建依赖的名称及版本、DLL 名称。其内容用于核对构建，不覆盖第三方许可证审查。
+首次准备缓存需要网络。脚本使用 `--frozen` 检查依赖并构建默认功能的 Release 程序，检查 GUI 子系统、x64 架构和直接导入的 DLL。`target\windows` 内生成未签名的预览安装程序与 JSON 报告，报告记录应用和安装包的 SHA-256，DLL 名称转为小写后去重。启用隔离测试时先验证安装流程，随后在同一输出目录生成候选包与报告，完成压缩后才替换旧文件。两个文件分别替换，使用报告前应核对摘要。
+
+### 如何读取依赖清单
+
+- `dependencies` 只包含桌面构建用到的包，包含应用自身。对照同一平台的 Cargo 元数据，若找不到对应名称与版本或出现多个来源，则停止打包，避免错误归属。
+- `normal` 表示可以沿普通依赖边到达，`build-only` 表示加入构建依赖边后才出现。普通依赖可能包含过程宏，不能将条目数直接视为动态库数量。
+- 每项列出来源类别、Cargo 原始许可证声明与是否指定单独的许可文件。未声明时保留空值，禁止将本机工作区路径和私有来源地址写入报告。该清单供核对构建，未覆盖系统库、嵌入资源和安装器自身的许可证。
+- 可单独运行 `./scripts/windows-inventory-check.ps1`，检查来源冲突、缺失条目、路径脱敏与重复 DLL 名称。
 
 `-TestInstall` 另编译只允许写入本次随机目录的测试安装器。预处理阶段排除 `shell.nsh`，因此不会运行真实安装器或改动系统注册。测试在含中文和空格的路径上执行以下操作。
 
