@@ -18,6 +18,9 @@ pub(super) fn facts() -> HostFacts {
 }
 
 pub(super) fn refusal(reason: install::InstallRefusal) -> anyhow::Error {
+    if reason.stage == "integrity" {
+        return anyhow::anyhow!("插件包校验失败");
+    }
     if reason.stage == "runtime" {
         return anyhow::anyhow!("仅支持纯 Wasm 组件，请移除旧版 Web 界面后重新打包");
     }
@@ -54,25 +57,14 @@ impl Manager {
         let incoming = transfer.bundle.clone().context("该文件不是同步的插件包")?;
         incoming.validate(&self.db)?;
         let path = transfer.saved_path.as_deref().context("未找到插件包")?;
-        let metadata = path.symlink_metadata()?;
-        ensure!(
-            metadata.is_file() && metadata.len() == transfer.total,
-            "插件包已变化"
-        );
-        let digest =
-            synra_core::transfer::ObjectDigest::of_reader(path, &mut fs::File::open(path)?)?;
-        ensure!(
-            digest.as_sri().to_string() == incoming.digest,
-            "插件包校验失败"
-        );
-        self.review(state, path.to_owned(), Some(incoming))
+        self.review(state, path.to_owned(), Some((incoming, transfer.total)))
     }
 
     pub(super) fn review(
         &mut self,
         state: &Arc<State>,
         path: PathBuf,
-        incoming: Option<IncomingBundle>,
+        received: Option<(IncomingBundle, u64)>,
     ) -> Result<()> {
         ensure!(self.pending.is_none(), "请先处理已有安装请求");
         ensure!(
@@ -86,10 +78,23 @@ impl Manager {
         let scratch = tempfile::Builder::new()
             .prefix(".review-")
             .tempdir_in(&state.directory)?;
-        let package =
-            install::review_package(&self.db, &backend, &path, scratch.path(), now_ms(), facts())
-                .map_err(refusal)?;
-        self.present(package, path.display().to_string(), incoming, None)
+        let source = match &received {
+            Some((offer, size)) => install::PackageSource::Received {
+                path: &path,
+                size: *size,
+                digest: &offer.digest,
+            },
+            None => install::PackageSource::Local(&path),
+        };
+        let package = source
+            .review(&self.db, &backend, scratch.path(), now_ms(), facts())
+            .map_err(refusal)?;
+        self.present(
+            package,
+            path.display().to_string(),
+            received.map(|(offer, _)| offer),
+            None,
+        )
     }
 
     pub(super) fn present(
