@@ -44,6 +44,7 @@ impl Workspace {
     pub(super) fn enter_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         self.search_notice = None;
         self.live.approval.clear();
+        self.live.inbox = None;
         self.page = page;
         self.plugins.clear_draft();
         self.live.confirm = None;
@@ -133,6 +134,7 @@ impl Workspace {
                     self.back_from_edit(window, cx);
                 }
             }
+            "escape" if self.live.inbox.is_some() => self.close_inbox(window, cx),
             "escape" if self.settings.publishers.is_some() => self.back_from_publishers(window, cx),
             "escape" if self.settings.diagnostics.is_some() => self.close_diagnostics(window, cx),
             "f" if self.settings.diagnostics.is_some() && key.modifiers.secondary(cx) => {

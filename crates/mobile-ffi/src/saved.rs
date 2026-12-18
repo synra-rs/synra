@@ -11,6 +11,12 @@ pub struct SavedFile {
     pub size: u64,
 }
 
+#[derive(uniffi::Record)]
+pub struct SavedPage {
+    pub files: Vec<SavedFile>,
+    pub more: bool,
+}
+
 #[derive(uniffi::Object)]
 pub struct FileExport {
     reader: Mutex<std::io::Take<File>>,
@@ -50,21 +56,22 @@ impl MobileHost {
         &self,
         epoch: String,
         before: Option<String>,
-    ) -> Result<Vec<SavedFile>, MobileError> {
+    ) -> Result<SavedPage, MobileError> {
         self.check_epoch(&epoch)?;
         let before = before.as_deref().map(parse).transpose()?;
-        let files = self
+        let (files, more) = self
             .host
-            .saved_files(before)
+            .saved_file_page(before)
             .map_err(|_| MobileError::Attachment)?;
-        Ok(files
+        let files = files
             .into_iter()
             .map(|f| SavedFile {
                 id: f.id.to_string(),
                 label: f.name.to_string(),
                 size: f.size,
             })
-            .collect())
+            .collect();
+        Ok(SavedPage { files, more })
     }
 
     pub fn open_saved_file(

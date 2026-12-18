@@ -1,6 +1,7 @@
 mod approval;
 mod command;
 mod host_slot;
+pub(crate) mod inbox;
 #[cfg(all(test, feature = "smoke"))]
 mod settings_tests;
 #[cfg(all(test, feature = "smoke"))]
@@ -28,6 +29,7 @@ pub(super) struct Live {
     pub ack_failed: bool,
     pub confirm: Option<crate::workspace::device::DeviceDialog>,
     pub approval: approval::Review,
+    pub inbox: Option<inbox::Inbox>,
     pub pointer_review: Option<synra_host::SessionId>,
     subscription: Option<Task<()>>,
     command: Option<Task<()>>,

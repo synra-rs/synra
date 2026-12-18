@@ -86,9 +86,14 @@ internal fun FileInbox(home: Home, model: InboxViewModel) {
                 }
             }
         }
-        if (state.more) item {
-            TextButton({ model.load(epoch, state.saved.last().id) }, enabled = ready && !state.loading) {
-                Text("查看更早的文件")
+        if (state.earlier || state.more) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (state.earlier) {
+                    TextButton({ model.previous(epoch) }, enabled = ready && !state.loading) { Text("上一页") }
+                }
+                if (state.more) {
+                    TextButton({ model.next(epoch) }, enabled = ready && !state.loading) { Text("查看更早的文件") }
+                }
             }
         }
     }

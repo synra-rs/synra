@@ -30,6 +30,7 @@ impl Workspace {
             cx.notify();
         } else {
             self.live.approval.clear();
+            self.live.inbox = None;
             self.stop_remote_pointer(cx);
         }
     }
@@ -73,6 +74,9 @@ impl Workspace {
                 && Some(p.session) == self.live.pointer_review
         }) {
             self.live.pointer_review = None;
+        }
+        if snapshot.transfers.iter().any(|t| t.status.active()) {
+            self.live.inbox = None;
         }
         self.live.approval.reconcile(&snapshot, cx);
         self.follow_devices(&snapshot);

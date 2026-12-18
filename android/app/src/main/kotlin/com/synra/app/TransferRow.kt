@@ -5,6 +5,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import com.synra.app.bindings.IncomingTransfer
 import com.synra.app.bindings.ReceiveAction
 import com.synra.app.bindings.TransferStatus
@@ -19,14 +22,30 @@ internal fun TransferRow(row: IncomingTransfer, ready: Boolean, packageOffer: Bo
             Text("${row.total} 字节")
             when (row.status) {
                 TransferStatus.PENDING -> {
-                    Text(if (packageOffer) "接收后还需审核安装。请先核对发送设备。" else "接收后保存到 Synra 收件箱。请先核对发送设备。")
+                    Text(if (packageOffer) "接收后还需审核安装。" else "接收后保存到 Synra 收件箱。")
+                    Text(
+                        "当前连接未加密，请先核对发送设备和文件来源。",
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error,
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton({ receive(ReceiveAction.DECLINE) }, enabled = ready) { Text("拒收") }
                         Button({ receive(ReceiveAction.ACCEPT) }, enabled = ready) { Text("接收") }
                     }
                 }
                 TransferStatus.RECEIVING -> {
-                    Text("已接收 ${row.received} 字节")
+                    val received = row.received
+                    val total = row.total
+                    if (total > 0uL && received < total) {
+                        LinearProgressIndicator(
+                            progress = { (received.toDouble() / total.toDouble()).toFloat() },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text("已接收 $received / $total 字节")
+                    } else {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text("正在校验文件…")
+                    }
                     TextButton({ receive(ReceiveAction.CANCEL) }, enabled = ready) { Text("取消接收") }
                 }
                 TransferStatus.RECEIVED -> {

@@ -25,15 +25,30 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
     private val state = MutableStateFlow(InboxState())
     val screen = state.asStateFlow()
     private var fetch: Job? = null
+    private var cursors = emptyList<String>()
 
-    fun load(epoch: String, before: String? = null) {
+    fun load(epoch: String) = fetchPage(epoch, emptyList())
+
+    fun previous(epoch: String) {
+        if (cursors.isNotEmpty()) fetchPage(epoch, cursors.dropLast(1))
+    }
+
+    fun next(epoch: String) {
+        val page = state.value
+        if (page.more && !page.loading) {
+            page.saved.lastOrNull()?.let { fetchPage(epoch, cursors + it.id) }
+        }
+    }
+
+    private fun fetchPage(epoch: String, target: List<String>) {
         fetch?.cancel()
-        state.update { it.copy(loading = true) }
+        state.update { it.copy(loading = true, message = null) }
         fetch = viewModelScope.launch {
             try {
-                val rows = withContext(Dispatchers.IO) { owner.host().savedFiles(epoch, before) }
+                val page = withContext(Dispatchers.IO) { owner.host().savedFiles(epoch, target.lastOrNull()) }
+                cursors = target
                 state.update {
-                    it.copy(saved = rows, earlier = before != null, more = rows.size == 50)
+                    it.copy(saved = page.files, earlier = target.isNotEmpty(), more = page.more)
                 }
             } catch (e: CancellationException) {
                 throw e

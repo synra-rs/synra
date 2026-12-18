@@ -2,6 +2,7 @@
 mod approval;
 mod favorites;
 mod guide;
+mod inbox;
 use crate::model::home::Guide;
 use synra_host::Snapshot;
 
@@ -61,6 +62,9 @@ impl Workspace {
     fn activity(&self, snapshot: &Snapshot, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
+        if let Some(inbox) = &self.live.inbox {
+            return self.inbox_panel(inbox, cx);
+        }
         let tasks = &snapshot.transfers;
         let active = tasks.iter().filter(|task| task.status.active()).count();
         let mut body = panel(ui).flex_1().min_w_0().p(px(22.)).gap(px(16.)).child(
@@ -68,6 +72,18 @@ impl Workspace {
                 .gap(px(10.))
                 .child(title(ui, lang.text("接收任务", "Incoming transfers")))
                 .child(div().flex_1())
+                .when(active == 0, |el| {
+                    el.child(
+                        ui.button(
+                            "open-inbox",
+                            lang.text("收件箱", "Inbox"),
+                            ButtonStyle::Quiet,
+                        )
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            this.browse_inbox(crate::live::inbox::Browse::First, w, cx)
+                        })),
+                    )
+                })
                 .when(active > 0, |el| {
                     el.child(ui.status(
                         crate::localized!(lang, "{active} 项处理中", "In progress · {active}"),

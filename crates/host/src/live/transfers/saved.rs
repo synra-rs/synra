@@ -13,6 +13,7 @@ use synra_core::inbound::INBOX_DIR;
 const PREFIX: &str = "received-";
 const PAGE: usize = 50;
 
+#[derive(Clone)]
 pub struct SavedFile {
     pub id: RequestId,
     pub name: Arc<str>,
@@ -67,10 +68,11 @@ impl Host {
     }
 
     /// Explicit user navigation only. Bound the working set and FFI response.
-    pub fn saved_files(&self, before: Option<RequestId>) -> Result<Vec<SavedFile>> {
+    /// Keep one extra validated entry so an exact page doesn't lead to an empty one.
+    pub fn saved_file_page(&self, before: Option<RequestId>) -> Result<(Vec<SavedFile>, bool)> {
         let root = self.inbox_root()?;
         if !root.try_exists()? {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), false));
         }
         let mut recent = BTreeMap::new();
         for item in fs::read_dir(&root)? {
@@ -84,7 +86,7 @@ impl Host {
                 continue;
             };
             if before.is_none_or(|cursor| id < cursor)
-                && (recent.len() < PAGE
+                && (recent.len() <= PAGE
                     || recent
                         .first_key_value()
                         .is_some_and(|(&first, _)| first < id))
@@ -92,12 +94,23 @@ impl Host {
                 && let Ok((info, _)) = entry(&root, id)
             {
                 recent.insert(id, info);
-                if recent.len() > PAGE {
+                if recent.len() > PAGE + 1 {
                     recent.pop_first();
                 }
             }
         }
-        Ok(recent.into_values().rev().collect())
+        let more = recent.len() > PAGE;
+        Ok((recent.into_values().rev().take(PAGE).collect(), more))
+    }
+
+    /// Resolve an explicit desktop reveal against the current inbox, never a UI path.
+    pub fn saved_file_location(&self, shown: &SavedFile) -> Result<PathBuf> {
+        let (file, path) = entry(&self.inbox_root()?, shown.id)?;
+        ensure!(
+            file.name == shown.name && file.size == shown.size,
+            "attachment changed"
+        );
+        Ok(path)
     }
 
     pub fn open_saved_file(&self, id: RequestId) -> Result<(File, u64)> {

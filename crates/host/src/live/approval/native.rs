@@ -3,6 +3,13 @@ use super::{Effect, Handler, Network, ReviewAction};
 use std::sync::Arc;
 
 pub(super) enum Adapter {
+    #[cfg_attr(
+        not(any(windows, test, feature = "test-peer")),
+        expect(
+            dead_code,
+            reason = "only Windows and test profiles register action providers"
+        )
+    )]
     Direct(Handler),
     #[cfg(windows)]
     Keyboard,

@@ -47,6 +47,13 @@ pub struct ActionReview {
 
 enum Effect {
     Apply(Box<dyn FnOnce(&str) -> bool + Send>),
+    #[cfg_attr(
+        not(any(windows, test, feature = "test-peer")),
+        expect(
+            dead_code,
+            reason = "only Windows and test profiles register action providers"
+        )
+    )]
     Preview(Box<dyn FnOnce() -> Option<String> + Send>),
     Share,
 }

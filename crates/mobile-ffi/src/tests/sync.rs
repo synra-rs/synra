@@ -58,7 +58,12 @@ fn same_package_requires_independent_local_decisions() {
         assert!(act(ReceiveAction::Accept).is_err());
     }
     let receipt = incoming(&b, TransferStatus::Received);
-    assert!(b.saved_files(b.snapshot().epoch, None).unwrap().is_empty());
+    assert!(
+        b.saved_files(b.snapshot().epoch, None)
+            .unwrap()
+            .files
+            .is_empty()
+    );
     assert!(
         b.open_saved_file(b.snapshot().epoch, receipt.token.clone())
             .is_err()

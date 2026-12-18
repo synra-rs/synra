@@ -123,13 +123,16 @@ fn only_confirmed_streams_reach_the_file_inbox() {
     let host = MobileHost::start(root.path().join("recipient"), Network::Loopback).unwrap();
     assert!(host.saved_files(old, None).is_err());
     let epoch = host.snapshot().epoch;
-    let files = host.saved_files(epoch.clone(), None).unwrap();
+    let page = host.saved_files(epoch.clone(), None).unwrap();
+    assert!(!page.more);
+    let files = page.files;
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].label, "测试 01.synra");
     let id = files[0].id.clone();
     assert!(
         host.saved_files(epoch.clone(), Some(id.clone()))
             .unwrap()
+            .files
             .is_empty()
     );
     let reader = host.open_saved_file(epoch.clone(), id.clone()).unwrap();
@@ -146,6 +149,6 @@ fn only_confirmed_streams_reach_the_file_inbox() {
     drop(reader);
     host.remove_saved_file(epoch.clone(), id.clone()).unwrap();
     assert!(host.open_saved_file(epoch.clone(), id).is_err());
-    assert!(host.saved_files(epoch, None).unwrap().is_empty());
+    assert!(host.saved_files(epoch, None).unwrap().files.is_empty());
     host.shutdown().unwrap();
 }
