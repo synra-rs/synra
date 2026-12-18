@@ -1,5 +1,5 @@
 //! Home only projects navigation hints. Plugin code never chooses an entry point.
-use synra_host::{PluginKey, PluginLibrary, Snapshot, diagnostics::Event};
+use synra_host::{PluginKey, PluginLibrary, Snapshot};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Guide {
@@ -56,7 +56,7 @@ impl Home {
             );
         }
         self.show_favorites(self.favorite_offset);
-        self.guide = if snapshot.notice == Some(Event::DeviceRead) {
+        self.guide = if snapshot.devices_unavailable() {
             Guide::DeviceError
         } else if snapshot.paired_count == 0 {
             Guide::Connect

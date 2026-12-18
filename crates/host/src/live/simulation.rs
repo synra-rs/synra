@@ -21,6 +21,8 @@ pub(super) struct Simulation {
     #[cfg(test)]
     pub reject_device_notice: AtomicBool,
     #[cfg(test)]
+    pub after_device_read: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    #[cfg(test)]
     pub input_port: Mutex<Option<u16>>,
 }
 

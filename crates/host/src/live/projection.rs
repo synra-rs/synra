@@ -2,7 +2,6 @@ mod notices;
 
 use std::{collections::HashSet, sync::Arc};
 
-use anyhow::Result;
 use async_channel::{Receiver, Sender};
 use parking_lot::Mutex;
 use synra_store::sqlite::now_ms;
@@ -77,16 +76,36 @@ impl Snapshot {
         })
     }
 
-    fn read(state: &State, epoch: RequestId, revision: u64) -> Result<Self> {
-        let devices = stored_cards(&state.db.lock(), || Ok(()))?;
+    fn read(state: &State, epoch: RequestId, revision: u64) -> Self {
+        // A damaged device row must not prevent startup. Expose no partial
+        // relationships or actionable prompts until the entire read succeeds.
+        let read = stored_cards(&state.db.lock(), || Ok(()));
+        #[cfg(test)]
+        if let Some(simulation) = &state.simulation {
+            let hook = simulation.after_device_read.lock().take();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
+        let unavailable = read.is_err();
+        let devices = read.unwrap_or_default();
+        let notice = if unavailable {
+            state.journal.record(Event::DeviceRead);
+            Some(Event::DeviceRead)
+        } else {
+            *state.notice.lock()
+        };
         let (local_id, local_name, nearby, desk) = {
             let host = state.kernel.lock();
             let now = now_ms();
-            let nearby = host
-                .discovery()
-                .iter()
-                .filter_map(|d| host.recent_address(d.device_id, now).map(|_| d.device_id))
-                .collect();
+            let nearby = if unavailable {
+                HashSet::new()
+            } else {
+                host.discovery()
+                    .iter()
+                    .filter_map(|d| host.recent_address(d.device_id, now).map(|_| d.device_id))
+                    .collect()
+            };
             (
                 host.device_id(),
                 host.announced_name().to_owned(),
@@ -95,7 +114,7 @@ impl Snapshot {
             )
         };
         let (transfers, alerts) = state.transfers.view();
-        Ok(Self {
+        Self {
             epoch,
             revision,
             profile_revision: revision,
@@ -113,10 +132,10 @@ impl Snapshot {
             transfers,
             alerts,
             plugins: state.library.lock().clone(),
-            pairing: desk.pending(),
+            pairing: if unavailable { None } else { desk.pending() },
             pointer: state.pointer_snapshot(),
-            notice: *state.notice.lock(),
-        })
+            notice,
+        }
     }
 }
 
@@ -143,13 +162,13 @@ impl super::Host {
 }
 
 impl Hub {
-    pub(super) fn new(state: &State) -> Result<Self> {
-        Ok(Self {
-            current: Arc::new(Snapshot::read(state, RequestId::new(), 0)?),
+    pub(super) fn new(state: &State) -> Self {
+        Self {
+            current: Arc::new(Snapshot::read(state, RequestId::new(), 0)),
             subscribers: Vec::new(),
             journal: state.journal.clone(),
             closed: false,
-        })
+        }
     }
 
     pub(super) fn subscribe(&mut self) -> Subscription {
@@ -240,28 +259,7 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
             });
             continue;
         }
-        let read = Snapshot::read(state, previous.epoch, revision);
-        if read.is_err() {
-            state.journal.record(Event::DeviceRead);
-        }
-        let next = read.unwrap_or_else(|_| {
-            let (transfers, alerts) = state.transfers.view();
-            Snapshot {
-                revision,
-                profile_revision: revision,
-                devices: Arc::default(),
-                scan: state.scan.current(),
-                paired_count: 0,
-                nearby: Arc::default(),
-                transfers,
-                alerts,
-                plugins: state.library.lock().clone(),
-                pairing: None,
-                pointer: state.pointer_snapshot(),
-                notice: Some(Event::DeviceRead),
-                ..(*previous).clone()
-            }
-        });
+        let next = Snapshot::read(state, previous.epoch, revision);
         let local = next.local_id;
         let notify = notices.compare(state, previous, &next);
         hub.lock().publish(next);

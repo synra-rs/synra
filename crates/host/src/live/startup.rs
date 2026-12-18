@@ -113,7 +113,7 @@ impl Host {
         if network == Network::Lan && synra_platform::pointer::supported() {
             state.register_pointer(Arc::new(synra_platform::pointer::native))?;
         }
-        let hub = Arc::new(Mutex::new(Hub::new(&state)?));
+        let hub = Arc::new(Mutex::new(Hub::new(&state)));
         let (commands, requests) = async_channel::bounded(8);
         let mut running = Running {
             state,

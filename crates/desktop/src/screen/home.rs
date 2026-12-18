@@ -148,7 +148,7 @@ fn devices(snapshot: &Snapshot, compact: bool, cx: &mut Context<Workspace>) -> D
                 .font_weight(FontWeight::SEMIBOLD),
         )
         .when_else(
-            snapshot.notice == Some(synra_host::diagnostics::Event::DeviceRead),
+            snapshot.devices_unavailable(),
             |it| it.child(ui.caption(lang.text("暂时无法读取设备", "Cannot load devices"))),
             |it| {
                 it.child(
@@ -169,7 +169,7 @@ fn devices(snapshot: &Snapshot, compact: bool, cx: &mut Context<Workspace>) -> D
         .child(div().h(px(1.)).bg(rgb(ui.line)));
     if compact {
         body = body.flex_none().p(px(16.)).gap(px(10.));
-    } else if snapshot.notice == Some(synra_host::diagnostics::Event::DeviceRead) {
+    } else if snapshot.devices_unavailable() {
         body = body.child(art::illustration(ui, "desktop"));
     } else if snapshot.devices.is_empty() {
         body = body.child(art::illustration(ui, "desktop")).child(

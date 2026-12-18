@@ -56,12 +56,20 @@ fn health(ui: &Palette, snapshot: &Snapshot, lang: synra_host::Language) -> Div 
             )
         }
     };
-    row()
-        .gap(px(10.))
-        .child(ui.status(
+    let devices = if snapshot.devices_unavailable() {
+        ui.status(
+            lang.text("设备读取失败", "Devices unavailable"),
+            Tone::Warning,
+        )
+    } else {
+        ui.status(
             crate::localized!(lang, "已配对 {} 台", "Paired · {}", snapshot.paired_count),
             Tone::Neutral,
-        ))
+        )
+    };
+    row()
+        .gap(px(10.))
+        .child(devices)
         .child(ui.status(
             crate::localized!(lang, "接收任务 {receiving} 项", "Receiving · {receiving}"),
             Tone::Neutral,
@@ -188,12 +196,20 @@ impl Workspace {
                             .font_weight(FontWeight::SEMIBOLD),
                     )
                     .child(ui.caption(snapshot.local_id.to_string()))
-                    .child(ui.caption(crate::localized!(
-                        lang,
-                        "已配对 {} 台设备  ·  改名不会改变设备 ID 或已有配对。",
-                        "Paired devices · {}  ·  Renaming keeps this ID and all pairings.",
-                        snapshot.paired_count
-                    ))),
+                    .child(ui.caption(if snapshot.devices_unavailable() {
+                        lang.text(
+                            "暂时无法读取配对信息，请在设备页重试。",
+                            "Pairings unavailable. Retry on the Devices page.",
+                        )
+                        .to_owned()
+                    } else {
+                        crate::localized!(
+                            lang,
+                            "已配对 {} 台设备  ·  改名不会改变设备 ID 或已有配对。",
+                            "Paired devices · {}  ·  Renaming keeps this ID and all pairings.",
+                            snapshot.paired_count
+                        )
+                    })),
             )
             .when(self.settings.editor.is_none(), |el| {
                 el.child(div().h(px(1.)).bg(rgb(ui.line))).child(

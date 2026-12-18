@@ -171,7 +171,11 @@ private fun LocalDevice(home: Home, edit: () -> Unit) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        val paired = home.devices.count { it.paired && !it.blocked }
-        Text("已配对 $paired 台   ·   已安装 ${home.installedPlugins} 个插件", color = palette.onSurfaceVariant)
+        val pairings = if (home.devicesUnavailable) {
+            "暂时无法读取配对信息"
+        } else {
+            "已配对 ${home.devices.count { it.paired && !it.blocked }} 台"
+        }
+        Text("$pairings   ·   已安装 ${home.installedPlugins} 个插件", color = palette.onSurfaceVariant)
     }
 }
