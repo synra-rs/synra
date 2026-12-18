@@ -16,6 +16,8 @@ $forbidden = '^(tauri(?:-|$)|wry$|webview2(?:-|$)|webkit2?gtk|web-view$|cef$|gpu
 
 function New-SynraSetup([string]$OutputFile, [string]$TestDirectory) {
     $defines = @("/DVERSION=$version", "/DOUTPUT=$OutputFile", "/DPAYLOAD=$exe")
+    if ($imports -contains 'vcruntime140.dll') { $defines += '/DNEED_VCRUNTIME' }
+    if ($imports -contains 'icuuc.dll') { $defines += '/DNEED_ICU' }
     if ($TestDirectory) {
         $defines += "/DTEST_DIR=$TestDirectory"
     }
@@ -81,7 +83,7 @@ try {
         $install = Join-Path $session '临时 Synra'
         $probe = Join-Path $session 'isolated.exe'
         New-SynraSetup $probe $install
-        & (Join-Path $PSScriptRoot 'windows-install-check.ps1') -Session $session -Expected $application
+        & (Join-Path $PSScriptRoot 'windows-install-check.ps1') -Session $session -Expected $application -Imports $imports
     }
 
     # NSIS truncates its output before compression. Keep the last good

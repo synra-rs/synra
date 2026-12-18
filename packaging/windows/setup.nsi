@@ -38,6 +38,19 @@ UninstPage instfiles
 !include "login.nsh"
 !include "link.nsh"
 
+!macro RequireLibrary dll message
+    !ifdef TEST_DIR
+        ; Only isolated installers recognize these missing-file fixtures.
+        IfFileExists "$EXEDIR\missing-${dll}" missing_${dll}
+    !endif
+    IfFileExists "$R0\${dll}" present_${dll}
+    !ifdef TEST_DIR
+        missing_${dll}:
+    !endif
+    !insertmacro Fail "${message}"
+    present_${dll}:
+!macroend
+
 !macro CheckOwner
     ClearErrors
     ReadINIStr $0 "$INSTDIR\synra-install.ini" "app" "id"
@@ -53,6 +66,19 @@ Section "Synra"
     ${If} $INSTDIR != "${HOME}"
         !insertmacro Fail "This installer uses a fixed per-user location."
     ${EndIf}
+    ; Check the native system directory without loading DLLs or changing
+    ; filesystem redirection for later installer operations.
+    !if ${NSIS_PTR_SIZE} == 4
+        StrCpy $R0 "$WINDIR\Sysnative"
+    !else
+        StrCpy $R0 "$SYSDIR"
+    !endif
+    !ifdef NEED_VCRUNTIME
+        !insertmacro RequireLibrary "vcruntime140.dll" "未找到 VCRUNTIME140.dll。请安装或修复 Microsoft Visual C++ x64 运行库，再重试安装 Synra。"
+    !endif
+    !ifdef NEED_ICU
+        !insertmacro RequireLibrary "icuuc.dll" "未找到 Windows 系统组件 icuuc.dll。请更新或修复 Windows，再重试安装 Synra。"
+    !endif
     IfFileExists "$INSTDIR\*.*" 0 fresh
     !insertmacro CheckOwner
     fresh:

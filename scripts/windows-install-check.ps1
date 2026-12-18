@@ -1,7 +1,8 @@
 # Called only by windows-package.ps1 with a new, unique test build.
 param(
     [Parameter(Mandatory)][string]$Session,
-    [Parameter(Mandatory)][string]$Expected
+    [Parameter(Mandatory)][string]$Expected,
+    [Parameter(Mandatory)][string[]]$Imports
 )
 
 $ErrorActionPreference = 'Stop'
@@ -87,7 +88,23 @@ function Test-SynraWindow {
     }
 }
 
+function Test-SynraMissingRuntime {
+    foreach ($dll in 'vcruntime140.dll', 'icuuc.dll') {
+        if ($Imports -notcontains $dll) { continue }
+        $fixture = Join-Path $Session "missing-$dll"
+        $null = New-Item -ItemType File -Path $fixture
+        try {
+            Invoke-SynraInstaller $setup '/S' 1
+        } finally {
+            Remove-Item -LiteralPath $fixture
+        }
+        "OK: rejected missing $dll before installation"
+    }
+}
+
 if (Test-Path -LiteralPath $install) { throw 'Expected an empty test session' }
+Test-SynraMissingRuntime
+if (Test-Path -LiteralPath $install) { throw 'Runtime check created an installation' }
 Invoke-SynraInstaller $setup '/S' 0
 if ((Get-FileHash -LiteralPath $app).Hash -ne $Expected) { throw 'Wrong installed executable' }
 Test-SynraWindow
@@ -102,6 +119,8 @@ if ([IO.File]::ReadAllText($marker) -ne '[other]') { throw 'Overwrote a foreign 
 
 # Replace a simulated older payload and verify failure leaves it untouched.
 [IO.File]::WriteAllText($app, 'old payload')
+Test-SynraMissingRuntime
+if ([IO.File]::ReadAllText($app) -ne 'old payload') { throw 'Runtime check replaced the original' }
 $lock = [IO.File]::OpenRead($app)
 try {
     Invoke-SynraInstaller $setup '/S' 1
