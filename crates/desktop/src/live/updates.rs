@@ -69,12 +69,6 @@ impl Workspace {
         {
             controls.signals.prompt();
         }
-        if !snapshot.pointer.as_ref().is_some_and(|p| {
-            p.phase == synra_host::PointerPhase::Pending
-                && Some(p.session) == self.live.pointer_review
-        }) {
-            self.live.pointer_review = None;
-        }
         if snapshot.transfers.iter().any(|t| t.status.active()) {
             self.live.inbox = None;
         }
@@ -132,14 +126,6 @@ fn new_prompt(previous: Option<&Snapshot>, next: &Snapshot) -> bool {
         && previous
             .and_then(|s| s.approval.as_ref())
             .is_none_or(|old| old.id != prompt.id)
-    {
-        return true;
-    }
-    if let Some(request) = &next.pointer
-        && request.phase == synra_host::PointerPhase::Pending
-        && previous
-            .and_then(|s| s.pointer.as_ref())
-            .is_none_or(|p| p.session != request.session)
     {
         return true;
     }

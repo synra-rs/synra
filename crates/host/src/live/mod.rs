@@ -90,6 +90,7 @@ struct Running {
 
 struct State {
     plugins_paused: bool,
+    plugin_commands: async_channel::WeakSender<plugins::Command>,
     compiler: Mutex<Option<synra_plugin_host::Backend>>,
     appearance: Arc<Appearance>,
     journal: Journal,
@@ -104,6 +105,7 @@ struct State {
     outbound_workers: Mutex<Workers>,
     attachments: Mutex<attachments::Ledger>,
     approval: approval::Desk,
+    granted: async_channel::Sender<approval::Granted>,
     views: Arc<plugins::ViewSignals>,
     syncing: AtomicBool,
     directory: PathBuf,
@@ -195,6 +197,7 @@ impl Running {
         self.state.stop_pointer();
         self.state.events.stop();
         self.state.outgoing.close();
+        self.state.granted.close();
         self.commands.close();
         self.state.transfers.interrupt(None);
         self.state.dirty.close();

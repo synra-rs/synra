@@ -14,6 +14,7 @@ const MAX_INCOMING: usize = 3;
 struct Entry {
     row: Transfer,
     socket: Cancellation,
+    install: bool,
 }
 
 struct Ledger {
@@ -85,7 +86,11 @@ impl Desk {
         {
             return false;
         }
-        ledger.active.push(Entry { row, socket });
+        ledger.active.push(Entry {
+            row,
+            socket,
+            install: false,
+        });
         drop(ledger);
         self.notify();
         true
@@ -131,7 +136,7 @@ impl Desk {
         use TransferAction::*;
         use TransferState::*;
         let id = match action {
-            Accept(id) | Decline(id) | Cancel(id) => id,
+            Accept(id) | AcceptAndInstall(id) | Decline(id) | Cancel(id) => id,
         };
         let mut ledger = self.ledger.lock();
         let entry = ledger
@@ -149,7 +154,11 @@ impl Desk {
                 row.status == Pending && Instant::now() < row.deadline,
                 "请求已处理或过期"
             );
-            row.status = if matches!(action, Accept(_)) {
+            if matches!(action, AcceptAndInstall(_)) {
+                ensure!(row.is_plugin(), "普通附件不能安装");
+                entry.install = true;
+            }
+            row.status = if matches!(action, Accept(_) | AcceptAndInstall(_)) {
                 Receiving
             } else {
                 Declined
@@ -170,6 +179,27 @@ impl Desk {
         }
         self.changed.notify_all();
         self.notify();
+    }
+
+    pub(in crate::live) fn installation(
+        &self,
+        id: RequestId,
+    ) -> Result<Option<(super::IncomingBundle, u64)>> {
+        let ledger = self.ledger.lock();
+        let entry = ledger
+            .active
+            .iter()
+            .find(|e| e.row.id == id && e.row.status == TransferState::Receiving)
+            .ok_or_else(|| anyhow::anyhow!("接收已取消"))?;
+        if !entry.install {
+            return Ok(None);
+        }
+        let offer = entry
+            .row
+            .bundle
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("缺少插件信息"))?;
+        Ok(Some((offer, entry.row.total)))
     }
 
     pub(super) fn progress(&self, id: RequestId, bytes: u64) {

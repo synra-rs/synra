@@ -27,7 +27,6 @@ internal fun GestureArea(request: TouchOffer, finished: () -> Unit) {
     val window = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var revoked by remember(request) { mutableStateOf(false) }
-    var confirmed by remember { mutableStateOf(false) }
     var connection by remember { mutableStateOf<TouchConnection?>(null) }
     var active by remember { mutableStateOf(false) }
     val name = remember { request.name().ifBlank { "已配对的电脑" } }
@@ -68,61 +67,55 @@ internal fun GestureArea(request: TouchOffer, finished: () -> Unit) {
             request.close()
         }
     }
-    if (confirmed) {
-        LaunchedEffect(request) {
-            // Retain ownership even if focus is lost during the IO handoff.
-            var owned: TouchConnection? = null
-            try {
-                if (!foreground()) return@LaunchedEffect
-                val link = withContext(Dispatchers.IO) { request.connect().also { owned = it } }
-                if (!foreground()) return@LaunchedEffect
-                if (Log.isLoggable("SynraTouch", Log.DEBUG)) {
-                    withContext(Dispatchers.IO) {
-                        val start = SystemClock.uptimeMillis()
-                        if (link.beginTiming(start.toULong() * 1000uL)) {
-                            Log.d("SynraTouch", "anchorMs=" + (SystemClock.uptimeMillis() - start))
-                        }
+    LaunchedEffect(request) {
+        // Retain ownership even if focus is lost during the IO handoff.
+        var owned: TouchConnection? = null
+        try {
+            if (!foreground()) return@LaunchedEffect
+            val link = withContext(Dispatchers.IO) { request.connect().also { owned = it } }
+            if (!foreground()) return@LaunchedEffect
+            if (Log.isLoggable("SynraTouch", Log.DEBUG)) {
+                withContext(Dispatchers.IO) {
+                    val start = SystemClock.uptimeMillis()
+                    if (link.beginTiming(start.toULong() * 1000uL)) {
+                        Log.d("SynraTouch", "anchorMs=" + (SystemClock.uptimeMillis() - start))
                     }
                 }
-                if (!foreground()) return@LaunchedEffect
-                connection = link
-                while (foreground()) {
-                    val phase = withContext(Dispatchers.IO) { link.renew() }
-                    if (!foreground()) break
-                    when (phase) {
-                        TouchPhase.PENDING -> delay(180)
-                        TouchPhase.ACTIVE -> {
-                            active = true
-                            delay(300)
-                        }
-                        TouchPhase.ENDED -> break
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // A stale proposal or a refused peer requires a fresh user action.
-            } finally {
-                connection = null
-                owned?.stop()
-                owned?.let { link ->
-                    withContext(NonCancellable + Dispatchers.Default) {
-                        link.use { it.timingReport()?.let { report -> Log.d("SynraTouch", report) } }
-                    }
-                }
-                stop()
             }
+            if (!foreground()) return@LaunchedEffect
+            connection = link
+            while (foreground()) {
+                val phase = withContext(Dispatchers.IO) { link.renew() }
+                if (!foreground()) break
+                when (phase) {
+                    TouchPhase.PENDING -> delay(180)
+                    TouchPhase.ACTIVE -> {
+                        active = true
+                        delay(300)
+                    }
+                    TouchPhase.ENDED -> break
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A stale proposal or a refused peer requires a fresh user action.
+        } finally {
+            connection = null
+            owned?.stop()
+            owned?.let { link ->
+                withContext(NonCancellable + Dispatchers.Default) {
+                    link.use { it.timingReport()?.let { report -> Log.d("SynraTouch", report) } }
+                }
+            }
+            stop()
         }
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(
-                when {
-                    active -> "正在控制电脑"
-                    confirmed -> "等待电脑允许…"
-                    else -> "确认控制目标"
-                },
+                if (active) "正在控制电脑" else "正在连接电脑…",
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
@@ -144,12 +137,7 @@ internal fun GestureArea(request: TouchOffer, finished: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(name, style = MaterialTheme.typography.titleLarge)
                 Text(target, style = MaterialTheme.typography.bodyMedium)
-                Text("请核对电脑的设备 ID。控制流量未加密，仅在可信局域网使用。")
-                if (!confirmed) {
-                    Button({ if (foreground()) confirmed = true }, Modifier.fillMaxWidth()) {
-                        Text("向这台电脑请求控制")
-                    }
-                }
+                Text("控制流量未加密，仅在可信局域网使用。")
             }
         }
     }

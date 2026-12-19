@@ -138,7 +138,7 @@ impl Snapshot {
             applications: state.approval.names(),
             plugins: state.library.lock().clone(),
             pairing: if unavailable { None } else { desk.pending() },
-            pointer: state.pointer_snapshot(),
+            pointer: state.visible_pointer(),
             approval: if unavailable {
                 None
             } else {
@@ -260,7 +260,7 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
         if !state.devices_dirty.swap(false, Ordering::AcqRel) {
             // Progress never requires a full SQLite query or device-list rebuild.
             let (transfers, alerts) = state.transfers.view();
-            let pointer = state.pointer_snapshot();
+            let pointer = state.visible_pointer();
             let approval = (!previous.devices_unavailable())
                 .then(|| state.approval.prompt())
                 .flatten();

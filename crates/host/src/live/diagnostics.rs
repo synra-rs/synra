@@ -187,11 +187,7 @@ impl Event {
                 "链接已交给系统处理",
                 "请在默认浏览器中查看页面是否成功打开。",
             ),
-            Self::ClipboardWritten => (
-                Info,
-                "已写入本机剪贴板",
-                "本次确认已用完。后续请求需要重新确认。",
-            ),
+            Self::ClipboardWritten => (Info, "已写入本机剪贴板", "可在插件管理中撤销剪贴板权限。"),
             Self::DeviceEvent => (Warning, "设备变更通知未送达", "插件可重新请求设备列表。"),
             Self::Received => (Info, "接收完成", "收到的文件已通过校验。"),
             Self::TransferStopped => (Info, "接收已取消或拒绝", "本次传输未保存文件。"),

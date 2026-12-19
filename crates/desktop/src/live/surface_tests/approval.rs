@@ -7,13 +7,13 @@ use synra_host::{Pairing, PairingAction, RequestId, ReviewAction};
 
 #[gpui::test]
 #[ignore = "requires scripts/starter.ps1"]
-fn only_a_current_visible_review_can_commit(cx: &mut TestAppContext) {
+fn granted_clipboard_write_skips_the_prompt(cx: &mut TestAppContext) {
     exercise(cx, ReviewAction::WriteClipboard);
 }
 
 #[gpui::test]
 #[ignore = "requires scripts/starter.ps1"]
-fn review_canonical_browser_address_before_dispatch(cx: &mut TestAppContext) {
+fn granted_browser_dispatch_uses_the_canonical_address(cx: &mut TestAppContext) {
     exercise(cx, ReviewAction::OpenUrl);
 }
 
@@ -136,6 +136,17 @@ pub(super) fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
         assert_eq!(sent["status"], "queued");
         text
     };
+    if matches!(
+        action,
+        ReviewAction::WriteClipboard | ReviewAction::OpenUrl | ReviewAction::SimulateKeys
+    ) {
+        poll(|| (!writes.lock().is_empty()).then_some(()));
+        assert!(b.snapshot().approval.is_none());
+        assert_eq!(writes.lock().as_slice(), &[text]);
+        receiver.close(cx);
+        sender.close(cx);
+        return;
+    }
     let prompt = poll(|| b.snapshot().approval.clone());
     let id = prompt.id;
     let window = receiver.window;

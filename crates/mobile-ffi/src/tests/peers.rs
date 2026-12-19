@@ -48,18 +48,26 @@ pub(super) fn install_with(
     host.decide_install(review.token.clone(), true).unwrap();
     assert!(host.decide_install(review.token, false).is_err());
     let fresh = card(host, |_| true);
-    assert!(!fresh.approved && !fresh.enabled && !fresh.active);
-    assert!(host.manage(fresh.key.clone(), Enable).is_err());
-    let grants = fresh
+    assert!(fresh.approved && fresh.enabled && fresh.active);
+    assert!(fresh.permissions.iter().all(|p| p.granted == p.available));
+    let grants: Vec<_> = fresh
         .permissions
-        .into_iter()
-        .filter(grant)
-        .map(|p| p.name)
+        .iter()
+        .filter(|p| grant(p) && p.available)
+        .map(|p| p.name.clone())
         .collect();
-    host.manage(fresh.key.clone(), Consent { grants }).unwrap();
-    let approved = card(host, |p| p.approved);
+    if fresh
+        .permissions
+        .iter()
+        .all(|p| p.granted == grants.contains(&p.name))
+    {
+        return fresh.key;
+    }
+    // Explicitly narrow permissions for least-privilege scenarios.
+    host.manage(fresh.key.clone(), Disable).unwrap();
+    let stopped = card(host, |p| !p.enabled);
     assert_eq!(host.manage(fresh.key, Enable), Err(MobileError::Stale));
-    host.manage(approved.key, Enable).unwrap();
+    host.manage(stopped.key, Consent { grants }).unwrap();
     card(host, |p| p.active).key
 }
 

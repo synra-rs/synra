@@ -17,7 +17,7 @@ internal const val sendingPackage = "等待对方接收插件包…"
 internal fun packageResult(send: Boolean, decide: () -> Unit): PluginState {
     return try {
         decide()
-        PluginState(notice = if (send) "插件包已送达。对方仍需审核安装并授权。" else null)
+        PluginState(notice = if (send) "插件同步已完成。" else null)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

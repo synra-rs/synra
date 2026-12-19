@@ -53,18 +53,22 @@ internal fun ColumnScope.PackageReview(review: Review, ready: Boolean, decide: (
         HorizontalDivider()
         Text("请求的权限", style = MaterialTheme.typography.titleMedium)
         review.permissions.forEach { Details(it) }
-        Text("安装前请独立核对签名指纹。安装后仍需单独授权和启用。")
+        if (review.permissions.any { !it.optional && !it.available }) {
+            Text("本机缺少必需能力，无法启用此插件。", color = MaterialTheme.colorScheme.error)
+        } else {
+            Text("确认后授予以上本机可用权限并启用插件。仅安装你信任的插件。")
+        }
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.End) {
         TextButton({ decide(false) }, enabled = ready) { Text("放弃") }
-        Button({ decide(true) }, enabled = ready) { Text("确认安装") }
+        Button({ decide(true) }, enabled = ready && review.permissions.none { !it.optional && !it.available }) { Text("安装并启用") }
     }
 }
 
 @Composable
 internal fun PermissionDialog(plugin: Extension, blocked: Boolean, close: () -> Unit, approve: (List<String>) -> Unit) {
     var selected by remember(plugin.key) {
-        mutableStateOf(plugin.permissions.filter { it.available && (it.granted || !it.optional) }.map { it.name }.toSet())
+        mutableStateOf(plugin.permissions.filter { it.available && (!plugin.approved || it.granted || !it.optional) }.map { it.name }.toSet())
     }
     val unsupported = plugin.permissions.any { !it.optional && !it.available }
     AlertDialog(
@@ -78,7 +82,7 @@ internal fun PermissionDialog(plugin: Extension, blocked: Boolean, close: () -> 
                     blocked -> "签名密钥已吊销，请先核对发布者密钥。"
                     plugin.enabled -> "调整权限前请先停用插件。"
                     unsupported -> "本机缺少必需的能力。"
-                    else -> "仅授权此插件运行。请根据需要选择可选权限。"
+                    else -> "保存后按所选权限启用插件。"
                 })
                 plugin.permissions.forEach { permission ->
                     val name = permission.name
@@ -101,7 +105,7 @@ internal fun PermissionDialog(plugin: Extension, blocked: Boolean, close: () -> 
         },
         confirmButton = {
             if (!blocked && !plugin.enabled && !unsupported) {
-                Button({ approve(selected.toList()) }) { Text("允许运行") }
+                Button({ approve(selected.toList()) }) { Text("保存并启用") }
             }
         },
         dismissButton = { TextButton(close) { Text("关闭") } },

@@ -78,13 +78,16 @@ impl Host {
         }));
         let db = Arc::new(Mutex::new(db));
         let events = synra_core::plugin_events::EventService::new(db.clone());
+        let (granted, actions) = async_channel::bounded(8);
         let (outgoing, deliveries) = async_channel::bounded(16);
         let journal = Journal::new();
         journal.record(Event::Started);
         if let Some(event) = recovery.event() {
             journal.record(event);
         }
+        let (commands, requests) = async_channel::bounded(8);
         let state = Arc::new(State {
+            plugin_commands: commands.downgrade(),
             plugins_paused: recovery.plugins_paused(),
             appearance: appearance.clone(),
             journal: journal.clone(),
@@ -99,6 +102,7 @@ impl Host {
             outbound_workers: Mutex::default(),
             attachments: Mutex::default(),
             approval: approval::Desk::new(network, &rows),
+            granted,
             compiler: Mutex::default(),
             views: Arc::default(),
             syncing: AtomicBool::new(false),
@@ -118,12 +122,16 @@ impl Host {
             state.register_pointer(Arc::new(synra_platform::pointer::native))?;
         }
         let hub = Arc::new(Mutex::new(Hub::new(&state)));
-        let (commands, requests) = async_channel::bounded(8);
         let mut running = Running {
             state,
             workers: Workers::default(),
             commands,
         };
+        if cfg!(any(windows, test, feature = "test-peer")) {
+            running.spawn("system-actions", move |state| {
+                approval::run(&state, actions)
+            })?;
+        }
         let publisher = Arc::clone(&hub);
         running.spawn("projection", move |state| {
             projection::run(&state, &changes, &publisher)

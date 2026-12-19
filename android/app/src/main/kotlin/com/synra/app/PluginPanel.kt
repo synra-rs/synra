@@ -21,7 +21,7 @@ internal fun PluginPanel(
 ) = key(tree.token) {
     val surface = remember { tree.nodes.singleOrNull { it.kind is ControlKind.GestureSurface } }
     var finished by remember { mutableStateOf(false) }
-    // Keep confirmation and stop outside guest layout, including nested grids.
+    // Keep session status and stop outside guest layout, including nested grids.
     val request = if (surface != null && enabled && !finished) {
         remember { offer(tree.token, surface.id) }
     } else null

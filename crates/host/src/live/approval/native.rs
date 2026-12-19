@@ -27,7 +27,7 @@ impl Adapter {
                 Some(Effect::Apply(Box::new(move |value| handler(value))))
             }
             #[cfg(windows)]
-            Self::Keyboard => super::keyboard::bind(_text, _origin),
+            Self::Keyboard => super::keyboard::bind(_text),
             #[cfg(windows)]
             Self::Selection => super::selection::bind(_origin),
             #[cfg(any(test, feature = "test-peer"))]

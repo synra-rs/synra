@@ -21,6 +21,14 @@ impl Manager {
         match action {
             Review(_) | ReviewReceived(_) => anyhow::bail!("插件包尚未校验"),
             Discard(token) => self.resolve(token, false),
+            InstallAndEnable(token) => self.install_and_enable(state, token),
+            ConsentAndEnable(key, grants) => {
+                Self::check_signer(state, &key)?;
+                let (id, _, enabled) = self.current(key)?;
+                ensure!(!enabled, "请先停用插件，再调整授权");
+                self.consent(state, &id, &grants, true)?;
+                self.enable(state, &id)
+            }
             Install(token) => self.resolve(token, true),
             Refresh => Ok(()),
             AuditRetention { baseline, days } => self.change_retention(baseline, days),
@@ -49,32 +57,10 @@ impl Manager {
                 self.consent(state, &id, &[], false)
             }
             Enable(key) => {
-                // The manager serializes publisher changes and publishes them before
-                // the next command. Reject a known revocation before toggling the
-                // durable flag twice. The loader still checks the database and bytes.
-                {
-                    let library = state.library.lock();
-                    let card = library
-                        .find_by_id(key.id.as_str())
-                        .filter(|card| card.key == key)
-                        .context("插件状态已变化，请重新审核")?;
-                    if let Some(signer) = &card.signer {
-                        ensure!(
-                            !library.fingerprint_revoked(&signer.fingerprint),
-                            "该签名密钥已被吊销"
-                        );
-                    }
-                }
+                Self::check_signer(state, &key)?;
                 let (id, approved, enabled) = self.current(key)?;
                 ensure!(approved && !enabled, "请先审核并允许运行");
-                self.db.set_plugin_enabled(id.as_str(), true, now_ms())?;
-                if let Err(error) = self.activate(state, &id) {
-                    self.failures.insert(id.clone(), error.to_string());
-                    self.db.set_plugin_enabled(id.as_str(), false, now_ms())?;
-                    return Err(error);
-                }
-                self.failures.remove(&id);
-                Ok(())
+                self.enable(state, &id)
             }
             Reload(key) => {
                 let (id, approved, enabled) = self.current(key)?;
@@ -98,6 +84,79 @@ impl Manager {
                 self.remove(&id, lang)
             }
         }
+    }
+
+    fn check_signer(state: &State, key: &PluginKey) -> Result<()> {
+        // Check before writing either consent or enabled status. A rollback
+        // changes the revision and would invalidate a pending uninstall.
+        let library = state.library.lock();
+        let card = library
+            .find_by_id(key.id.as_str())
+            .filter(|card| card.key == *key)
+            .context("插件状态已变化，请重新审核")?;
+        if let Some(signer) = &card.signer {
+            ensure!(
+                !library.fingerprint_revoked(&signer.fingerprint),
+                "该签名密钥已被吊销"
+            );
+        }
+        Ok(())
+    }
+
+    fn install_and_enable(
+        &mut self,
+        state: &Arc<State>,
+        token: synra_protocol::RequestId,
+    ) -> Result<()> {
+        // Use only the permissions displayed for this token. Never pick up newly
+        // available adapters between review and install, or another package's ID.
+        let library = state.library.lock().clone();
+        ensure!(
+            library.ready && library.review_is_current(token),
+            "插件审核已失效"
+        );
+        let review = library.review.as_ref().context("未找到安装请求")?;
+        self.finish_install(state, review)
+    }
+
+    pub(super) fn finish_install(
+        &mut self,
+        state: &Arc<State>,
+        review: &super::PackageReview,
+    ) -> Result<()> {
+        if let Some(fingerprint) = review.fingerprint.as_deref() {
+            ensure!(
+                !state.library.lock().fingerprint_revoked(fingerprint),
+                "该签名密钥已被吊销"
+            );
+        }
+        let mut grants = Vec::new();
+        for cap in &review.capabilities {
+            if cap.kind == super::CapabilityKind::Unavailable {
+                ensure!(cap.optional, "本机缺少必需权限 {}", cap.name);
+            } else {
+                ensure!(state.supports_plugin_capability(&cap.name), "权限已变化");
+                grants.push(cap.name.clone());
+            }
+        }
+        // The manager is the sole writer. No intermediate catalog is published.
+        self.resolve(review.request, true)?;
+        self.consent(state, &review.id, &grants, true)?;
+        self.enable(state, &review.id)
+    }
+
+    fn enable(&mut self, state: &Arc<State>, id: &PluginId) -> Result<()> {
+        ensure!(
+            self.db.set_plugin_enabled(id.as_str(), true, now_ms())?,
+            "插件已卸载"
+        );
+        if let Err(error) = self.activate(state, id) {
+            self.failures.insert(id.clone(), error.to_string());
+            self.db.set_plugin_enabled(id.as_str(), false, now_ms())?;
+            return Err(error);
+        }
+        self.failures.remove(id);
+        Ok(())
     }
 
     pub(super) fn current(&self, key: PluginKey) -> Result<(PluginId, bool, bool)> {
@@ -128,8 +187,7 @@ impl Manager {
                 .all(|name| state.supports_plugin_capability(name)),
             "此版本的宿主尚未实现所选能力"
         );
-        // The user explicitly decides whether code may run, even for a component
-        // that declares no capabilities. Enabling it remains a separate action.
+        // A zero-capability component still needs the operator’s approval to run.
         ensure!(
             self.db.record_plugin_consent(
                 id.as_str(),

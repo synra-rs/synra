@@ -109,7 +109,9 @@ fn a_stalled_connection_releases_the_drag_without_an_explicit_close() -> Result<
     drop(page);
     let next = propose(&a, &b, &key)?;
     let (new_link, id) = connect(&next, &b)?;
-    b.pointer(PointerAction::Decline(id))?;
+    assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Created);
+    b.pointer(PointerAction::Stop(id))?;
+    assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Released);
     wait_phase(&b, PointerPhase::Ended);
     drop(new_link);
     assert!(events.try_recv().is_err());

@@ -95,8 +95,7 @@ fn controller_process_loss_releases_drag_and_marks_interruption() -> Result<()> 
         assert!(Instant::now() < deadline, "no input request");
         std::thread::sleep(Duration::from_millis(10));
     }
-    let session = wait_phase(&b, PointerPhase::Pending);
-    b.pointer(PointerAction::Accept(session))?;
+    let session = wait_phase(&b, PointerPhase::Active);
     assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Created);
     expect_hold(&events)?;
     assert_eq!(wait_phase(&b, PointerPhase::Active), session);

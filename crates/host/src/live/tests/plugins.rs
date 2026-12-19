@@ -1,6 +1,7 @@
 use std::fs;
 mod admission;
 mod publishers;
+mod quick_install;
 mod recovery;
 mod retention;
 mod roundtrip;

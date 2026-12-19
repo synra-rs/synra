@@ -79,7 +79,7 @@ class GestureForegroundTest : AppUiFixture() {
                 }
             }
         }
-        node("向这台电脑请求控制")
+        node("正在连接电脑…")
         return owner
     }
 
@@ -88,7 +88,6 @@ class GestureForegroundTest : AppUiFixture() {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             val request = Proposal()
             val owner = show(activity, request)
-            click("向这台电脑请求控制")
             try {
                 assertTrue(request.entered.await(8, TimeUnit.SECONDS))
                 activity.onActivity { screen ->
@@ -108,10 +107,11 @@ class GestureForegroundTest : AppUiFixture() {
     }
 
     @Test(timeout = 60000)
-    fun losingFocusRevokesAnUnconfirmedOfferWithoutWaitingForPause() = withHost {
+    fun losingFocusCancelsAConnectingOfferWithoutWaitingForPause() = withHost {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             val request = Proposal()
             val owner = show(activity, request)
+            assertTrue(request.entered.await(8, TimeUnit.SECONDS))
             lateinit var dialog: AlertDialog
             activity.onActivity { screen ->
                 dialog = AlertDialog.Builder(screen).setMessage("窗口焦点测试")
@@ -124,7 +124,9 @@ class GestureForegroundTest : AppUiFixture() {
                 dialog.dismiss()
             }
             node("本轮控制已停止")
-            assertEquals(1L, request.entered.count)
+            request.unblock.countDown()
+            assertTrue(request.link.stopped.await(8, TimeUnit.SECONDS))
+            assertEquals(0, request.link.renewed.get())
             assertEquals(1, request.cancellations.get())
         }
     }

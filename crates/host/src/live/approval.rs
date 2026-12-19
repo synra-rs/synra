@@ -1,4 +1,4 @@
-//! One profile-local request. Only explicit review exposes the content.
+//! Granted actions run outside Wasm. Selection and application launch still use local review.
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -11,6 +11,8 @@ use synra_protocol::{DeviceId, PluginId, RequestId};
 
 use super::{Host, Network, State, plugins::PluginKey};
 
+mod automatic;
+pub(super) use automatic::{Granted, run};
 mod catalog;
 pub use catalog::{AppName, MAX_APPLICATIONS};
 mod content;
@@ -163,6 +165,12 @@ impl State {
             .events
             .prepare_action(plugin, action)
             .map_err(|_| denied())?;
+        if matches!(
+            action,
+            ReviewAction::WriteClipboard | ReviewAction::OpenUrl | ReviewAction::SimulateKeys
+        ) {
+            return self.queue_granted(approval, action, text);
+        }
         let peer = approval.peer();
         let device = self
             .db

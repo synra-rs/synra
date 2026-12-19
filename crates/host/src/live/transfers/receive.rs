@@ -69,7 +69,7 @@ impl State {
         let (file_name, bundle) = match &file.request().meta {
             TransferMeta::Attachment { file_name, .. } => (name(file_name)?, None),
             TransferMeta::PluginBundle { plugin_id, version } => {
-                if db.active_plugin(plugin_id.as_str()).ok()?.is_some() {
+                if self.plugins_paused || db.active_plugin(plugin_id.as_str()).ok()?.is_some() {
                     return None;
                 }
                 let bundle = IncomingBundle {
@@ -126,6 +126,7 @@ impl State {
         };
         let destination = area.path().join(&name);
         let mut last = None;
+        let mut install_failed = false;
         let saved = file.receive(
             &destination,
             now_ms,
@@ -143,11 +144,18 @@ impl State {
                     let _ = area.keep();
                     Ok(folder.join(name))
                 } else {
+                    // Only a typed plugin offer accepted for installation can run.
+                    // Complete verification and activation before the success receipt.
+                    if let Err(error) = self.install_incoming(id, &destination) {
+                        install_failed = true;
+                        return Err(std::io::Error::other(error));
+                    }
                     Ok(area.keep().join(name))
                 }
             },
-        )?;
-        Ok(saved)
+        );
+        anyhow::ensure!(!install_failed, "插件同步安装失败");
+        Ok(saved?)
     }
 }
 

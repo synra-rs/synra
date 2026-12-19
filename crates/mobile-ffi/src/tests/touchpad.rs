@@ -1,7 +1,7 @@
 //! UniFFI public methods on two isolated hosts. No real pointer output.
 use super::*;
 use std::time::Instant;
-use synra_host::{PointerAction, PointerEvent, PointerPhase};
+use synra_host::PointerEvent;
 
 const LIMIT: Duration = Duration::from_secs(8);
 
@@ -59,16 +59,6 @@ fn current_panel_allows_one_capture_and_hide_interrupts_the_reader() {
     assert!(b.host.snapshot().pointer.is_none());
     let link = offer.connect().unwrap();
     assert!(offer.connect().is_err());
-    assert!(link.capture(bounds()).is_err());
-    wait_for(|| {
-        b.host
-            .snapshot()
-            .pointer
-            .as_ref()
-            .is_some_and(|p| p.phase == PointerPhase::Pending)
-    });
-    let session = b.host.snapshot().pointer.as_ref().unwrap().session;
-    b.host.pointer(PointerAction::Accept(session)).unwrap();
     wait_for(|| link.renew() == TouchPhase::Active);
     assert_eq!(events.recv_timeout(LIMIT).unwrap(), PointerEvent::Created);
     assert!(link.timing_report().is_none());

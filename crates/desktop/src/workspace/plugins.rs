@@ -145,9 +145,9 @@ impl Workspace {
             return;
         }
         let resolution = match action {
-            PluginAction::Install(token) | PluginAction::Discard(token) => {
-                let Some(decision) =
-                    self.package_decision(token, matches!(action, PluginAction::Install(_)))
+            PluginAction::InstallAndEnable(token) | PluginAction::Discard(token) => {
+                let Some(decision) = self
+                    .package_decision(token, matches!(action, PluginAction::InstallAndEnable(_)))
                 else {
                     return;
                 };
@@ -163,13 +163,13 @@ impl Workspace {
         let lang = crate::language::language(cx);
         self.plugin_job(
             move |host| {
-                let installing = matches!(action, PluginAction::Install(_));
+                let installing = matches!(action, PluginAction::InstallAndEnable(_));
                 let removing = matches!(action, PluginAction::Remove(_));
                 host.manage_plugin(action).map_err(|error| {
                     if installing {
                         anyhow::Error::msg(lang.text(
-                            "安装未完成。请核对来源、签名、版本和插件目录后重新审核。",
-                            "Installation did not finish. Check the source, signature, version and plugin folder, then review again.",
+                            "未能完成安装或启用，请检查插件状态、来源和必需权限。",
+                            "Could not install or enable. Check plugin status, source and required permissions.",
                         ))
                     } else if removing {
                         // The outer error distinguishes retryable failures from

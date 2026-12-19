@@ -62,6 +62,6 @@ internal fun ConfirmSync(offer: SyncOffer, error: String?, decide: (SyncOffer, B
     ) {
         Text(offer.pluginId)
         Text("版本  ${offer.version}")
-        Text("只发送插件包。对方需确认接收并独立审核，不会同步本机数据或授权。")
+        Text("对方同意接收后会自动安装并启用，按对方设备支持的能力授权。不会同步插件数据。")
     }
 }

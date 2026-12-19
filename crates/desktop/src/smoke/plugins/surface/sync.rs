@@ -64,7 +64,7 @@ pub(super) async fn run(
     until(view, cx, "guest plugin offer", |_| offer().is_some()).await?;
     let pending = offer().unwrap();
     ensure!(pending.status == TransferState::Pending && pending.received == 0);
-    peer.transfer(TransferAction::Accept(pending.id))?;
+    peer.transfer(TransferAction::AcceptAndInstall(pending.id))?;
     ready(view, cx, "guest sync completion", |_| true).await?;
     until(view, cx, "guest bundle receipt", |_| {
         offer().is_some_and(|row| row.status == TransferState::Received)
@@ -75,15 +75,16 @@ pub(super) async fn run(
             .plugins
             .installed
             .iter()
-            .all(|card| card.key.id.to_string() != "@acme/roundtrip")
+            .any(|card| card.key.id.as_str() == "@acme/roundtrip" && card.active)
     );
     ensure!(view.read_with(cx, |v, cx| {
-        let expected = crate::language::language(cx).text("插件包已送达。", "Delivered.");
+        let expected =
+            crate::language::language(cx).text("插件同步已完成。", "Plugin sync completed.");
         v.plugins
             .notice
             .as_deref()
             .is_some_and(|text| text.starts_with(expected))
     })?);
-    println!("OK: missing reply, cancel and retry, host confirmation, no implicit install");
+    println!("OK: missing reply, cancel and retry, host confirmation, receiver activated");
     Ok(())
 }

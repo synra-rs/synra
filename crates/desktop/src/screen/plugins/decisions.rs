@@ -14,26 +14,19 @@ impl Workspace {
             return column()
                 .gap(px(8.))
                 .child(ui.caption(lang.text(
-                    "保存后允许此版本运行。插件保持停用，直至你选择启用。",
-                    "Allow this version to run. It will stay disabled until you enable it.",
+                    "保存后按所选权限启用插件。",
+                    "Saving enables the plugin with these permissions.",
                 )))
                 .child(actions.child(cancel(cx)).child(command(
                     "permit",
-                    lang.text("保存并允许运行", "Save and allow"),
+                    lang.text("保存并启用", "Save and enable"),
                     ButtonStyle::Primary,
-                    Act::Consent(key, grants),
+                    Act::ConsentAndEnable(key, grants),
                     cx,
                 )));
         }
         if let Some(action) = self.plugins.confirm.as_ref() {
             let prompt = match action {
-                Act::Enable(target) if target == &key && card.approved && !card.enabled => Some((
-                    lang.text(
-                        "启用后，插件可以使用已授予的权限，并在下次启动时自动运行。",
-                        "The plugin can use its granted permissions and run at the next startup.",
-                    ),
-                    lang.text("确认启用", "Enable plugin"),
-                )),
                 Act::Disable(target) if target == &key && card.enabled => Some((
                     lang.text(
                         "将关闭插件窗口并停止正在进行的控制。保留权限和本地数据。",
@@ -126,7 +119,10 @@ impl Workspace {
             let grants = card
                 .capabilities
                 .iter()
-                .filter(|cap| cap.granted)
+                .filter(|cap| {
+                    cap.kind != synra_host::CapabilityKind::Unavailable
+                        && (!card.approved || cap.granted)
+                })
                 .map(|cap| cap.name.clone())
                 .collect::<std::collections::BTreeSet<_>>();
             let target = key.clone();
@@ -165,7 +161,7 @@ impl Workspace {
                     })),
                 )
                 .when(card.approved, |el| {
-                    el.child(request_change(
+                    el.child(command(
                         "enable",
                         lang.text("启用", "Enable"),
                         ButtonStyle::Primary,

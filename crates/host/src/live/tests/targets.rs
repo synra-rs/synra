@@ -1,5 +1,5 @@
 //! B05. The same controller runs both real plugins. All input is recorded
-//! in isolated hosts, including the action approved after the user switches.
+//! in isolated hosts, including a delayed result after the user switches.
 use super::{
     panel::{press, result, text},
     *,
@@ -33,7 +33,12 @@ fn switching_targets_isolates_late_replies_and_remembered_devices() -> Result<()
     wait(&controller, paired(second.snapshot().local_id));
     wait(&second, paired(controller.snapshot().local_id));
 
-    second.record_action(ReviewAction::SimulateKeys, Arc::new(|_| true))?;
+    let (resume, paused) = std::sync::mpsc::channel();
+    let paused = parking_lot::Mutex::new(paused);
+    second.record_action(
+        ReviewAction::SimulateKeys,
+        Arc::new(move |_| paused.lock().recv_timeout(LIMIT).is_ok()),
+    )?;
     let key = hotkey::start(&controller, false)?;
     hotkey::start(&second, true)?;
     discover(&controller, &first)?;
@@ -44,12 +49,8 @@ fn switching_targets_isolates_late_replies_and_remembered_devices() -> Result<()
     let office = button(&board, "Office").0;
     press(&mut board, office)?;
     press(&mut board, 100)?;
-    result(&mut board, &changes, 200, "电脑首页确认")?;
-    let request = wait(&second, |s| s.approval.is_some())
-        .approval
-        .as_ref()
-        .unwrap()
-        .id;
+    result(&mut board, &changes, 200, "正在发送按键")?;
+    assert!(second.snapshot().approval.is_none());
     press(&mut board, 18)?;
     let receiver = button(&board, "receiver").0;
     press(&mut board, receiver)?;
@@ -59,7 +60,7 @@ fn switching_targets_isolates_late_replies_and_remembered_devices() -> Result<()
     // Wait for the specific response to reach the controller before checking
     // its view, so a slow network cannot produce a false pass.
     let sent = second.plugin_events()?.0.admitted;
-    second.approve_action(second.review_action(request)?)?;
+    resume.send(())?;
     let deadline = Instant::now() + LIMIT;
     loop {
         let outgoing = second.plugin_events()?.0;

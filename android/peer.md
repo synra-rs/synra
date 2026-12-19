@@ -45,7 +45,7 @@ adb -s $serial forward --no-rebind "tcp:$port" "tcp:$port"
 每个方向使用独立的空白接收方。下列命令中的编号均取自当前 `status`，不要重用旧编号。示例只审核签名 Hotkey，正常应用无需指定插件 ID。
 
 - 手机发送。在手机上导入、授权并启用签名样例。在插件卡片选择「同步到其他设备」，先取消并确认 Windows 无接收任务。再次发送，在 Windows 输入 `decline 接收编号`。重新发送后输入 `accept 接收编号`，完成后输入 `review 接收编号`。审核前示例会逐字节比对收到的文件和命令行指定的包。
-- Windows 发送。输入 `local-review` 进入本地审核。完成下方安装和授权后，输入 `send 手机完整设备ID`。手机点「插件 · 待接收」，确认来源后接收。从接收记录审核，独立决定安装、授权和启用。等待接收时示例暂停读取命令。
+- Windows 发送。输入 `local-review` 进入本地审核。完成下方安装和授权后，输入 `send 手机完整设备ID`。手机点「插件 · 待接收」，确认来源后选择「接收并启用」，核对插件直接进入可用状态。等待接收时示例暂停读取命令。
 - Windows 安装及授权。核对身份、指纹和版本后输入 `install 审核编号`。用 `grant` 排除模拟按键后再 `enable`，在手机点「复制」，核对拒绝回执和空记录。依次执行 `revoke`、`grant-keys` 和 `enable`。再次点击，检查回执与 `status` 的记录器仅新增一次 `Ctrl+C`。撤权并重新排除模拟按键后复测。
 - 收尾。示例输入 `quit`，第二终端执行 `adb -s $serial forward --remove "tcp:$port"` 和 `adb -s $serial emu redir del udp:45821`。销毁本轮专用 AVD。无需在真实手机上安装该测试副本。
 
@@ -115,8 +115,8 @@ cargo run --locked -p synra-host --features test-peer --example android_peer -- 
 
 1. 启动 Android 应用。新终端运行 `.\scripts\android-loopback.ps1 -Serial emulator-5582 -Seconds 540`，此路径不另建 UDP 转发。等应答后，在示例中用 `status` 查手机端口。按上文建立 adb forward 并核对配对码。脚本限时，超时需重新启动。
 2. 示例输入 `local-review`，再输入 `status`。确认是本次构建的 `@synra-plugin/touchpad`。这个本地包未签名，仅供隔离测试。输入 `touch install 请求ID`。等待安装后依次执行 `touch grant`、`touch enable`，每步用 `status` 检查。授权仅包含 `platform:control-pointer`。
-3. 手机端导入下载目录中的同一个包。只选 `device:list`、`device:input`、`device:send:*`，允许运行并启用。打开插件，选择 Synra Lab 并请求控制。此时示例中的 `touch` 不应出现新会话。核对宿主确认页的完整设备 ID 与示例的 `host` 相同，再在手机上发起控制。
-4. 用 `touch` 查看待处理会话及手机 ID。用 `touch deny 会话ID` 拒绝，确认没有 `Created`。重新请求，用 `touch allow 新会话ID` 同意。`touch` 会打印并取走记录。先测试轻点和滑动，再轻点后立即按住并拖动。看到 `LeftDown` 后切到手机桌面，检查 `Released` 与 `Ended`，恢复应用不应自动连接。
+3. 手机端导入同一个包，点「安装并启用」。选择 Synra Lab 后点「开始控制」，宿主直接发起连接。
+4. 用 `touch` 查看会话及手机 ID。确认收到 `Created`，无需手动同意。先测试轻点和滑动，再轻点后立即按住并拖动。看到 `LeftDown` 后切到手机桌面，检查 `Released` 与 `Ended`，恢复应用不应自动连接。
 5. 新会话分别验证手机停止、`touch stop 会话ID` 和 `touch revoke`。每次都重新核对会话 ID。结束时输入 `quit`，等转发脚本退出，移除本次的 adb forward 并核对 reverse 已清理。
 
 ### 单独验证前台控制的取消时机
@@ -145,7 +145,7 @@ $serial = 'emulator-5582'
 adb -s $serial shell setprop log.tag.SynraTouch DEBUG
 ```
 
-每项测试都在手机重新请求控制，核对完整设备 ID，示例执行 `touch allow 会话ID`。在另一个终端运行下列命令，把 `$peer` 设置为示例输出的完整 `host` 值。测试期间保持优化版控制页面在前台。
+每项测试都在手机重新选择目标并开始控制，用 `touch` 核对会话。在另一个终端运行下列命令，把 `$peer` 设置为示例输出的完整 `host` 值。测试期间保持优化版控制页面在前台。
 
 ```powershell
 .\scripts\android-touch.ps1 -Serial $serial -Peer $peer -Trace multi

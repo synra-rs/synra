@@ -105,7 +105,70 @@ pub(super) fn local(
     })))
 }
 
+impl State {
+    pub(in crate::live) fn install_incoming(&self, id: RequestId, path: &Path) -> Result<()> {
+        let Some(received) = self.transfers.installation(id)? else {
+            return Ok(());
+        };
+        ensure!(
+            !self.stop.is_cancelled() && !self.plugins_paused,
+            "插件服务不可用"
+        );
+        let candidate = {
+            let db = SynraDb::open_read_only(&self.directory.join(DB_FILE_NAME))?;
+            received.0.validate(&db)?;
+            local(self, &db, &self.compiler()?, path, Some(received))?
+        };
+        let (reply, wait) = async_channel::bounded(1);
+        let commands = self.plugin_commands.upgrade().context("插件服务已停止")?;
+        commands
+            .try_send(Command::SyncInstall(id, candidate, reply))
+            .map_err(|_| anyhow::anyhow!("插件服务繁忙"))?;
+        // A queued command may never run if shutdown wins. Do not hold the
+        // listener open waiting for a reply while the host joins its workers.
+        futures_lite::future::block_on(futures_lite::future::or(
+            async { wait.recv().await.context("插件服务已停止")? },
+            async {
+                commands.closed().await;
+                anyhow::bail!("插件服务已停止")
+            },
+        ))
+    }
+}
+
 impl Manager {
+    pub(super) fn accept_sync(
+        &mut self,
+        state: &std::sync::Arc<State>,
+        id: RequestId,
+        candidate: Candidate,
+    ) -> Result<()> {
+        ensure!(
+            !state.plugins_paused && !state.stop.is_cancelled(),
+            "插件服务不可用"
+        );
+        ensure!(state.transfers.installation(id)?.is_some(), "接收已取消");
+        self.engine(state)?;
+        self.present_candidate(candidate, state.renderer())?;
+        // The review belongs to this transfer only and is never published to the UI.
+        let result = (|| {
+            let (review, _) = self.pending.as_ref().context("插件包未通过审核")?;
+            ensure!(
+                review.incoming.is_some() && review.previous.is_none(),
+                "不能覆盖已有插件"
+            );
+            let mut review = review.clone();
+            for cap in &mut review.capabilities {
+                if !state.supports_plugin_capability(&cap.name) {
+                    cap.kind = super::CapabilityKind::Unavailable;
+                }
+            }
+            self.finish_install(state, &review)
+        })();
+        self.pending = None;
+        result
+    }
+
     pub(super) fn present_candidate(
         &mut self,
         candidate: Candidate,

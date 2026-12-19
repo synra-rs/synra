@@ -108,6 +108,7 @@ impl MobileHost {
             return Err(MobileError::Stale);
         }
         let decision = match action {
+            ReceiveAction::Accept if package => TransferAction::AcceptAndInstall(id),
             ReceiveAction::Accept => TransferAction::Accept(id),
             ReceiveAction::Decline => TransferAction::Decline(id),
             ReceiveAction::Cancel => TransferAction::Cancel(id),

@@ -1,5 +1,5 @@
-//! Fixed Windows keyboard batches for a single locally reviewed window.
-use super::foreground::{Window, focused};
+//! Fixed shortcuts for the current foreground window. Never activate another window.
+
 use winsafe::{
     self as w, HWND, HwKbMouse, KEYBDINPUT,
     co::{KEYEVENTF, VK},
@@ -39,30 +39,29 @@ fn idle(key: VK) -> bool {
     .any(w::GetAsyncKeyState)
 }
 
-pub(super) fn bind(text: &str, origin: &mut Option<std::sync::Arc<str>>) -> Option<super::Effect> {
-    let keys = chord(text)?;
-    let (target, label) = Window::capture()?;
-    *origin = Some(label.into());
-    Some(super::Effect::Apply(Box::new(move |_| send(target, keys))))
-}
-
-fn send(target: Window, (modifier, key): (VK, VK)) -> bool {
-    let input = sequence(modifier, key);
-    if !HWND::GetForegroundWindow()
-        .is_some_and(|h| h.GetWindowThreadProcessId().1 == std::process::id())
-        || !idle(key)
-        || !target.unchanged()
-        || !target.window.SetForegroundWindow()
-    {
-        return false;
-    }
-    // Activation may be asynchronous. Never wait for a future focus change
-    // or retry a short write. Windows has no HWND-addressed SendInput.
-    target.unchanged()
-        && focused(&target.window, target.owner.0).as_ref() == Some(&target.focus)
-        && idle(key)
-        && HWND::GetForegroundWindow().as_ref() == Some(&target.window)
-        && matches!(w::SendInput(&input), Ok(4))
+pub(super) fn bind(text: &str) -> Option<super::Effect> {
+    let (modifier, key) = chord(text)?;
+    let window = HWND::GetForegroundWindow()?;
+    let owner = window.GetWindowThreadProcessId();
+    // Window titles and process paths are irrelevant for sending shortcuts.
+    // A focused child may belong to a different thread in modern applications.
+    let focus = w::GetGUIThreadInfo(owner.0).ok()?.hwndFocus;
+    Some(super::Effect::Apply(Box::new(move |_| {
+        let Ok(current) = w::GetGUIThreadInfo(owner.0) else {
+            return false;
+        };
+        if current.hwndActive != window
+            || current.hwndFocus != focus
+            || window.GetWindowThreadProcessId() != owner
+            || !window.IsWindowEnabled()
+            || window.IsIconic()
+            || !idle(key)
+            || HWND::GetForegroundWindow().as_ref() != Some(&window)
+        {
+            return false;
+        }
+        matches!(w::SendInput(&sequence(modifier, key)), Ok(4))
+    })))
 }
 
 fn sequence(modifier: VK, key: VK) -> [HwKbMouse; 4] {

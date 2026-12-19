@@ -69,7 +69,11 @@ const HOST_KIND: &str = if cfg!(any(target_os = "android", target_os = "ios")) {
 pub enum PluginAction {
     Review(PathBuf),
     ReviewReceived(RequestId),
+    /// Store only, without granting access (headless provisioning).
     Install(RequestId),
+    /// The operator approved this exact review and all available requests.
+    InstallAndEnable(RequestId),
+    ConsentAndEnable(PluginKey, Vec<String>),
     Discard(RequestId),
     Consent(PluginKey, Vec<String>),
     Revoke(PluginKey),
@@ -96,6 +100,7 @@ pub(super) enum Command {
     Samples(views::Delivery),
     Sweep,
     Reviewed(Result<review::Candidate>, Sender<Result<()>>),
+    SyncInstall(RequestId, review::Candidate, Sender<Result<()>>),
     #[cfg(feature = "registry")]
     Checked(
         PluginKey,
@@ -176,6 +181,16 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
             Command::View(request) => manager.handle_view(request, state),
             Command::Samples(delivery) => delivery.run(&manager),
             Command::Sweep => {}
+            Command::SyncInstall(id, candidate, reply) => {
+                let result = manager.accept_sync(state, id, candidate);
+                state.journal.record(if result.is_ok() {
+                    super::Event::PluginChanged
+                } else {
+                    super::Event::PluginFailed
+                });
+                publish(state, manager.catalog(state.renderer()));
+                let _ = reply.try_send(result);
+            }
             Command::Reviewed(candidate, reply) => {
                 // Opening the shared runtime also binds remote event delivery.
                 // Publish failures too, so stale publisher confirmations expire.

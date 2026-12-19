@@ -1,4 +1,4 @@
-//! Only the desktop receiver can initialize a pointer, after per-session consent.
+//! Only the desktop receiver can initialize a pointer, after pairing and plugin authorization.
 //! No native adapter is installed for loopback profiles.
 use std::sync::{Arc, Weak};
 
@@ -104,6 +104,20 @@ impl State {
 
     pub(super) fn pointer_receiver(&self) -> Option<Arc<Receiver>> {
         self.kernel.lock().input_receiver()
+    }
+
+    /// Core has already checked the pairing, active plugin and pointer grant
+    /// before notifying us. Decide off the notification stack (decide republishes).
+    /// Core checks the same revision again before opening the OS adapter.
+    pub(super) fn visible_pointer(&self) -> Option<PointerSession> {
+        let receiver = self.pointer_receiver()?;
+        let session = receiver.snapshot()?;
+        if session.phase == PointerPhase::Pending {
+            receiver.decide(session.session, !self.stop.is_cancelled());
+            // The resulting notification will publish the connection state.
+            return None;
+        }
+        Some(session)
     }
 
     pub(super) fn pointer_snapshot(&self) -> Option<PointerSession> {

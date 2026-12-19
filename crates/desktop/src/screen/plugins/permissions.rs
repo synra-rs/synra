@@ -77,14 +77,13 @@ impl Workspace {
                 .font_weight(FontWeight::SEMIBOLD),
         );
         if card.capabilities.is_empty() {
-            body = body.child(ui.caption(lang.text(
-                "未请求额外能力，仍需单独允许运行。",
-                "No additional access requested. You must still allow this plugin to run.",
-            )));
+            body = body.child(
+                ui.caption(lang.text("未请求额外能力。", "No additional access requested.")),
+            );
         }
         if draft.is_some() {
             body = body.child(ui.caption(lang.text(
-                "逐项选择要授予的能力。未授权的必需能力会阻止插件启动。",
+                "可调整可选权限。未授权的必需能力会阻止插件启动。",
                 "Choose permissions individually. Missing required permissions prevent startup.",
             )));
         }

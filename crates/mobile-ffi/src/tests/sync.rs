@@ -12,7 +12,7 @@ fn incoming(host: &MobileHost, status: TransferStatus) -> IncomingTransfer {
 
 #[test]
 #[ignore = "requires SYNRA_HOTKEY_PACKAGE"]
-fn same_package_requires_independent_local_decisions() {
+fn accepting_sync_installs_and_activates_with_local_permissions() {
     let dir = tempfile::tempdir().unwrap();
     let (a, b) = hosts(&dir);
     let key = hotkey(&a, false);
@@ -69,7 +69,7 @@ fn same_package_requires_independent_local_decisions() {
             .is_err()
     );
     assert_eq!(receipt.received, receipt.total);
-    assert!(b.library().installed.is_empty() && b.library().review.is_none());
+    assert!(b.library().review.is_none());
     let state = b.host.snapshot();
     let file = state
         .transfers
@@ -84,13 +84,15 @@ fn same_package_requires_independent_local_decisions() {
         fs::read(original).unwrap() == fs::read(file).unwrap(),
         "sync changed package bytes"
     );
-    b.incoming_package(b.snapshot().epoch, receipt.token, ReceiveAction::Review)
-        .unwrap();
-    let review = catalog(&b, |s| s.review.is_some()).review.unwrap();
-    assert_eq!(review.fingerprint, card(&a, |_| true).fingerprint);
-    b.decide_install(review.token, true).unwrap();
-    let installed = card(&b, |_| true);
-    assert!(!installed.approved && !installed.enabled && !installed.active);
+    let installed = card(&b, |p| p.active);
+    assert_eq!(installed.fingerprint, card(&a, |_| true).fingerprint);
+    assert!(
+        installed
+            .permissions
+            .iter()
+            .all(|p| p.granted == p.available)
+    );
+    assert!(installed.approved && installed.enabled && installed.active);
     assert!(prepare().is_err());
     a.shutdown().unwrap();
     b.shutdown().unwrap();

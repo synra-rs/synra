@@ -29,32 +29,32 @@ impl Capability {
                 "This permission allows messages only to the paired device identified below. The connection is unencrypted.",
             ),
             Input => lang.text(
-                "在手机前台请求远端输入，需要两端确认",
-                "Request remote input from a foreground phone app. Both devices must confirm.",
+                "在手机前台控制已授权的电脑，离开页面即停止",
+                "Control a permitted computer while this page is in the foreground.",
             ),
             ReadSelection => lang.text(
                 "允许请求预览原窗口选区。你逐次确认后，插件能读取并发送该段文字。连接未加密。",
                 "Allow selection requests. Once approved, the plugin can read and send the previewed text over an unencrypted connection.",
             ),
             SimulateKeys => lang.text(
-                "允许请求固定快捷键。每次都需核对原窗口和按键，确认后会切回该窗口。",
-                "Review each preset shortcut and its original window before switching back and sending.",
+                "允许已配对设备向当前前台窗口直接发送预设快捷键。",
+                "Let paired devices send preset shortcuts directly to the foreground window.",
             ),
             OpenApplication => lang.text(
                 "共享允许列表中的应用名称和编号，启动前需要本机确认。可在设置中管理列表。",
                 "Share registered app names and IDs. Launches require your approval. Manage the list in Settings.",
             ),
             OpenUrl => lang.text(
-                "允许已配对设备请求打开 HTTPS 链接，每次都需你查看网址并确认",
-                "Let paired devices request an HTTPS link. Review each address before opening.",
+                "允许已配对设备直接在默认浏览器打开 HTTPS 链接",
+                "Let paired devices open HTTPS links directly in your default browser.",
             ),
             WriteClipboard => lang.text(
-                "允许已配对设备请求写入本机剪贴板，每次都需你查看内容并确认",
-                "Let paired devices request a clipboard write. Review and approve each text first.",
+                "允许已配对设备直接替换本机剪贴板文本",
+                "Let paired devices replace clipboard text directly.",
             ),
             ControlPointer => lang.text(
-                "接收远端指针操作，每次连接仍需你在本机同意",
-                "Receive pointer input with your approval for each connection",
+                "允许已配对设备直接控制鼠标，可随时停止",
+                "Let paired devices control the pointer directly. Stop at any time.",
             ),
             SendFile => lang.text(
                 "发送你为指定设备选择的文件，或取消本插件的发送",

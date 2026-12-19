@@ -38,11 +38,11 @@ fn same_package_requires_distinct_grants_and_rejects_action_injection() -> Resul
     let desktop = start(&b, &["platform:control-pointer"])?;
     discover(&a, &b)?;
     let desk = block_on(b.open_plugin_page(desktop))?;
-    assert!(text(&desk, 3).contains("每次控制"));
+    assert!(text(&desk, 3).contains("即可控制"));
     let mut page = block_on(a.open_plugin_page(phone.clone()))?;
     assert!(text(&page, 3).contains("选择要控制的电脑"));
     press(&mut page, 10)?;
-    assert!(text(&page, 3).contains("请求控制"));
+    assert!(text(&page, 3).contains("目标电脑"));
     assert!(
         a.invoke_plugin(
             phone.clone(),

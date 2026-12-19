@@ -149,13 +149,12 @@ impl Workspace {
                     this.refresh_surface(cx);
                 }
                 match result {
-                    Ok(()) => this.plugins.notice = Some(
-                        lang.text(
-                            "插件包已送达。对方可在接收记录中审核安装。",
-                            "Delivered. The recipient can review the package in transfer history.",
+                    Ok(()) => {
+                        this.plugins.notice = Some(
+                            lang.text("插件同步已完成。", "Plugin sync completed.")
+                                .into(),
                         )
-                        .into(),
-                    ),
+                    }
                     Err(error) => this.plugins.error = Some(error.message(lang).into()),
                 }
                 cx.notify();

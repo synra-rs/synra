@@ -1,4 +1,4 @@
-//! Exercise the foreground host confirmation and verify the peer stays uninstalled.
+//! Exercise the foreground host confirmation and verify the receiver activates the plugin.
 use super::*;
 use synra_host::{Host, TransferAction, TransferState};
 
@@ -71,7 +71,7 @@ pub(super) async fn run(
         .find(|t| t.is_plugin())
         .map(|t| t.id)
         .ok_or_else(|| anyhow::anyhow!("missing plugin transfer"))?;
-    peer.transfer(TransferAction::Accept(offer))?;
+    peer.transfer(TransferAction::AcceptAndInstall(offer))?;
     ready(view, cx, "send confirmed", |_| true).await?;
     until(view, cx, "verified plugin receipt", |_| {
         peer.snapshot()
@@ -80,8 +80,14 @@ pub(super) async fn run(
             .any(|t| t.id == offer && t.status == TransferState::Received)
     })
     .await?;
-    ensure!(peer.snapshot().plugins.installed.is_empty());
+    ensure!(
+        peer.snapshot()
+            .plugins
+            .installed
+            .iter()
+            .any(|card| card.active)
+    );
     draw(cx, "sync-receipt.png")?;
-    println!("OK: keyboard target selection, cancellation, confirmed receipt without installation");
+    println!("OK: keyboard target selection, cancellation, confirmed receipt and activation");
     Ok(())
 }

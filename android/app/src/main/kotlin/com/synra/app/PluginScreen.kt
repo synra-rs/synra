@@ -125,7 +125,7 @@ internal fun ColumnScope.PluginScreen(
             }
             if (catalog.installed.isEmpty()) {
                 item {
-                    Text("选择 .synra 文件，核对来源和权限后安装。安装后需单独授权和启用。")
+                    Text("选择 .synra 文件，核对来源和权限后即可安装并启用。")
                 }
             }
             items(catalog.installed, key = { it.key.id }) { plugin ->

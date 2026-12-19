@@ -148,7 +148,7 @@ impl MobileHost {
     pub fn decide_install(&self, token: String, install: bool) -> Result<(), MobileError> {
         let id = token.parse().map_err(|_| MobileError::InvalidId)?;
         let command = if install {
-            PluginAction::Install(id)
+            PluginAction::InstallAndEnable(id)
         } else {
             PluginAction::Discard(id)
         };
@@ -160,7 +160,7 @@ impl MobileHost {
     pub fn manage(&self, key: ExtensionKey, action: ExtensionAction) -> Result<(), MobileError> {
         let key = self.resolve(&key)?;
         let command = match action {
-            ExtensionAction::Consent { grants } => PluginAction::Consent(key, grants),
+            ExtensionAction::Consent { grants } => PluginAction::ConsentAndEnable(key, grants),
             ExtensionAction::Enable => PluginAction::Enable(key),
             ExtensionAction::Disable => PluginAction::Disable(key),
             ExtensionAction::Revoke => PluginAction::Revoke(key),

@@ -49,7 +49,7 @@ impl GestureConnection {
     /// Start only after an affirmative response, with actual platform bounds.
     pub fn capture(&self, geometry: Geometry) -> Result<GesturePad> {
         let c = &self.control;
-        ensure!(self.renew() == crate::PointerPhase::Active, "等待电脑允许");
+        ensure!(self.renew() == crate::PointerPhase::Active, "正在连接电脑");
         let weak = Arc::downgrade(c);
         let limit = c.binding.get().context("未绑定触摸区域")?.limit;
         ensure!(c.capture.get().is_none(), "触摸区域已启动");

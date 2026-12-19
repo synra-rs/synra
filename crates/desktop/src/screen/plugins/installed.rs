@@ -37,8 +37,8 @@ impl Workspace {
                 )
             } else {
                 lang.text(
-                    "安装后还需单独授权和启用。",
-                    "You can review access and enable the plugin after installing.",
+                    "确认后自动授权并启用。",
+                    "Confirmation grants available permissions and enables the plugin.",
                 )
             };
             return area

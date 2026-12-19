@@ -75,6 +75,8 @@ impl Transfer {
 #[derive(Clone, Copy, Debug)]
 pub enum TransferAction {
     Accept(RequestId),
+    /// Approve this paired plugin offer, including installation and local grants.
+    AcceptAndInstall(RequestId),
     Decline(RequestId),
     Cancel(RequestId),
 }
@@ -85,7 +87,7 @@ impl Host {
         let live = self.running.lock();
         let state = &live.as_ref().context("宿主已停止")?.state;
         ensure!(!state.stop.is_cancelled(), "宿主正在停止");
-        if let TransferAction::Accept(id) = action {
+        if let TransferAction::Accept(id) | TransferAction::AcceptAndInstall(id) = action {
             let peer = state.transfers.peer(id).context("接收请求已失效")?;
             ensure!(state.paired_name(peer)?.is_some(), "设备关系已变化");
         }

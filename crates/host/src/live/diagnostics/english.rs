@@ -155,7 +155,7 @@ impl Event {
             ),
             Self::ClipboardWritten => (
                 "Copied to this clipboard",
-                "Each new request requires another approval.",
+                "You can revoke clipboard access in Plugins.",
             ),
             Self::DeviceEvent => (
                 "Device change notification failed",

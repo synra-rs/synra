@@ -5,9 +5,9 @@ $ErrorActionPreference = 'Stop'
 $revisions = [ordered]@{
     core = 'bc20092d8627b81c0e032743899ddcc605e9c9db'
     sdk = '5c8688f63334c32fd4e0d24b382e875b75351b0b'
-    starter = 'e2793bad456ae6fad9131eedb61262acae74c291'
-    hotkey = '15526fb1b8ae2fa70232b3d01a31405753081a4d'
-    touchpad = '5da5ed03e3e3fcde334a8b36c154fe78c0bdb90d'
+    starter = 'c403c8cd10cc869249fc12474fa13817a46484e4'
+    hotkey = 'f2af8bf078cd75625e2498ac667b0eb9abcd85f2'
+    touchpad = 'de7b74f42763396d7b082b2dfcc43b04f5398788'
 }
 
 foreach ($entry in $revisions.GetEnumerator()) {

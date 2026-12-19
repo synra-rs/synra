@@ -100,22 +100,20 @@ fn rejected_body_and_cancelled_review_allow_a_fresh_signed_install(cx: &mut Test
         .review
         .clone()
         .unwrap();
-    command(&s, cx, Install(review.request));
+    command(&s, cx, InstallAndEnable(review.request));
     publish(&s, cx, |p| p.find_by_id(ID).is_some());
     let installed = card(&s, cx);
-    assert!(!installed.approved && !installed.enabled);
+    assert!(installed.approved && installed.enabled && installed.active);
     let signer = installed.signer.unwrap();
     assert_eq!(Some(signer.fingerprint), review.fingerprint);
     assert_eq!(signer.decision, KeyDecision::Seen);
 
-    // Two signer buttons precede the installation controls.
-    press_detail(&s, cx, 4);
-    press_detail(&s, cx, 2);
+    // Trusting the package for execution must not trust its publisher for future packages.
+    command(&s, cx, Disable(installed.key));
     publish(&s, cx, |p| {
         p.find_by_id(ID).is_some_and(|c| c.approved && !c.enabled)
     });
     press_detail(&s, cx, 6);
-    press_detail(&s, cx, 2);
     publish(&s, cx, |p| p.find_by_id(ID).is_some_and(|c| c.active));
     assert_eq!(card(&s, cx).signer.unwrap().decision, KeyDecision::Seen);
     s.close(cx);

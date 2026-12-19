@@ -1,4 +1,4 @@
-//! Exercise the actual consent UI and dedicated TCP link with a recorder only.
+//! Exercise granted pointer control and dedicated TCP link with a recorder only.
 use super::{Workspace, pairing::until};
 use anyhow::{Context, Result, ensure};
 use gpui::{AsyncApp, WindowHandle};
@@ -39,9 +39,7 @@ fn prepare(host: &Host, folder: &Path) -> Result<PluginCard> {
         ensure!(Instant::now() < deadline, "pointer fixture review");
         std::thread::sleep(Duration::from_millis(10));
     };
-    host.manage_plugin(Install(ticket))?;
-    host.manage_plugin(Consent(wait(|_| true)?.key, vec![CAP.into()]))?;
-    host.manage_plugin(Enable(wait(|p| p.approved)?.key))?;
+    host.manage_plugin(InstallAndEnable(ticket))?;
     wait(|p| p.active)
 }
 
@@ -69,7 +67,7 @@ pub(super) async fn run(
             Ok::<_, anyhow::Error>((host.record_pointer()?, prepare(host, &folder)?))
         })
         .await?;
-    for approve in [false, true] {
+    {
         let sender = peer.clone();
         let target = slot.clone();
         let probe = cx
@@ -80,50 +78,21 @@ pub(super) async fn run(
                 sender.probe_pointer(host, ID)
             })
             .await?;
-        until(view, cx, "pointer prompt", |v| {
-            phase(v) == Some(PointerPhase::Pending)
+        until(view, cx, "pointer active", |v| {
+            phase(v) == Some(PointerPhase::Active)
         })
         .await?;
-        // The simulated sender stays in the foreground throughout review.
-        // Poll at interaction boundaries, including CPU-heavy PNG captures.
+        ensure!(events.try_recv()? == PointerEvent::Created);
         probe.status()?;
-        draw(cx, "pointer-request.png")?;
+        key(cx, "ctrl-2")?;
+        draw(cx, "pointer-active.png")?;
         probe.status()?;
-        view.update(cx, |v, w, cx| v.home_focus.focus(w, cx))?;
-        key(cx, "enter")?;
-        ensure!(view.read_with(cx, |v, _| phase(v))? == Some(PointerPhase::Pending));
-        let choose =
-            |cx: &mut AsyncApp| super::activate(view, cx, &key, if approve { 2 } else { 1 });
-        choose(cx)?;
-        if approve {
-            ensure!(
-                view.read_with(cx, |v, _| v.live.pointer_review.is_some())?,
-                "review missing"
-            );
-            ensure!(
-                events.try_recv().is_err(),
-                "adapter created before approval"
-            );
-            probe.status()?;
-            draw(cx, "pointer-review.png")?;
-            probe.status()?;
-            choose(cx)?;
-            until(view, cx, "pointer active", |v| {
-                phase(v) == Some(PointerPhase::Active)
-            })
-            .await?;
-            ensure!(events.try_recv()? == PointerEvent::Created);
-            probe.status()?;
-            key(cx, "ctrl-2")?;
-            draw(cx, "pointer-active.png")?;
-            probe.status()?;
-            key(cx, "escape")?;
-        }
+        key(cx, "escape")?;
         until(view, cx, "pointer ended", |v| {
             phase(v) == Some(PointerPhase::Ended)
         })
         .await?;
-        if approve {
+        {
             until(view, cx, "pointer release", |_| {
                 events.try_recv() == Ok(PointerEvent::Released)
             })
@@ -141,7 +110,7 @@ pub(super) async fn run(
                 .clone()
         })?;
         ensure!(
-            reason.as_deref() == Some(if approve { "stopped" } else { "declined" }),
+            reason.as_deref() == Some("stopped"),
             "unexpected terminal reason: {reason:?}"
         );
         ensure!(events.try_recv().is_err());
@@ -177,6 +146,6 @@ pub(super) async fn run(
             .is_empty()
     })
     .await?;
-    println!("OK: pointer refusal, review, consent, cross-page stop and release with no OS input");
+    println!("OK: granted pointer connection, cross-page stop and release with no OS input");
     Ok(())
 }

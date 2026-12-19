@@ -94,9 +94,7 @@ fn connect(page: &PluginPage, b: &Host) -> Result<(GestureConnection, SessionId)
     let link = offer.connect()?;
     assert!(duplicate.connect().is_err());
     assert!(page.gesture_offer(4).is_err());
-    let id = wait_phase(b, PointerPhase::Pending);
-    assert_eq!(link.renew(), PointerPhase::Pending);
-    assert!(link.capture(AREA).is_err());
+    let id = wait_phase(b, PointerPhase::Active);
     Ok((link, id))
 }
 
@@ -105,8 +103,7 @@ fn activate(
     b: &Host,
     events: &Receiver<PointerEvent>,
 ) -> Result<GestureConnection> {
-    let (link, id) = connect(page, b)?;
-    b.pointer(PointerAction::Accept(id))?;
+    let (link, _) = connect(page, b)?;
     assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Created);
     let end = Instant::now() + LIMIT;
     while link.renew() != PointerPhase::Active {
@@ -220,10 +217,12 @@ fn foreground_revocation_covers_pending_and_active_input_without_closing_the_pag
     let page = propose(&a, &b, &key)?;
     let pending = page.gesture_offer(4)?;
     let link = pending.connect()?;
-    wait_phase(&b, PointerPhase::Pending);
+    wait_phase(&b, PointerPhase::Active);
+    assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Created);
     pending.cancel();
     assert_eq!(link.renew(), PointerPhase::Ended);
     wait_phase(&b, PointerPhase::Ended);
+    assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Released);
     assert!(events.try_recv().is_err());
     drop(page);
 
@@ -247,7 +246,7 @@ fn foreground_revocation_covers_pending_and_active_input_without_closing_the_pag
 
 #[test]
 #[ignore = "requires scripts/touchpad.ps1"]
-fn stale_offer_and_remote_denial_never_start_capture() -> Result<()> {
+fn stale_offer_and_remote_stop_never_start_capture() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (a, b) = hosts(&dir)?;
     let (key, events) = sender(&a, &b)?;
@@ -259,7 +258,9 @@ fn stale_offer_and_remote_denial_never_start_capture() -> Result<()> {
     press(&mut page, 10)?;
     press(&mut page, 21)?;
     let (link, id) = connect(&page, &b)?;
-    b.pointer(PointerAction::Decline(id))?;
+    assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Created);
+    b.pointer(PointerAction::Stop(id))?;
+    assert_eq!(events.recv_timeout(LIMIT)?, PointerEvent::Released);
     let end = Instant::now() + LIMIT;
     while link.renew() != PointerPhase::Ended {
         assert!(Instant::now() < end);

@@ -125,15 +125,7 @@ impl Workspace {
                 tasks
                     .iter()
                     .filter(|task| !task.status.active())
-                    .map(|task| {
-                        super::transfer::history(
-                            task,
-                            !self.live.recovery.plugins_paused()
-                                && !self.plugins.busy()
-                                && snapshot.plugins.review.is_none(),
-                            cx,
-                        )
-                    }),
+                    .map(|task| super::transfer::history(task, cx)),
             );
         let show_guide = active == 0
             && snapshot.pairing.is_none()

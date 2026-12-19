@@ -72,17 +72,15 @@ class PluginTest {
                 assertThrows(MobileException.Stale::class.java) { host.decideInstall(review.token, true) }
 
                 val installed = host.awaitLibrary { it.installed.isNotEmpty() }.installed.single()
-                assertFalse(installed.enabled || installed.approved || installed.active)
+                assertTrue(installed.enabled && installed.approved && installed.active)
+                assertTrue(installed.permissions.all { it.available == it.granted })
                 assertEquals(review.fingerprint, installed.fingerprint)
                 assertThrows(MobileException.Unavailable::class.java) {
                     host.manage(installed.key, ExtensionAction.Enable)
                 }
                 val grants = installed.permissions.filter { it.available }.map { it.name }
                 assertFalse("platform:simulate-keys" in grants)
-                host.manage(installed.key, ExtensionAction.Consent(grants))
-                val approved = host.awaitLibrary { it.installed.single().approved }.installed.single()
-                host.manage(approved.key, ExtensionAction.Enable)
-                val active = host.awaitLibrary { it.installed.single().active }.installed.single()
+                val active = installed
                 exitPanel(host, active.key)
                 val panel = host.openPanel(active.key)
                 try {

@@ -22,7 +22,7 @@ internal fun TransferRow(row: IncomingTransfer, ready: Boolean, packageOffer: Bo
             Text("${row.total} 字节")
             when (row.status) {
                 TransferStatus.PENDING -> {
-                    Text(if (packageOffer) "接收后还需审核安装。" else "接收后保存到 Synra 收件箱。")
+                    Text(if (packageOffer) "接收后自动安装，授予本机可用权限并启用。仅接收你信任的插件。" else "接收后保存到 Synra 收件箱。")
                     Text(
                         "当前连接未加密，请先核对发送设备和文件来源。",
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -30,7 +30,7 @@ internal fun TransferRow(row: IncomingTransfer, ready: Boolean, packageOffer: Bo
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton({ receive(ReceiveAction.DECLINE) }, enabled = ready) { Text("拒收") }
-                        Button({ receive(ReceiveAction.ACCEPT) }, enabled = ready) { Text("接收") }
+                        Button({ receive(ReceiveAction.ACCEPT) }, enabled = ready) { Text(if (packageOffer) "接收并启用" else "接收") }
                     }
                 }
                 TransferStatus.RECEIVING -> {
@@ -49,8 +49,7 @@ internal fun TransferRow(row: IncomingTransfer, ready: Boolean, packageOffer: Bo
                     TextButton({ receive(ReceiveAction.CANCEL) }, enabled = ready) { Text("取消接收") }
                 }
                 TransferStatus.RECEIVED -> {
-                    Text("已接收")
-                    if (packageOffer) Button({ receive(ReceiveAction.REVIEW) }, enabled = ready) { Text("审核安装") }
+                    Text(if (packageOffer) "已同步并启用" else "已接收")
                 }
                 TransferStatus.DECLINED -> Text("已拒收")
                 TransferStatus.EXPIRED -> Text("已过期")

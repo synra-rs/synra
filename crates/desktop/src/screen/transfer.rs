@@ -119,7 +119,7 @@ impl Workspace {
                     "{} · {}",
                     bytes(task.total),
                     if task.is_plugin() {
-                        lang.text("接收只保存安装包，稍后可单独审核安装", "Receiving saves the package for later review.")
+                        lang.text("接收后自动安装，授予本机可用权限并启用。仅接收你信任的插件。", "Accept to install, grant available permissions and enable. Only accept trusted plugins.")
                     } else {
                         lang.text("仅接收本次附件，超时自动拒绝", "Approval is for this file only. The request expires automatically.")
                     }
@@ -145,11 +145,15 @@ impl Workspace {
                     .child(action(
                         task,
                         if task.is_plugin() {
-                            lang.text("接收插件包", "Receive package")
+                            lang.text("接收并启用", "Receive and enable")
                         } else {
                             lang.text("接收附件", "Receive file")
                         },
-                        Action::Accept(task.id),
+                        if task.is_plugin() {
+                            Action::AcceptAndInstall(task.id)
+                        } else {
+                            Action::Accept(task.id)
+                        },
                         ButtonStyle::Primary,
                         cx,
                     )),
@@ -166,7 +170,7 @@ impl Workspace {
     }
 }
 
-pub(super) fn history(task: &Transfer, available: bool, cx: &mut Context<Workspace>) -> Div {
+pub(super) fn history(task: &Transfer, cx: &mut Context<Workspace>) -> Div {
     let lang = crate::language::language(cx);
     let ui = current(cx);
     let hint = match task.status {
@@ -207,30 +211,11 @@ pub(super) fn history(task: &Transfer, available: bool, cx: &mut Context<Workspa
         )
         .child(ui.caption(meta).truncate())
         .when_some(hint, |card, message| card.child(ui.caption(message)))
-        .when(
-            task.is_plugin() && task.status == Received && available,
-            |card| {
-                let id = task.id;
-                card.child(
-                    row().child(
-                        ui.button(
-                            format!("review-{id}"),
-                            lang.text("审核插件包", "Review plugin"),
-                            ButtonStyle::Quiet,
-                        )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                this.navigate(Page::Plugins, window, cx);
-                                this.plugin_command(
-                                    synra_host::PluginAction::ReviewReceived(id),
-                                    cx,
-                                );
-                            },
-                        )),
-                    ),
-                )
-            },
-        )
+        .when(task.is_plugin() && task.status == Received, |card| {
+            card.child(
+                ui.caption(lang.text("同步时已安装并启用", "Installed and enabled during sync")),
+            )
+        })
         .when_some(task.saved_path.as_ref(), |card, path| {
             card.child(
                 ui.caption(

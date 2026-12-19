@@ -30,7 +30,6 @@ pub(super) struct Live {
     pub confirm: Option<crate::workspace::device::DeviceDialog>,
     pub approval: approval::Review,
     pub inbox: Option<inbox::Inbox>,
-    pub pointer_review: Option<synra_host::SessionId>,
     subscription: Option<Task<()>>,
     command: Option<Task<()>>,
 }

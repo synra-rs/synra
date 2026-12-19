@@ -75,7 +75,7 @@ fn escape_discards_only_the_displayed_review_and_failure_preserves_search(cx: &m
     publish(&s, cx, |p| p.review.is_none() && p.installed.is_empty());
     let retry = review(&s, cx, "1.0.0");
     assert_ne!(old, retry);
-    command(&s, cx, Install(old));
+    command(&s, cx, InstallAndEnable(old));
     s.window
         .read_with(cx, |v, _| {
             assert!(!v.plugins.busy() && v.plugins.error.is_none())
@@ -84,7 +84,7 @@ fn escape_discards_only_the_displayed_review_and_failure_preserves_search(cx: &m
 
     let occupied = s.temp.path().join("plugins/acme+note");
     std::fs::create_dir_all(&occupied).unwrap();
-    command(&s, cx, Install(retry));
+    command(&s, cx, InstallAndEnable(retry));
     publish(&s, cx, |p| p.review.is_none());
     s.window
         .read_with(cx, |v, cx| {
@@ -97,7 +97,7 @@ fn escape_discards_only_the_displayed_review_and_failure_preserves_search(cx: &m
     std::fs::remove_dir(occupied).unwrap();
 
     let third = review(&s, cx, "1.0.0");
-    command(&s, cx, Install(third));
+    command(&s, cx, InstallAndEnable(third));
     s.window
         .read_with(cx, |v, _| {
             assert!(v.plugins.busy() && v.plugins.discovering());
@@ -115,7 +115,7 @@ fn escape_discards_only_the_displayed_review_and_failure_preserves_search(cx: &m
                 .index
                 .current(&v.live.snapshot.as_ref().unwrap().plugins)
                 .unwrap();
-            assert!(card.key.id.as_str() == ID && !card.approved && !card.enabled);
+            assert!(card.key.id.as_str() == ID && card.approved && card.enabled && card.active);
         })
         .unwrap();
     s.close(cx);
@@ -125,8 +125,10 @@ fn escape_discards_only_the_displayed_review_and_failure_preserves_search(cx: &m
 fn upgrade_cancel_and_conflict_keep_the_installed_version_retryable(cx: &mut TestAppContext) {
     let s = Session::open(cx, Page::Plugins);
     let first = review(&s, cx, "1.0.0");
-    command(&s, cx, Install(first));
+    command(&s, cx, InstallAndEnable(first));
     publish(&s, cx, |p| p.review.is_none() && p.find_by_id(ID).is_some());
+    command(&s, cx, Disable(card(&s, cx).key));
+    publish(&s, cx, |p| p.find_by_id(ID).is_some_and(|c| !c.enabled));
     let old = |p: &PluginLibrary| {
         p.review.is_none() && p.find_by_id(ID).is_some_and(|c| c.version == "1.0.0")
     };
@@ -137,18 +139,18 @@ fn upgrade_cancel_and_conflict_keep_the_installed_version_retryable(cx: &mut Tes
     let blocked = review(&s, cx, "2.0.0");
     let backup = s.temp.path().join(".install-staging/previous-@acme_note");
     std::fs::create_dir_all(&backup).unwrap();
-    command(&s, cx, Install(blocked));
+    command(&s, cx, InstallAndEnable(blocked));
     publish(&s, cx, old);
     s.window
         .read_with(cx, |v, _| assert!(v.plugins.error.is_some()))
         .unwrap();
     std::fs::remove_dir(backup).unwrap();
     let next = review(&s, cx, "2.0.0");
-    command(&s, cx, Install(next));
+    command(&s, cx, InstallAndEnable(next));
     publish(&s, cx, |p| {
         p.review.is_none()
             && p.find_by_id(ID)
-                .is_some_and(|c| c.version == "2.0.0" && !c.approved && !c.enabled)
+                .is_some_and(|c| c.version == "2.0.0" && c.approved && c.enabled && c.active)
     });
     s.close(cx);
 }
@@ -183,40 +185,31 @@ fn press_detail(s: &Session, cx: &mut TestAppContext, tabs: usize) {
 }
 
 #[gpui::test]
-fn empty_grants_require_consent_and_failed_start_can_be_retried(cx: &mut TestAppContext) {
+fn one_install_decision_also_works_without_grants_and_failed_start_can_be_retried(
+    cx: &mut TestAppContext,
+) {
     let s = Session::open(cx, Page::Plugins);
     let request = review(&s, cx, "1.0.0");
-    command(&s, cx, Install(request));
+    command(&s, cx, InstallAndEnable(request));
     publish(&s, cx, |p| p.review.is_none() && p.find_by_id(ID).is_some());
 
-    // Uninstall, then review access. Even an empty list has a separate decision.
+    let first = card(&s, cx);
+    assert!(first.approved && first.enabled && first.active);
+    command(&s, cx, Revoke(first.key));
+    publish(&s, cx, |p| p.find_by_id(ID).is_some_and(|c| !c.approved));
+    // Reauthorizing may be cancelled. Saving should also start the plugin.
     press_detail(&s, cx, 2);
-    s.window
-        .read_with(cx, |v, _| {
-            assert!(
-                v.plugins
-                    .draft
-                    .as_ref()
-                    .is_some_and(|(_, grants)| grants.is_empty())
-            );
-        })
-        .unwrap();
     escape(&s, cx);
     assert!(!card(&s, cx).approved);
     press_detail(&s, cx, 2);
     press_detail(&s, cx, 2);
-    publish(&s, cx, |p| {
-        p.find_by_id(ID).is_some_and(|c| c.approved && !c.enabled)
-    });
-
+    publish(&s, cx, |p| p.find_by_id(ID).is_some_and(|c| c.active));
+    command(&s, cx, Disable(card(&s, cx).key));
+    publish(&s, cx, |p| p.find_by_id(ID).is_some_and(|c| !c.enabled));
     let artifact = card(&s, cx).directory.join("plugin.wasm");
     let bytes = std::fs::read(&artifact).unwrap();
     std::fs::write(&artifact, b"corrupt fixture").unwrap();
     press_detail(&s, cx, 4);
-    escape(&s, cx);
-    assert!(!card(&s, cx).enabled);
-    press_detail(&s, cx, 4);
-    press_detail(&s, cx, 2);
     publish(&s, cx, |p| {
         p.find_by_id(ID).is_some_and(|c| c.failure.is_some())
     });
@@ -225,7 +218,6 @@ fn empty_grants_require_consent_and_failed_start_can_be_retried(cx: &mut TestApp
 
     std::fs::write(&artifact, bytes).unwrap();
     press_detail(&s, cx, 4);
-    press_detail(&s, cx, 2);
     publish(&s, cx, |p| {
         p.find_by_id(ID)
             .is_some_and(|c| c.active && c.failure.is_none())

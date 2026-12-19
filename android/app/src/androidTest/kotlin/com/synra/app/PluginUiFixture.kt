@@ -27,13 +27,10 @@ abstract class PluginUiFixture : AppUiFixture() {
         val review = host.awaitCatalog { it.review != null }.review!!
         assertNotNull(review.fingerprint)
         host.decideInstall(review.token, true)
-        val installed = host.awaitCatalog { it.installed.isNotEmpty() }.installed.single()
-        val grants = installed.permissions.filter { it.available }.map { it.name }
-        host.manage(installed.key, ExtensionAction.Consent(grants))
-        val approved = host.awaitCatalog { it.installed.single().approved }.installed.single()
-        host.manage(approved.key, ExtensionAction.Enable)
-        val key = host.awaitCatalog { it.installed.single().active }.installed.single().key
-        return key
+        val installed = host.awaitCatalog { it.installed.singleOrNull()?.active == true }.installed.single()
+        assertTrue(installed.approved && installed.enabled)
+        assertTrue(installed.permissions.all { it.available == it.granted })
+        return installed.key
     }
 
     protected fun withPlugin(
