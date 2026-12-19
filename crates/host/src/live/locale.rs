@@ -108,7 +108,8 @@ impl Host {
 
     pub fn set_locale(&self, locale: Locale) -> Result<()> {
         let live = self.running.lock();
-        let state = &live.as_ref().context("宿主已停止")?.state;
+        let running = live.as_ref().context("宿主已停止")?;
+        let state = &running.state;
         ensure!(!state.stop.is_cancelled(), "宿主正在停止");
         ensure!(!self.locale_overridden(), "语言已由启动配置指定");
         if self.locale() == locale {
@@ -125,6 +126,11 @@ impl Host {
             })?;
         *self.appearance.locale.lock() = locale;
         state.journal.record(Event::LocaleChanged);
+        let (reply, _) = async_channel::bounded(1);
+        let _ = running.commands.try_send(super::plugins::Command::Manage(
+            crate::PluginAction::Refresh,
+            reply,
+        ));
         Ok(())
     }
 }

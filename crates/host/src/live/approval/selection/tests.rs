@@ -1,4 +1,4 @@
-//! Read only our own hidden fixture, never the interactive desktop or clipboard.
+//! Hidden WinForms editor and a separately opted-in Chrome fixture.
 use super::*;
 use std::{
     io::{BufRead, BufReader},
@@ -7,6 +7,8 @@ use std::{
 };
 
 struct Editor(Child);
+
+mod chrome;
 
 impl Drop for Editor {
     fn drop(&mut self) {

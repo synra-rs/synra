@@ -5,21 +5,31 @@ use url::Url;
 
 type Content = (Arc<str>, Option<Arc<str>>);
 
+pub(in crate::live) fn clipboard_text(text: &str) -> bool {
+    text.len() <= 1024
+        && !text.trim().is_empty()
+        && !text
+            .chars()
+            .any(|c| !matches!(c, '\n' | '\r' | '\t' | '\u{200d}') && hidden(c))
+}
+
 pub(super) fn validate(action: ReviewAction, text: &str) -> Option<Content> {
     let limit = match action {
         ReviewAction::WriteClipboard => 1024,
         ReviewAction::OpenUrl => 2048,
         ReviewAction::ReadSelection => return text.is_empty().then(|| ("".into(), None)),
-        ReviewAction::OpenApplication => return None,
+        ReviewAction::OpenApplication | ReviewAction::SendSelection => return None,
         ReviewAction::SimulateKeys => 6,
     };
-    if !single_line(text, limit) {
+    if action != ReviewAction::WriteClipboard && !single_line(text, limit) {
         return None;
     }
     match action {
-        ReviewAction::WriteClipboard => Some((text.into(), None)),
+        ReviewAction::WriteClipboard => clipboard_text(text).then(|| (text.into(), None)),
         ReviewAction::OpenUrl => link(text, limit),
-        ReviewAction::OpenApplication | ReviewAction::ReadSelection => None,
+        ReviewAction::OpenApplication
+        | ReviewAction::ReadSelection
+        | ReviewAction::SendSelection => None,
         ReviewAction::SimulateKeys => match text {
             "Ctrl+C" | "Ctrl+X" | "Ctrl+V" | "Ctrl+Z" | "Ctrl+Y" | "Ctrl+A" | "Ctrl+S"
             | "Ctrl+F" | "Meta+E" => Some((text.into(), None)),
@@ -70,20 +80,13 @@ mod tests {
     use ReviewAction::*;
 
     #[test]
-    fn only_visible_bounded_single_line_text_can_be_reviewed() {
+    fn clipboard_preserves_formatting_and_refuses_hidden_controls() {
+        for text in ["a\tb", "a\nb", " tail", "tail "] {
+            assert_eq!(validate(WriteClipboard, text).unwrap().0.as_ref(), text);
+        }
         assert!(validate(WriteClipboard, "hello 你好 ☃").is_some());
         assert!(validate(WriteClipboard, &"a".repeat(1024)).is_some());
-        for text in [
-            "",
-            " ",
-            "a\tb",
-            "a\0b",
-            "a\nb",
-            "a\u{202e}b",
-            "a\u{200b}b",
-            " tail",
-            "tail ",
-        ] {
+        for text in ["", " ", "a\0b", "a\u{202e}b", "a\u{200b}b"] {
             assert!(validate(WriteClipboard, text).is_none());
         }
         assert!(validate(WriteClipboard, &"中".repeat(342)).is_none());

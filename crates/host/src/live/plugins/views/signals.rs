@@ -66,6 +66,7 @@ impl PageChanges {
 }
 
 pub(super) struct Signal {
+    pub(super) clipboard: super::clipboard::Bridge,
     pub(super) input: Mutex<Option<Arc<super::input::Control>>>,
     wake: Sender<()>,
     deadline: Arc<Deadline>,
@@ -89,6 +90,7 @@ impl Signal {
         let (wake, rx) = async_channel::bounded(1);
         let deadline = Arc::new(Deadline::new());
         let lease = Arc::new(Self {
+            clipboard: Default::default(),
             input: Mutex::new(None),
             wake: wake.clone(),
             deadline: deadline.clone(),
@@ -177,6 +179,14 @@ impl ViewSignals {
                 progress,
             },
         );
+    }
+
+    pub(super) fn lease(&self, id: &PluginId, revision: i64) -> Option<Lease> {
+        self.0
+            .lock()
+            .get(id)
+            .filter(|watch| watch.key.revision == revision)
+            .map(|watch| watch.lease.clone())
     }
 
     pub(super) fn detach(&self, id: &PluginId) {

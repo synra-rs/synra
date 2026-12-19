@@ -50,6 +50,7 @@ pub(in crate::live::plugins::views) fn press<T>(
     revision: u64,
     call: impl FnOnce() -> T,
 ) -> T {
+    signal.clipboard.begin();
     scoped(
         Scope::Button(Press {
             signal: signal.clone(),
@@ -64,6 +65,19 @@ pub(in crate::live::plugins::views) fn press<T>(
 
 pub(super) fn sample<T>(control: &Arc<Control>, call: impl FnOnce() -> T) -> T {
     scoped(Scope::Samples(control.clone()), call)
+}
+
+pub(in crate::live::plugins::views) fn with_press<T>(
+    id: &PluginId,
+    f: impl FnOnce(&Signal, u64) -> T,
+) -> Option<T> {
+    CURRENT.with_borrow(|scope| {
+        let Some(Scope::Button(press)) = scope else {
+            return None;
+        };
+        (&press.key.id == id && press.signal.current(press.visibility))
+            .then(|| f(&press.signal, press.visibility))
+    })
 }
 
 impl Press {

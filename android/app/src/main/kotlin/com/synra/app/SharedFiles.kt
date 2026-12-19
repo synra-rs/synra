@@ -1,0 +1,75 @@
+package com.synra.app
+
+import android.content.Intent
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import com.synra.app.bindings.ControlKind
+import com.synra.app.bindings.PluginCatalog
+
+// Identify a text and file panel by the capabilities it declares. The
+// desktop-only selection grant is visible but never exercised on Android.
+internal fun PluginCatalog.exchangePanels() = installed.filter { extension ->
+    extension.active && extension.hasView &&
+        extension.permissions.any { it.name == "platform:read-clipboard" } &&
+        extension.permissions.any { it.name == "file:transfer:selection" } &&
+        extension.permissions.any { it.name == "file:transfer:send" && it.granted }
+}
+
+/** Temporary grants live only in this task. No path or URI reaches a plugin. */
+internal class SharedFiles {
+    var batch by mutableStateOf(ExternalBatch())
+        private set
+    val first get() = batch.entries.firstOrNull()
+
+    fun receive(intent: Intent): Boolean {
+        if (intent.action !in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE) || intent.type == PACKAGE_MIME) {
+            return false
+        }
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return true
+        batch = try {
+            ExternalBatch(sharedUris(intent).map { ExternalPackage(it, false) })
+        } catch (_: RuntimeException) {
+            ExternalBatch(problem = "无法读取分享的文件，请从 Synra 插件中选择文件。")
+        }
+        return true
+    }
+
+    fun consume(item: ExternalPackage) {
+        if (first === item) batch = ExternalBatch(batch.entries.drop(1))
+    }
+
+    fun dismiss() { batch = ExternalBatch() }
+}
+
+@Composable
+internal fun SharedFileEntry(catalog: PluginCatalog, state: PluginState, model: PluginViewModel) {
+    val batch = model.shared.batch
+    val item = batch.entries.firstOrNull()
+    if (item == null && batch.problem == null) return
+    val candidates = catalog.exchangePanels()
+    val plugin = candidates.singleOrNull() ?: candidates.find { it.key == state.opened }
+    val ready = catalog.ready && !catalog.failed && catalog.review == null
+    val panel = state.tree?.takeIf { plugin != null && state.opened == plugin.key }
+    val file = panel?.nodes?.singleOrNull { it.kind == ControlKind.File }
+    LaunchedEffect(item, ready, plugin?.active) {
+        if (ready && state.canManage && plugin != null && item != null) model.open(plugin)
+    }
+    val note = when {
+        batch.problem != null -> batch.problem
+        !ready -> "等待插件就绪…"
+        candidates.isEmpty() -> "请启用支持文字和文件传输的插件，并允许发送文件。"
+        plugin == null || state.opened != plugin.key -> "请打开要用来发送文件的插件。"
+        file == null -> "请先选择在线电脑，或等待当前传输完成。"
+        else -> "系统分享 · 待发送 ${batch.entries.size} 个文件"
+    }
+    Text(note)
+    Row {
+        if (item != null && panel != null && file != null) {
+            Button({ model.sendShared(panel.token, file.id, item) }, enabled = !state.busy) {
+                Text("发送分享的文件")
+            }
+        }
+        TextButton(model.shared::dismiss, enabled = !state.busy) { Text("取消分享") }
+    }
+}

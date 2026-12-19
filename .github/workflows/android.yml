@@ -66,6 +66,13 @@ jobs:
           ref: ${{ steps.revisions.outputs.touchpad }}
           path: synra-plugin-touchpad
           persist-credentials: false
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          repository: synra-rs/synra-plugin-synra
+          ref: ${{ steps.revisions.outputs.synra }}
+          path: synra-plugin-synra
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

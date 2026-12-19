@@ -82,7 +82,7 @@ private fun RenderNode(
             onClick = { submit(id, null) },
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("选择文件…") }
+        ) { Text("选择并发送文件…") }
     }
 }
 

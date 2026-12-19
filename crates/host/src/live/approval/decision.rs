@@ -94,6 +94,7 @@ impl Host {
                 ReviewAction::OpenApplication => Event::ApplicationStarted,
                 ReviewAction::SimulateKeys => Event::ShortcutSent,
                 ReviewAction::ReadSelection => Event::SelectionApproved,
+                ReviewAction::SendSelection => unreachable!("file requests use the outbox"),
             });
         }
         ensure!(
@@ -112,7 +113,10 @@ impl Host {
             "requires an isolated loopback profile"
         );
         ensure!(
-            action != ReviewAction::ReadSelection,
+            !matches!(
+                action,
+                ReviewAction::ReadSelection | ReviewAction::SendSelection
+            ),
             "use record_selection"
         );
         state.approval.handlers.lock().record(action, handler);

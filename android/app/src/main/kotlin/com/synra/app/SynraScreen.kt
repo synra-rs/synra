@@ -40,9 +40,17 @@ fun SynraScreen(
     val pluginState by plugins.screen.collectAsStateWithLifecycle()
     val external by plugins.external.screen.collectAsStateWithLifecycle()
     val opened = pluginState.opened
+    val share = plugins.shared.batch
+    LaunchedEffect(share) {
+        if (share.entries.isNotEmpty() || share.problem != null) {
+            files = false
+            library = true
+        }
+    }
     fun back() {
         if (files) {
             files = false
+            library = opened != null
         } else if (pluginState.keys != null) {
             plugins.publishers.back()
         } else if (pluginState.audit != null) {
@@ -95,9 +103,20 @@ fun SynraScreen(
                         requestPermission,
                     )
                     library && state.catalog != null && home != null ->
-                        PluginScreen(home, state.catalog, pluginState, external, plugins)
+                        PluginScreen(home, state.catalog, pluginState, external, plugins) {
+                            library = false
+                            files = true
+                        }
                     files && home != null -> FileInbox(home, inbox)
-                    home != null -> Devices(home, state, model) { files = true }
+                    home != null -> {
+                        val basic = state.catalog?.exchangePanels()?.singleOrNull()
+                        Devices(home, state, model, basic?.let { plugin ->
+                            {
+                                library = true
+                                plugins.open(plugin)
+                            }
+                        }) { files = true }
+                    }
                     state.error != null -> ActionMessage("无法连接", state.error, "重试", model::connect)
                     else -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 }

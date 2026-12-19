@@ -4,38 +4,44 @@ use super::State;
 use synra_plugin_api::manifest::{NativeView, ViewComponents, ViewFeature};
 
 #[derive(Clone, Copy)]
-pub(super) enum Renderer {
-    Desktop,
-    Mobile { touch: bool },
+pub(super) struct Renderer {
+    pub(super) language: crate::Language,
+    mobile: bool,
+    touch: bool,
 }
 
 impl State {
     pub(super) fn renderer(&self) -> Renderer {
         let touch = self.mobile_input();
-        if touch || super::HOST_KIND == "mobile" {
-            Renderer::Mobile { touch }
-        } else {
-            Renderer::Desktop
+        Renderer {
+            language: self.appearance.language(),
+            mobile: touch || super::HOST_KIND == "mobile",
+            touch,
         }
     }
 }
 
 impl Renderer {
-    pub(super) fn kind(self) -> &'static str {
-        match self {
-            Self::Desktop => "desktop",
-            Self::Mobile { .. } => "mobile",
+    #[cfg(test)]
+    pub(super) fn desktop() -> Self {
+        Self {
+            language: crate::Language::Chinese,
+            mobile: false,
+            touch: false,
         }
     }
 
+    pub(super) fn kind(self) -> &'static str {
+        if self.mobile { "mobile" } else { "desktop" }
+    }
+
     pub(super) fn negotiate(self, view: &NativeView) -> Result<ViewComponents, &'static str> {
-        let components = match self {
-            Self::Mobile { .. } => view.components.mobile,
-            Self::Desktop => view.components.desktop,
+        let components = if self.mobile {
+            view.components.mobile
+        } else {
+            view.components.desktop
         };
-        if components.contains(ViewFeature::GestureSurface)
-            && !matches!(self, Self::Mobile { touch: true })
-        {
+        if components.contains(ViewFeature::GestureSurface) && !self.touch {
             return Err("gestureSurface");
         }
         Ok(components)

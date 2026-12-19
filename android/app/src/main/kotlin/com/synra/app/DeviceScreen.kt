@@ -49,7 +49,13 @@ internal fun filterDevices(devices: List<Device>, group: DeviceGroup, query: Str
 }
 
 @Composable
-internal fun Devices(home: Home, state: ScreenState, model: HomeViewModel, openFiles: () -> Unit) {
+internal fun Devices(
+    home: Home,
+    state: ScreenState,
+    model: HomeViewModel,
+    openSynra: (() -> Unit)?,
+    openFiles: () -> Unit,
+) {
     val palette = MaterialTheme.colorScheme
     var group by rememberSaveable(home.epoch) { mutableStateOf(DeviceGroup.ALL) }
     var query by rememberSaveable(home.epoch) { mutableStateOf("") }
@@ -71,7 +77,15 @@ internal fun Devices(home: Home, state: ScreenState, model: HomeViewModel, openF
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "local") { LocalDevice(home) { model.editName(home) } }
+        item(key = "local") {
+            LocalDevice(home) { model.editName(home) }
+            if (openSynra != null) {
+                Spacer(Modifier.height(12.dp))
+                Button(openSynra, enabled = ready, modifier = Modifier.fillMaxWidth()) {
+                    Text("传文字和文件")
+                }
+            }
+        }
         item(key = "files") {
             val pending = home.files.count { it.status == TransferStatus.PENDING }
             val receiving = home.files.count { it.status == TransferStatus.RECEIVING }

@@ -32,9 +32,25 @@ impl Capability {
                 "在手机前台控制已授权的电脑，离开页面即停止",
                 "Control a permitted computer while this page is in the foreground.",
             ),
+            ReadClipboard => lang.text(
+                "点击插件按钮时读取手机剪贴板文字，插件可将文字发送到已配对设备。",
+                "Read clipboard text on a button press and allow the plugin to send it to a paired device.",
+            ),
+            PasteClipboard => lang.text(
+                "将收到的文字自动粘贴到前台窗口，不会按回车。",
+                "Paste received text into the foreground window without pressing Enter.",
+            ),
+            SendSelection => lang.text(
+                "允许已配对设备请求资源管理器中选中的单个文件，无需再次确认。连接未加密。",
+                "Send one selected Explorer file to a requesting paired device without further prompts. Connections are unencrypted.",
+            ),
+            ShareSelection => lang.text(
+                "允许已配对设备直接获取前台窗口选中的文字，无需逐次确认。连接未加密。",
+                "Allow paired devices to receive selected text without further prompts over an unencrypted connection.",
+            ),
             ReadSelection => lang.text(
-                "允许请求预览原窗口选区。你逐次确认后，插件能读取并发送该段文字。连接未加密。",
-                "Allow selection requests. Once approved, the plugin can read and send the previewed text over an unencrypted connection.",
+                "允许请求选中的文字。未授权直接分享时需逐次确认。连接未加密。",
+                "Request selected text over an unencrypted connection. Requires confirmation unless direct sharing is granted.",
             ),
             SimulateKeys => lang.text(
                 "允许已配对设备向当前前台窗口直接发送预设快捷键。",
@@ -49,8 +65,8 @@ impl Capability {
                 "Let paired devices open HTTPS links directly in your default browser.",
             ),
             WriteClipboard => lang.text(
-                "允许已配对设备直接替换本机剪贴板文本",
-                "Let paired devices replace clipboard text directly.",
+                "允许插件直接替换本机剪贴板文本",
+                "Allow this plugin to replace clipboard text directly.",
             ),
             ControlPointer => lang.text(
                 "允许已配对设备直接控制鼠标，可随时停止",

@@ -1,21 +1,25 @@
-//! Read one selection only when the operator explicitly asks to preview it.
-//! Never synthesize Copy, touch the clipboard, or query a whole document.
+//! Read one selection from the bound editor. Direct sharing requires continuous focus.
+//! Preview never changes the clipboard. Direct sharing can use a guarded browser copy.
 use super::{Effect, foreground::Window};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
     mpsc,
 };
+use std::time::{Duration, Instant};
 use uiautomation::{UIAutomation, patterns::UITextPattern, types::ControlType};
 use winsafe::{self as w, co};
 
+mod browser;
 #[cfg(test)]
 mod tests;
 
-pub(super) fn bind(origin: &mut Option<Arc<str>>) -> Option<Effect> {
+pub(super) fn bind(origin: &mut Option<Arc<str>>, direct: bool, copy: bool) -> Option<Effect> {
     let (target, label) = Window::capture()?;
     *origin = Some(label.into());
-    Some(Effect::Preview(Box::new(move || read(target))))
+    Some(Effect::Preview(Box::new(move || {
+        read(target, direct, copy)
+    })))
 }
 
 // An unresponsive accessibility provider must not tie up the host or create
@@ -28,28 +32,46 @@ impl Drop for Permit {
     }
 }
 
-fn read(target: Window) -> Option<String> {
+fn read(target: Window, direct: bool, copy: bool) -> Option<String> {
     if BUSY.swap(true, Ordering::AcqRel) {
         return None;
     }
     let permit = Permit;
+    let deadline = Instant::now() + Duration::from_secs(2);
     let (tx, rx) = mpsc::sync_channel(1);
     std::thread::Builder::new()
         .name("synra-selection".into())
         .spawn(move || {
             let _permit = permit;
-            let _ = tx.send(selected(&target));
+            let _ = tx.send(selected(&target, direct, copy, deadline));
         })
         .ok()?;
-    rx.recv_timeout(std::time::Duration::from_secs(2)).ok()?
+    rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .ok()?
 }
 
-fn selected(target: &Window) -> Option<String> {
+fn selected(target: &Window, direct: bool, copy: bool, deadline: Instant) -> Option<String> {
+    let current = || {
+        if direct {
+            target.current()
+        } else {
+            target.unchanged()
+        }
+    };
     let _apartment = w::CoInitializeEx(co::COINIT::MULTITHREADED).ok()?;
     let client = UIAutomation::new_direct().ok()?;
-    if !target.unchanged() {
+    if !current() {
         return None;
     }
+    let text = if direct && browser::supported(target) {
+        browser::selected(&client, target, copy, deadline)?
+    } else {
+        editor(&client, target)?
+    };
+    current().then_some(text)
+}
+
+fn editor(client: &UIAutomation, target: &Window) -> Option<String> {
     let handle = target.focus.ptr() as isize;
     let element = client.element_from_handle(handle.into()).ok()?;
     let native: isize = element.get_native_window_handle().ok()?.into();
@@ -65,8 +87,7 @@ fn selected(target: &Window) -> Option<String> {
     {
         return None;
     }
-    let text = selected_range(&element)?;
-    target.unchanged().then_some(text)
+    selected_range(&element)
 }
 
 fn selected_range(element: &uiautomation::UIElement) -> Option<String> {

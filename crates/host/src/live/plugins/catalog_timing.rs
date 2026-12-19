@@ -46,7 +46,7 @@ fn catalog_scaling() -> Result<()> {
             std::fs::write(path.join("source.json"), br#"{"path":"local.synra"}"#)?;
         }
         installed = count;
-        let catalog = manager.catalog(super::renderer::Renderer::Desktop)?;
+        let catalog = manager.catalog(super::renderer::Renderer::desktop())?;
         assert_eq!(catalog.installed.len(), count);
         for card in &catalog.installed {
             assert_eq!(card.source.as_deref(), Some("local.synra"));
@@ -56,7 +56,7 @@ fn catalog_scaling() -> Result<()> {
         let mut samples = Vec::new();
         for _ in 0..21 {
             let start = Instant::now();
-            let result = manager.catalog(super::renderer::Renderer::Desktop)?;
+            let result = manager.catalog(super::renderer::Renderer::desktop())?;
             samples.push(start.elapsed().as_micros());
             assert_eq!(result.installed.len(), count);
         }

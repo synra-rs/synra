@@ -1,4 +1,6 @@
 //! The UI owns the lease. The worker owns the guest, the current tree and event ordering.
+mod clipboard;
+pub(in crate::live::plugins) use clipboard::{access as clipboard_access, sent as clipboard_sent};
 mod file;
 mod input;
 pub(super) use input::{Delivery, request as input_request};

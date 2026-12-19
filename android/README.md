@@ -4,7 +4,7 @@ Android 工程使用 Kotlin 和 Compose。`crates/mobile-ffi` 将共享的 `synr
 
 ## Windows 构建
 
-使用 PowerShell 7、JDK 21、Visual Studio C++ 工具、Rustup 和 Android SDK。设置 `JAVA_HOME` 与 `ANDROID_HOME`。将[对应 Core](https://github.com/synra-rs/synra-core/commit/bc20092d8627b81c0e032743899ddcc605e9c9db) 放在仓库相邻的 `../synra-core`。安装 SDK Platform 37.0、Build Tools 36.0.0、Platform Tools 与 NDK 28.2.13676358。
+使用 PowerShell 7、JDK 21、Visual Studio C++ 工具、Rustup 和 Android SDK。设置 `JAVA_HOME` 与 `ANDROID_HOME`。将[对应 Core](https://github.com/synra-rs/synra-core/commit/2648add90345bdb263a8560f310f934f521b3501) 放在仓库相邻的 `../synra-core`。安装 SDK Platform 37.0、Build Tools 36.0.0、Platform Tools 与 NDK 28.2.13676358。
 
 在仓库根目录运行以下命令。生成器使用仓库工具链，Android 动态库使用 Rust 1.99.1。两者从同一个 `Cargo.lock` 读取 UniFFI 0.33.0。
 
@@ -62,6 +62,8 @@ adb -s $serial shell am start -a android.intent.action.VIEW -c android.intent.ca
 
 ## 从其他应用打开插件包
 
+安装并启用 [Synra 基础插件](./synra-plugin.md)后，可从首页「传文字和文件」直接使用，也可通过 Android 系统分享向电脑发送普通文件。
+
 系统文件管理器或分享面板提供 `application/x-synra` 类型时，可以选择 Synra。支持打开、单个分享和多选分享。发送方需通过 `content://` 提供临时读取权限。若系统只识别为普通二进制文件，请在 Synra 的「插件」页点「导入插件包」自行选择。
 
 1. 在首页点「插件 · 待导入」。已有草稿或安装审核时可以先完成当前操作。待导入列表最多保留 8 个不同的内容地址，仅在内存中保存。多选超出余量时整批拒绝。进程被回收后需重新分享。
@@ -76,9 +78,9 @@ adb -s $serial shell am start -a android.intent.action.VIEW -c android.intent.ca
 
 Hotkey 的移动端控制页需要设备列表、设备发送和两项事件订阅。布局保存另需本地存储。手机不开放模拟按键。打开插件后先选择已配对的在线电脑，返回键退出面板。切至后台会使旧控件失效。
 
-在仓库根目录使用 PowerShell 7.2 以上版本。按[联调版本](../scripts/native-revisions.ps1)将 Core、Starter、Hotkey 和 Touchpad 分别检出到 `../synra-core`、`../synra-plugin-starter`、`../synra-plugin-hotkey` 和 `../synra-plugin-touchpad`。宿主与 CLI 使用 core，三个插件使用 sdk。日常构建应用不需要插件仓库。
+在仓库根目录使用 PowerShell 7.2 以上版本。按[联调版本](../scripts/native-revisions.ps1)将 Core、Starter、Hotkey、Touchpad 和 Synra 分别检出到 `../synra-core`、`../synra-plugin-starter`、`../synra-plugin-hotkey`、`../synra-plugin-touchpad` 和 `../synra-plugin-synra`。宿主、CLI 和 Synra 基础插件的 SDK 使用 core，三个示例插件使用 sdk。日常构建应用不需要插件仓库。
 
-[移动端联调脚本](../scripts/android-plugins.ps1)构建往返组件和三个独立包，用一次性测试密钥签名 Hotkey 副本，测试后恢复调用者原有的包路径。该副本只加入测试 APK，每次签名都会改变摘要与指纹，不能证明发布者身份。联调只跑依赖这些包的移动端用例，不运行连续回执和设备列表计时。手动 Android 工作流传入 `-WithHostTests` 追加独立插件和宿主测试。普通移动端测试单独运行。
+[移动端联调脚本](../scripts/android-plugins.ps1)构建往返组件和四个独立包，用一次性测试密钥签名 Hotkey 副本，测试后恢复调用者原有的包路径。该副本只加入测试 APK，每次签名都会改变摘要与指纹，不能证明发布者身份。联调只跑依赖这些包的移动端用例，不运行连续回执和设备列表计时。手动 Android 工作流传入 `-WithHostTests` 追加独立插件和宿主测试。普通移动端测试单独运行。
 
 ```powershell
 rustup target add --toolchain 1.99.1 wasm32-unknown-unknown

@@ -1,4 +1,4 @@
-//! Granted actions run outside Wasm. Selection and application launch still use local review.
+//! Granted actions run outside Wasm. Selection defaults to local review.
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -16,9 +16,13 @@ pub(super) use automatic::{Granted, run};
 mod catalog;
 pub use catalog::{AppName, MAX_APPLICATIONS};
 mod content;
+pub(super) use content::clipboard_text;
 mod decision;
+mod files;
 #[cfg(windows)]
 mod foreground;
+#[cfg(windows)]
+mod fresh;
 #[cfg(windows)]
 mod keyboard;
 mod native;
@@ -77,6 +81,7 @@ struct Slot {
 pub(super) struct Desk {
     slot: Mutex<Slot>,
     catalog: Mutex<catalog::Catalog>,
+    file_source: Mutex<Option<files::Source>>,
     handlers: Mutex<native::Handlers>,
 }
 
@@ -85,6 +90,7 @@ impl Desk {
         Self {
             slot: Mutex::default(),
             catalog: Mutex::new(catalog::Catalog::load(rows)),
+            file_source: Mutex::new(files::source(network)),
             handlers: Mutex::new(native::Handlers::new(network)),
         }
     }
@@ -168,8 +174,10 @@ impl State {
         if matches!(
             action,
             ReviewAction::WriteClipboard | ReviewAction::OpenUrl | ReviewAction::SimulateKeys
-        ) {
-            return self.queue_granted(approval, action, text);
+        ) || (action == ReviewAction::ReadSelection
+            && self.direct_selection(plugin, approval.revision()))
+        {
+            return self.queue_granted(plugin, approval, action, text);
         }
         let peer = approval.peer();
         let device = self

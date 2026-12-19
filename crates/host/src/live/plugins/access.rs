@@ -97,6 +97,9 @@ impl Host for NativeAccess {
         };
         let mut capabilities: Vec<_> = [
             "platform:control-pointer",
+            "platform:read-clipboard",
+            "platform:share-selection",
+            "platform:paste-clipboard",
             ReviewAction::SimulateKeys.capability(),
             ReviewAction::ReadSelection.capability(),
             ReviewAction::WriteClipboard.capability(),
@@ -179,6 +182,9 @@ impl Host for NativeAccess {
     fn transfer_send(&self, plugin: &PluginId, handle: RequestId, limit: u32) -> Reply<TransferId> {
         self.state()?.send_attachment(plugin, handle, limit)
     }
+    fn transfer_selection(&self, plugin: &PluginId, limit: u32) -> Reply<RequestId> {
+        self.state()?.queue_selected_file(plugin, limit)
+    }
     fn transfer_status(&self, plugin: &PluginId, id: TransferId) -> Reply<String> {
         self.state()?.attachment_status(plugin, id)
     }
@@ -191,6 +197,23 @@ impl Host for NativeAccess {
         action: PlatformAction,
         argument: &str,
     ) -> Reply<Option<String>> {
+        if matches!(
+            action,
+            PlatformAction::ReadClipboard | PlatformAction::WriteClipboard
+        ) && self.state()?.mobile_input()
+        {
+            if !self.can(id, action.capability()) {
+                return Err(CallError::new(
+                    CallError::CAPABILITY_DENIED,
+                    "clipboard denied",
+                ));
+            }
+            return super::views::clipboard_access(
+                &self.state()?,
+                id,
+                (action == PlatformAction::WriteClipboard).then_some(argument),
+            );
+        }
         let review = match action {
             PlatformAction::ReadSelection => Some(ReviewAction::ReadSelection),
             PlatformAction::WriteClipboard => Some(ReviewAction::WriteClipboard),

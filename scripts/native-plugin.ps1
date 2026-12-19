@@ -1,6 +1,6 @@
 # Use a locally built, unsigned package in two disposable profiles.
 param(
-    [ValidateSet('starter','hotkey','touchpad')][string]$Name,
+    [ValidateSet('starter','hotkey','touchpad','synra')][string]$Name,
     [string]$Plugin,
     [switch]$HostOnly,
     [switch]$PackageOnly
@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $saved = @{}
-foreach ($var in 'CARGO_TARGET_DIR','SYNRA_SMOKE_DIR','SYNRA_STARTER_PACKAGE','SYNRA_HOTKEY_PACKAGE','SYNRA_TOUCHPAD_PACKAGE','SYNRA_TOUCHPAD_WASM','TMP','TEMP') {
+foreach ($var in 'CARGO_TARGET_DIR','SYNRA_SMOKE_DIR','SYNRA_STARTER_PACKAGE','SYNRA_HOTKEY_PACKAGE','SYNRA_TOUCHPAD_PACKAGE','SYNRA_TOUCHPAD_WASM','SYNRA_PLUGIN_PACKAGE','TMP','TEMP') {
     $saved[$var] = [Environment]::GetEnvironmentVariable($var)
 }
 function Assert-PluginStep([string]$Step) {
@@ -27,11 +27,13 @@ try {
     $env:SYNRA_STARTER_PACKAGE = $null
     $env:SYNRA_HOTKEY_PACKAGE = $null
     $env:SYNRA_TOUCHPAD_PACKAGE = $null
-    [Environment]::SetEnvironmentVariable("SYNRA_$($Name.ToUpperInvariant())_PACKAGE", $package)
+    $env:SYNRA_PLUGIN_PACKAGE = $null
+    $variable = if ($Name -eq 'synra') { 'SYNRA_PLUGIN_PACKAGE' } else { "SYNRA_$($Name.ToUpperInvariant())_PACKAGE" }
+    [Environment]::SetEnvironmentVariable($variable, $package)
     $core = (Resolve-Path '../synra-core').Path
     $pins = & "$PSScriptRoot/native-revisions.ps1"
     $hostRevision = $pins.core
-    $sdkRevision = $pins.sdk
+    $sdkRevision = if ($Name -eq 'synra') { $pins.core } else { $pins.sdk }
     $rev = git -C $core rev-parse HEAD
     Assert-PluginStep 'Identify Core'
     if ($rev -ne $hostRevision) { throw "Use the pinned sibling Core checkout $hostRevision" }
@@ -77,6 +79,11 @@ try {
         Pop-Location
     }
     if ($PackageOnly) { return }
+    if ($Name -eq 'synra') {
+        cargo test --locked -p synra-mobile --lib tests::synra_plugin:: -- --ignored --test-threads=1
+        Assert-PluginStep 'Synra clipboard and file exchange'
+        return
+    }
     if (!$HostOnly) {
         cargo test --locked -p synra-mobile --lib "tests::setup::${Name}_" -- --ignored --test-threads=1
         Assert-PluginStep 'Mobile setup and cancelled sync'

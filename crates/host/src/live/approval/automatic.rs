@@ -7,33 +7,62 @@ use std::{
     time::{Duration, Instant},
 };
 use synra_core::plugin_events::ActionOutcome;
+use synra_protocol::PluginId;
 
 pub(in crate::live) struct Granted {
-    ticket: ActionApproval,
-    action: ReviewAction,
-    text: Arc<str>,
-    apply: Box<dyn FnOnce(&str) -> bool + Send>,
-    deadline: Instant,
+    pub(super) ticket: ActionApproval,
+    pub(super) action: ReviewAction,
+    pub(super) text: Arc<str>,
+    pub(super) effect: Effect,
+    pub(super) plugin: PluginId,
+    pub(super) deadline: Instant,
 }
 
 impl State {
+    pub(super) fn direct_selection(&self, plugin: &PluginId, revision: i64) -> bool {
+        self.action_grant(plugin, revision, "platform:share-selection")
+    }
+
+    fn action_grant(&self, plugin: &PluginId, revision: i64, name: &str) -> bool {
+        self.db
+            .lock()
+            .plugin_ui_snapshot(plugin.as_str())
+            .ok()
+            .flatten()
+            .is_some_and(|auth| {
+                auth.authority.permits_ui()
+                    && auth.authority.revision == revision
+                    && auth
+                        .grants
+                        .iter()
+                        .any(|grant| grant.granted && grant.capability == name)
+            })
+    }
+
     pub(super) fn queue_granted(
         &self,
+        plugin: &PluginId,
         ticket: ActionApproval,
         action: ReviewAction,
         text: &str,
     ) -> Result<String, CallError> {
         let (text, mut origin) = content::validate(action, text)
             .ok_or_else(|| CallError::new(CallError::BAD_ARGUMENT, "invalid action content"))?;
-        let Some(Effect::Apply(apply)) = self
-            .approval
-            .handlers
-            .lock()
-            .get(action)
-            .and_then(|adapter| adapter.bind(&text, &mut origin))
-        else {
-            return Err(CallError::new("unavailable", "no current target"));
+        let paste = action == ReviewAction::WriteClipboard
+            && self.action_grant(plugin, ticket.revision(), "platform:paste-clipboard");
+        let copy = action == ReviewAction::ReadSelection
+            && self.action_grant(plugin, ticket.revision(), "platform:simulate-keys");
+        let effect = {
+            let handlers = self.approval.handlers.lock();
+            if paste {
+                handlers.bind_paste()
+            } else {
+                handlers
+                    .get(action)
+                    .and_then(|adapter| adapter.bind_direct(&text, &mut origin, copy))
+            }
         };
+        let effect = effect.ok_or_else(|| CallError::new("unavailable", "no current target"))?;
         let id = ticket.id();
         // Never replay an old keystroke after an unrelated system call stalls.
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -42,7 +71,8 @@ impl State {
                 ticket,
                 action,
                 text,
-                apply,
+                effect,
+                plugin: plugin.clone(),
                 deadline,
             })
             .map_err(|_| CallError::new("busy", "system action queue busy"))?;
@@ -55,17 +85,44 @@ pub(in crate::live) fn run(state: &State, jobs: async_channel::Receiver<Granted>
         if state.stop.is_cancelled() {
             break;
         }
+        let apply = match job.effect {
+            Effect::Preview(read) if job.action == ReviewAction::ReadSelection => {
+                let authorized = || state.direct_selection(&job.plugin, job.ticket.revision());
+                let value = (Instant::now() < job.deadline
+                    && job.ticket.check_selection().is_ok()
+                    && authorized())
+                .then(read)
+                .flatten()
+                .filter(|text| {
+                    content::clipboard_text(text) && !state.stop.is_cancelled() && authorized()
+                });
+                if let Some(value) = value {
+                    if matches!(
+                        job.ticket.share_selection(&value),
+                        Ok(ActionOutcome::Completed)
+                    ) {
+                        state.report(Event::SelectionApproved);
+                    }
+                } else {
+                    let _ = job.ticket.resolve(true, |_| false);
+                }
+                continue;
+            }
+            Effect::Apply(apply) => apply,
+            _ => continue,
+        };
         let outcome = job.ticket.resolve(true, |bound| {
             bound == job.action
                 && !state.stop.is_cancelled()
                 && Instant::now() < job.deadline
-                && (job.apply)(&job.text)
+                && apply(&job.text)
         });
         if matches!(outcome, Ok(ActionOutcome::Completed)) {
             state.report(match job.action {
                 ReviewAction::WriteClipboard => Event::ClipboardWritten,
                 ReviewAction::OpenUrl => Event::UrlDispatched,
                 ReviewAction::SimulateKeys => Event::ShortcutSent,
+                ReviewAction::SendSelection => continue,
                 _ => unreachable!("interactive actions never enter this queue"),
             });
         }

@@ -8,7 +8,7 @@ function Assert-SynraHostStream {
     )
 
     $markers = @(
-        '@synra-plugin/starter', '@synra-plugin/hotkey', '@synra-plugin/touchpad',
+        '@synra-plugin/starter', '@synra-plugin/hotkey', '@synra-plugin/touchpad', '@synra-plugin/synra',
         '@acme/roundtrip', 'starter.inspect', 'starter.open-url', 'starter.clipboard-read-selection',
         'starter.clipboard-write', 'starter.apps-list', 'starter.apps-open', 'starter.response-poll'
     )

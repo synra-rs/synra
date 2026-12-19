@@ -20,6 +20,19 @@ pub(super) enum Adapter {
 }
 
 impl Adapter {
+    pub(super) fn bind_direct(
+        &self,
+        text: &str,
+        origin: &mut Option<Arc<str>>,
+        _copy: bool,
+    ) -> Option<Effect> {
+        #[cfg(windows)]
+        if matches!(self, Self::Selection) {
+            return super::selection::bind(origin, true, _copy);
+        }
+        self.bind(text, origin)
+    }
+
     pub(super) fn bind(&self, _text: &str, _origin: &mut Option<Arc<str>>) -> Option<Effect> {
         match self {
             Self::Direct(handler) => {
@@ -29,7 +42,7 @@ impl Adapter {
             #[cfg(windows)]
             Self::Keyboard => super::keyboard::bind(_text),
             #[cfg(windows)]
-            Self::Selection => super::selection::bind(_origin),
+            Self::Selection => super::selection::bind(_origin, false, false),
             #[cfg(any(test, feature = "test-peer"))]
             Self::Sample(reader) => {
                 *_origin = Some("Sample editor".into());
@@ -50,6 +63,22 @@ pub(super) struct Handlers {
 }
 
 impl Handlers {
+    pub(super) fn bind_paste(&self) -> Option<Effect> {
+        let Effect::Apply(write) = self.clipboard.as_ref()?.bind("", &mut None)? else {
+            return None;
+        };
+        let Effect::Apply(paste) = self.keyboard.as_ref()?.bind("Ctrl+V", &mut None)? else {
+            return None;
+        };
+        #[cfg(windows)]
+        if matches!(self.keyboard, Some(Adapter::Keyboard)) {
+            return Some(super::keyboard::paste(paste));
+        }
+        Some(Effect::Apply(Box::new(move |text| {
+            write(text) && paste("Ctrl+V")
+        })))
+    }
+
     pub(super) fn new(network: Network) -> Self {
         #[cfg(windows)]
         if network != Network::Loopback {
@@ -75,6 +104,7 @@ impl Handlers {
             ReviewAction::OpenApplication => self.application.as_ref(),
             ReviewAction::SimulateKeys => self.keyboard.as_ref(),
             ReviewAction::ReadSelection => self.selection.as_ref(),
+            ReviewAction::SendSelection => None,
         }
     }
 
@@ -86,7 +116,9 @@ impl Handlers {
             ReviewAction::OpenUrl => self.browser = Some(handler),
             ReviewAction::OpenApplication => self.application = Some(handler),
             ReviewAction::SimulateKeys => self.keyboard = Some(handler),
-            ReviewAction::ReadSelection => unreachable!("use the selection fixture"),
+            ReviewAction::ReadSelection | ReviewAction::SendSelection => {
+                unreachable!("use the selection fixture")
+            }
         }
     }
 }

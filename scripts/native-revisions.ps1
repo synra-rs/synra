@@ -3,7 +3,8 @@ param([switch]$GitHubOutput)
 
 $ErrorActionPreference = 'Stop'
 $revisions = [ordered]@{
-    core = 'bc20092d8627b81c0e032743899ddcc605e9c9db'
+    core = '2648add90345bdb263a8560f310f934f521b3501'
+    synra = 'ae3941bd7edc96572f924674c4a403aee7f4171c'
     sdk = '5c8688f63334c32fd4e0d24b382e875b75351b0b'
     starter = 'c403c8cd10cc869249fc12474fa13817a46484e4'
     hotkey = 'f2af8bf078cd75625e2498ac667b0eb9abcd85f2'

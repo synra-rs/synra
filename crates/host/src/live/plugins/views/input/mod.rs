@@ -23,8 +23,8 @@ use synra_core::input::Controller;
 
 pub(in crate::live::plugins) use dispatch::Delivery;
 pub use dispatch::GesturePad;
-pub(super) use import::press;
 pub(in crate::live::plugins) use import::request;
+pub(super) use import::{press, with_press};
 
 #[derive(Clone)]
 struct Binding {

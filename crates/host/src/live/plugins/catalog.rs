@@ -209,8 +209,9 @@ impl Manager {
                             g.granted && g.capability == cap.name && g.manifest_digest == digest
                         });
                     }
-                    card.title = manifest.title;
-                    card.description = manifest.description;
+                    let lang = renderer.language.code();
+                    card.title = manifest.localised_title(lang).to_owned();
+                    card.description = manifest.localised_description(lang).map(str::to_owned);
                     card.publisher = manifest.publisher.id;
                 }
                 Err(error) => card.failure = Some(error.to_string()),
@@ -234,7 +235,14 @@ impl Manager {
             policy: synra_core::plugin_updates::configured_policy(&self.db),
             checks: super::UpdateStatus::load(&self.db)?,
             publishers,
-            review: self.pending.as_ref().map(|(card, _)| card.clone()),
+            review: self.pending.as_ref().map(|(card, package)| {
+                let mut localized = card.clone();
+                localized.title = package
+                    .manifest()
+                    .localised_title(renderer.language.code())
+                    .to_owned();
+                localized
+            }),
             error: None,
         })
     }

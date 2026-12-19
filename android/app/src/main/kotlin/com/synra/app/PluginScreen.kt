@@ -20,6 +20,7 @@ internal fun ColumnScope.PluginScreen(
     state: PluginState,
     external: ExternalBatch,
     model: PluginViewModel,
+    openInbox: () -> Unit = {},
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importPackage(uri)
@@ -29,6 +30,7 @@ internal fun ColumnScope.PluginScreen(
     val devices = home.devices.takeUnless { home.devicesUnavailable }
     state.attachment?.let { ConfirmAttachment(it, destinationError(devices, it.peerId, it.peerName), model::decideFile) }
     state.offer?.let { ConfirmSync(it, destinationError(devices, it.peerId, it.peerName), model::resolve) }
+    SharedFileEntry(catalog, state, model)
     state.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     if (state.busy && state.importPhase == null) LinearProgressIndicator(Modifier.fillMaxWidth())
     state.importPhase?.let { phase ->
@@ -67,7 +69,14 @@ internal fun ColumnScope.PluginScreen(
         val plugin = catalog.installed.find { it.key == state.opened && it.active }
         if (plugin != null) {
             Text(plugin.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(plugin.key.id, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (catalog.exchangePanels().any { it.key == plugin.key }) {
+                val count = home.files.count { it.status == TransferStatus.PENDING }
+                TextButton(openInbox, enabled = !state.busy) {
+                    Text(if (count == 0) "文件收件箱" else "文件收件箱 · $count 个待接收")
+                }
+            } else {
+                Text(plugin.key.id, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             state.tree?.let { PluginPanel(it, !state.busy && state.offer == null, model::submit, model::touchOffer) }
         } else {
             LaunchedEffect(state.opened) { model.closePanel("插件状态已变化。") }

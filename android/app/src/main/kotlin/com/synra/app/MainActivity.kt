@@ -56,7 +56,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receive(intent: Intent) {
-        if (!model.links.receive(intent)) plugins.external.receive(intent)
+        if (!model.links.receive(intent) && !plugins.shared.receive(intent)) {
+            plugins.external.receive(intent)
+        }
     }
 
     private fun canDiscover() = Build.VERSION.SDK_INT < 37 ||

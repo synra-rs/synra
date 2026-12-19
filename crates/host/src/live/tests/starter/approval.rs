@@ -44,7 +44,9 @@ fn exercise(action: ReviewAction, case: &'static str) -> Result<()> {
     discover(&a, &b)?;
     let (name, mut args, expected) = match action {
         ReviewAction::WriteClipboard => ("starter.clipboard-write", json!({"text":SAMPLE}), SAMPLE),
-        ReviewAction::ReadSelection => unreachable!("covered by the selection fixture"),
+        ReviewAction::SendSelection | ReviewAction::ReadSelection => {
+            unreachable!("covered by the selection fixture")
+        }
         ReviewAction::SimulateKeys => unreachable!("covered by Hotkey"),
         ReviewAction::OpenApplication => unreachable!("covered by the application fixture"),
         ReviewAction::OpenUrl => (
@@ -99,6 +101,7 @@ fn exercise(action: ReviewAction, case: &'static str) -> Result<()> {
                     ReviewAction::OpenApplication => Event::ApplicationStarted,
                     ReviewAction::SimulateKeys => Event::ShortcutSent,
                     ReviewAction::ReadSelection => Event::SelectionApproved,
+                    ReviewAction::SendSelection => unreachable!("uses the outbox"),
                 }
         })
         .count();

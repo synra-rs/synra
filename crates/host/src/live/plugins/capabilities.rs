@@ -18,6 +18,10 @@ pub struct Capability {
 pub enum CapabilityKind {
     ReadLocal,
     WriteLocal,
+    ReadClipboard,
+    ShareSelection,
+    PasteClipboard,
+    SendSelection,
     WriteClipboard,
     OpenUrl,
     OpenApplication,
@@ -45,7 +49,19 @@ impl CapabilityKind {
             Self::ControlPointer => state.pointer_receiver().is_some(),
             Self::OpenApplication => state.approval.available(ReviewAction::OpenApplication),
             Self::OpenUrl => state.approval.available(ReviewAction::OpenUrl),
-            Self::WriteClipboard => state.approval.available(ReviewAction::WriteClipboard),
+            Self::ReadClipboard => state.mobile_input(),
+            Self::PasteClipboard => {
+                !state.mobile_input()
+                    && state.approval.available(ReviewAction::SimulateKeys)
+                    && state.approval.available(ReviewAction::WriteClipboard)
+            }
+            Self::SendSelection => !state.mobile_input() && state.can_select_file(),
+            Self::ShareSelection => {
+                !state.mobile_input() && state.approval.available(ReviewAction::ReadSelection)
+            }
+            Self::WriteClipboard => {
+                state.mobile_input() || state.approval.available(ReviewAction::WriteClipboard)
+            }
             Self::ReadSelection => state.approval.available(ReviewAction::ReadSelection),
             Self::SimulateKeys => {
                 #[cfg(any(test, feature = "test-peer"))]
@@ -60,6 +76,10 @@ impl CapabilityKind {
 
     fn for_name(name: &str) -> Self {
         match name {
+            "platform:read-clipboard" => Self::ReadClipboard,
+            "platform:share-selection" => Self::ShareSelection,
+            "platform:paste-clipboard" => Self::PasteClipboard,
+            "file:transfer:selection" => Self::SendSelection,
             "platform:read-selection" => Self::ReadSelection,
             "platform:simulate-keys" => Self::SimulateKeys,
             "platform:open-path" => Self::OpenApplication,

@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。[联调版本](./scripts/native-revisions.ps1)统一记录 Windows 与 Android 工作流使用的 Core、SDK 和插件提交。将 [Core bc20092](https://github.com/synra-rs/synra-core/commit/bc20092d8627b81c0e032743899ddcc605e9c9db) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用 [SDK 5c8688f](https://github.com/synra-rs/synra-core/commit/5c8688f63334c32fd4e0d24b382e875b75351b0b)，打包使用宿主对应的 Core CLI。三个插件均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。[联调版本](./scripts/native-revisions.ps1)统一记录 Windows 与 Android 工作流使用的 Core、SDK 和插件提交。将 [Core 2648add](https://github.com/synra-rs/synra-core/commit/2648add90345bdb263a8560f310f934f521b3501) 放在相邻的 `../synra-core`。Starter、Hotkey、Touchpad 使用 [SDK 5c8688f](https://github.com/synra-rs/synra-core/commit/5c8688f63334c32fd4e0d24b382e875b75351b0b)，打包使用宿主对应的 Core CLI。三个插件均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板使用 [SDK 34cc940](https://github.com/synra-rs/synra-core/commit/34cc94074c626423416d4a37f0cb3b66ab6a963c)，包含相同的设备选择组件。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -88,7 +88,7 @@ cargo build --locked --release -p synra-desktop
 
 Starter 的链接页接受 HTTPS 地址，输入和规范化后的网址均不得超过 2,048 个 UTF-8 字节。Windows 接收端需要为插件授权 `platform:open-url`。宿主校验链接后直接交给默认浏览器。回执只说明系统已接受请求，网页是否加载成功请在浏览器中查看。
 
-剪贴板页接受单行文本，最多 1,024 个 UTF-8 字节。Windows 接收端需要为插件授权 `platform:write-clipboard`。授权后接收端直接写入剪贴板，若要关闭，可停用后调整权限。
+Starter 的剪贴板页接受单行文本，最多 1,024 个 UTF-8 字节。[Synra 基础插件](./android/synra-plugin.md)支持手机复制电脑选区、向前台窗口粘贴多行文字、双向传文件和 Android 系统分享。Windows 接收端需要为插件授权 `platform:write-clipboard`。授权后接收端直接写入剪贴板，若要关闭，可停用后调整权限。
 
 Windows 接收端可在设置的「允许请求启动的应用」中选择本机 `.exe` 并确认登记，最多 32 个。程序应来自固定磁盘，大小不超过 512 MiB。只登记信任的应用。更新程序后请移除旧条目并重新登记。
 
@@ -135,7 +135,7 @@ Windows 安装并启用 Hotkey 后，先将电脑上的目标窗口置于前台�
 
 Starter 0.2.7 在初始页提供「发送文件…」。仅发送端需要安装插件并授权设备列表、设备发送、文件发送和进度读取。电脑与手机都能作为目标。发送端选择附件并确认，接收端在宿主中核对。保持插件运行，重新打开「查看文件发送记录」可跟踪或取消本次发送。只在接收端完成校验并确认后显示已送达。
 
-Windows 的选区共享需要在接收端单独授权 `platform:read-selection`。请求前先在电脑的可访问编辑器里选中一段文字。在接收端首页点击「在本机预览选区」，核对窗口路径和实际内容，再决定是否共享。限单行 500 个字符及 1024 字节，不读取剪贴板。确认后插件可读取并发送预览文字，当前连接未加密，请勿共享敏感信息。
+Starter 在 Windows 上的选区共享需要在接收端单独授权 `platform:read-selection`。请求前先在电脑的可访问编辑器里选中一段文字。在接收端首页点击「在本机预览选区」，核对窗口路径和实际内容，再决定是否共享。限单行 500 个字符及 1024 字节，不读取剪贴板。确认后插件可读取并发送预览文字，当前连接未加密，请勿共享敏感信息。
 
 全量运行忽略的测试时，将 `SYNRA_STARTER_PACKAGE` 指向构建出的 `starter.synra`，并将 `SYNRA_ROUNDTRIP_WASM` 指向 `.\scripts\roundtrip.ps1 -GuestOnly` 生成的 `fixtures/roundtrip/dist/plugin.wasm`。普通构建与常规测试均无需独立插件仓库。
 

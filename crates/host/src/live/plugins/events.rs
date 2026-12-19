@@ -90,7 +90,9 @@ impl State {
         }
         self.outgoing
             .try_send(send)
-            .map_err(|_| CallError::new(ErrorCode::RateLimited.as_str(), "发送队列已满或已停止"))
+            .map_err(|_| CallError::new(ErrorCode::RateLimited.as_str(), "发送队列已满或已停止"))?;
+        super::views::clipboard_sent(id, target);
+        Ok(())
     }
 }
 

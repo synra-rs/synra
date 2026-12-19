@@ -100,8 +100,23 @@ impl Panel {
     }
 }
 
+#[uniffi::export(callback_interface)]
+pub trait PhoneClipboard: Send + Sync {
+    fn read_text(&self) -> Option<String>;
+    fn write_text(&self, text: String) -> bool;
+}
+
 #[uniffi::export]
 impl Panel {
+    pub fn attach_clipboard(&self, clipboard: Box<dyn PhoneClipboard>) -> bool {
+        let read = Arc::<dyn PhoneClipboard>::from(clipboard);
+        let write = read.clone();
+        self.current.lock().as_ref().is_some_and(|live| {
+            live.page
+                .attach_clipboard(move || read.read_text(), move |text| write.write_text(text))
+        })
+    }
+
     pub fn tree(&self) -> Result<PanelTree, MobileError> {
         let guard = self.current.lock();
         let live = guard

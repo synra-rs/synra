@@ -36,6 +36,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
     val screen = state.asStateFlow()
     private var page: PanelSession? = null
     private var foreground = false
+    internal val shared = SharedFiles()
     internal val reader = PackageReader(owner, viewModelScope, state)
     internal val external get() = reader.external
     internal val publishers = PublisherController(owner, viewModelScope, state) { foreground && page == null }
@@ -101,7 +102,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(plugin: Extension) {
         if (!foreground || !state.value.canManage || page != null) return
-        val session = PanelSession(viewModelScope, plugin.key, state, ::closePanel)
+        val session = PanelSession(viewModelScope, plugin.key, state, PanelClipboard(owner), ::closePanel)
         page = session
         session.open { owner.host().openPanel(plugin.key) }
     }
@@ -110,6 +111,11 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
 
     fun submit(token: String, node: UInt, value: String?) {
         page?.submit(token, node, value)
+    }
+
+    internal fun sendShared(token: String, node: UInt, item: ExternalPackage) {
+        if (!foreground || state.value.opened == null || shared.first !== item) return
+        page?.share(token, node, item, owner) { shared.consume(item) }
     }
 
     fun selected(picker: FilePicker, uri: Uri?) {

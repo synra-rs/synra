@@ -25,6 +25,7 @@ internal class PanelSession(
     private val scope: CoroutineScope,
     private val key: ExtensionKey,
     private val state: MutableStateFlow<PluginState>,
+    private val clipboard: com.synra.app.bindings.PhoneClipboard? = null,
     private val close: (String?) -> Unit,
 ) {
     private val gate = Mutex()
@@ -48,6 +49,7 @@ internal class PanelSession(
                     return@launch
                 }
                 panel = lease
+                clipboard?.let { lease.attachClipboard(it) }
                 if (visible) publish(lease.tree()) else lease.hide()
                 while (lease.changed()) {
                     val start = generation
@@ -129,7 +131,21 @@ internal class PanelSession(
         }
     }
 
-    private fun beginSelection(lease: Panel, token: String, node: UInt) {
+    fun share(token: String, node: UInt, item: ExternalPackage, context: android.content.Context, consume: () -> Unit) {
+        val lease = panel ?: return
+        val screen = state.value
+        if (!visible || screen.busy || screen.offer != null || screen.tree?.token != token) return
+        if (screen.tree.nodes.none { it.id == node && it.kind == ControlKind.File }) return
+        beginSelection(lease, token, node) { picker ->
+            consume()
+            files.select(picker, visible, true) {
+                item.checkAccess(context)
+                lease.readSelection(picker, context.contentResolver, item.uri)
+            }
+        }
+    }
+
+    private fun beginSelection(lease: Panel, token: String, node: UInt, shared: ((FilePicker) -> Unit)? = null) {
         val start = generation
         state.value = state.value.copy(busy = true)
         scope.launch {
@@ -146,7 +162,10 @@ internal class PanelSession(
                     }
                     return@update null
                 }
-                if (start == generation && !disposed) files.start(picker)
+                if (start == generation && !disposed) {
+                    files.start(picker)
+                    shared?.invoke(picker)
+                }
                 null
             }
         }

@@ -6,6 +6,7 @@ pub(super) struct Window {
     pub(super) window: HWND,
     pub(super) focus: HWND,
     pub(super) owner: (u32, u32),
+    pub(super) executable: String,
     started: u64,
     title: String,
 }
@@ -25,6 +26,12 @@ pub(super) fn focused(window: &HWND, thread: u32) -> Option<HWND> {
 }
 
 impl Window {
+    pub(super) fn current(&self) -> bool {
+        self.unchanged()
+            && HWND::GetForegroundWindow().as_ref() == Some(&self.window)
+            && focused(&self.window, self.owner.0).as_ref() == Some(&self.focus)
+    }
+
     pub(super) fn capture() -> Option<(Self, String)> {
         let window = HWND::GetForegroundWindow()?;
         let owner @ (thread, pid) = window.GetWindowThreadProcessId();
@@ -57,11 +64,16 @@ impl Window {
             return None;
         }
         let label = format!("{title}\n{image}");
+        let executable = std::path::Path::new(&image)
+            .file_name()?
+            .to_str()?
+            .to_ascii_lowercase();
         Some((
             Self {
                 window,
                 focus,
                 owner,
+                executable,
                 started,
                 title,
             },

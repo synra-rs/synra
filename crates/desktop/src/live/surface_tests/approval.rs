@@ -97,7 +97,7 @@ pub(super) fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
                 json!({}),
                 "local selection".into(),
             ),
-            ReviewAction::SimulateKeys => unreachable!("Hotkey uses its own panel"),
+            ReviewAction::SendSelection | ReviewAction::SimulateKeys => unreachable!("Hotkey uses its own panel"),
             ReviewAction::OpenApplication => {
                 let path = receiver.temp.path().join("Sketch.exe");
                 std::fs::write(&path, b"MZ inert fixture").unwrap();
@@ -171,7 +171,7 @@ pub(super) fn exercise(cx: &mut TestAppContext, action: ReviewAction) {
                     ReviewAction::ReadSelection => Some("Sample editor"),
                     ReviewAction::OpenUrl => Some("https://example.org"),
                     ReviewAction::OpenApplication => Some("Sketch.exe"),
-                    ReviewAction::WriteClipboard | ReviewAction::SimulateKeys => None,
+                    ReviewAction::SendSelection | ReviewAction::WriteClipboard | ReviewAction::SimulateKeys => None,
                 }
             );
             view.navigate(Page::Devices, w, cx);

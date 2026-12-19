@@ -64,13 +64,47 @@ pub(super) fn bind(text: &str) -> Option<super::Effect> {
     })))
 }
 
+pub(super) fn copy(target: &super::foreground::Window) -> bool {
+    if !target.current() || !idle(VK::CHAR_C) {
+        return false;
+    }
+    matches!(w::SendInput(&sequence(VK::CONTROL, VK::CHAR_C)), Ok(4))
+}
+
+/// Closing the writer can advance the sequence when Windows synthesizes
+/// formats. Reopen and compare the bounded text before sending any keys.
+pub(super) fn paste(send: Box<dyn FnOnce(&str) -> bool + Send>) -> super::Effect {
+    use clipboard_win::{Clipboard, formats, raw};
+    super::Effect::Apply(Box::new(move |text| {
+        if clipboard_win::set_clipboard_string(text).is_err() {
+            return false;
+        }
+        let sequence = {
+            let Ok(_lock) = Clipboard::new_attempts(10) else {
+                return false;
+            };
+            if raw::size(formats::CF_UNICODETEXT).is_none_or(|n| n.get() > 4096)
+                || clipboard_win::get::<String, _>(formats::Unicode)
+                    .ok()
+                    .as_deref()
+                    != Some(text)
+            {
+                return false;
+            }
+            raw::seq_num()
+        };
+        sequence.is_some() && sequence == raw::seq_num() && send("Ctrl+V")
+    }))
+}
+
 fn sequence(modifier: VK, key: VK) -> [HwKbMouse; 4] {
-    let event = |vk, mut flags| {
+    let event = |vk: VK, mut flags| {
         if vk == VK::LWIN {
             flags |= KEYEVENTF::EXTENDEDKEY;
         }
         HwKbMouse::Kb(KEYBDINPUT {
             wVk: vk,
+            wScan: w::MapVirtualKey(u32::from(vk.raw()), w::co::MAPVK::VK_TO_VSC) as u16,
             dwFlags: flags,
             ..Default::default()
         })

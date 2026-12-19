@@ -51,6 +51,13 @@ foreach ($value in 'android.intent.action.VIEW','android.intent.action.SEND','an
         throw "Missing external package entry $value in $apk"
     }
 }
+# Android's ordinary share sheet must advertise both single and multiple files.
+$shares = @(($components -join "`n") -split '(?m)^\s*E: intent-filter\b' | Where-Object {
+    $_ -match ':mimeType\([^)]+\)="\*/\*"' -and
+    $_ -match '="android\.intent\.action\.SEND"' -and
+    $_ -match '="android\.intent\.action\.SEND_MULTIPLE"'
+})
+if (!$shares.Count) { throw "Missing general file sharing filter in $apk" }
 # The browser entry must stay separate from plugin content URI handling.
 $filters = ($components -join "`n") -split '(?m)^\s*E: intent-filter\b'
 $links = @($filters | Where-Object { $_ -match ':scheme\([^)]+\)="synra"' })

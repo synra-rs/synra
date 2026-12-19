@@ -9,6 +9,7 @@ mod publishers;
 mod setup;
 mod starter;
 mod sync;
+mod synra_plugin;
 mod touchpad;
 use super::*;
 use smol::block_on;

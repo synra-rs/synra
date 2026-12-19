@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-private const val MIME = "application/x-synra"
+internal const val PACKAGE_MIME = "application/x-synra"
 private const val LIMIT = 8
 private val authority = Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}")
 
@@ -24,7 +24,7 @@ internal class ExternalPackage(val uri: Uri, private val resolveMime: Boolean) {
         if (grant != PackageManager.PERMISSION_GRANTED) throw SecurityException()
         val provider = context.packageManager.resolveContentProvider(uri.authority!!, 0)
         if (provider == null || provider.applicationInfo.uid == Process.myUid()) throw SecurityException()
-        if (resolveMime && context.contentResolver.getType(uri) != MIME) throw SecurityException()
+        if (resolveMime && context.contentResolver.getType(uri) != PACKAGE_MIME) throw SecurityException()
     }
 }
 
@@ -41,7 +41,8 @@ internal class ExternalPackages {
         if (intent.action !in setOf(Intent.ACTION_VIEW, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE) ||
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val uris = try {
-            parse(intent)
+            require(intent.type == PACKAGE_MIME || (intent.action == Intent.ACTION_VIEW && intent.type == null))
+            sharedUris(intent)
         } catch (_: RuntimeException) {
             // Includes malformed parcelables from an explicit launch.
             pending.update { it.copy(problem = "无法打开外部插件包，请从文件选择器导入。") }
@@ -67,31 +68,30 @@ internal class ExternalPackages {
             if (it.entries.firstOrNull() === item) it.copy(entries = it.entries.drop(1)) else it
         }
     }
+}
 
-    private fun parse(intent: Intent): List<Uri> {
-        require(intent.type == MIME || (intent.action == Intent.ACTION_VIEW && intent.type == null))
-        require(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
-        val clips = intent.clipData?.let { data ->
-            require(data.itemCount in 1..LIMIT)
-            List(data.itemCount) { index -> requireNotNull(data.getItemAt(index).uri) }
-        }
-        val streams = when {
-            intent.action == Intent.ACTION_VIEW -> {
-                require(!intent.hasExtra(Intent.EXTRA_STREAM))
-                listOf(requireNotNull(intent.data))
-            }
-            intent.data != null -> error("Unexpected data")
-            !intent.hasExtra(Intent.EXTRA_STREAM) -> requireNotNull(clips)
-            intent.action == Intent.ACTION_SEND_MULTIPLE ->
-                requireNotNull(IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
-            else -> listOf(requireNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)))
-        }
-        require(streams.size in 1..LIMIT && (intent.action == Intent.ACTION_SEND_MULTIPLE || streams.size == 1))
-        require(clips == null || clips == streams)
-        for (uri in streams) {
-            require(uri.toString().length <= 4096 && uri.scheme == ContentResolver.SCHEME_CONTENT)
-            require(authority.matches(uri.encodedAuthority.orEmpty()))
-        }
-        return streams.distinct()
+internal fun sharedUris(intent: Intent): List<Uri> {
+    require(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+    val clips = intent.clipData?.let { data ->
+        require(data.itemCount in 1..LIMIT)
+        List(data.itemCount) { index -> requireNotNull(data.getItemAt(index).uri) }
     }
+    val streams = when {
+        intent.action == Intent.ACTION_VIEW -> {
+            require(!intent.hasExtra(Intent.EXTRA_STREAM))
+            listOf(requireNotNull(intent.data))
+        }
+        intent.data != null -> error("Unexpected data")
+        !intent.hasExtra(Intent.EXTRA_STREAM) -> requireNotNull(clips)
+        intent.action == Intent.ACTION_SEND_MULTIPLE ->
+            requireNotNull(IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+        else -> listOf(requireNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)))
+    }
+    require(streams.size in 1..LIMIT && (intent.action == Intent.ACTION_SEND_MULTIPLE || streams.size == 1))
+    require(clips == null || clips == streams)
+    for (uri in streams) {
+        require(uri.toString().length <= 4096 && uri.scheme == ContentResolver.SCHEME_CONTENT)
+        require(authority.matches(uri.encodedAuthority.orEmpty()))
+    }
+    return streams.distinct()
 }
