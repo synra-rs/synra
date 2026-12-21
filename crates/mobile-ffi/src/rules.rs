@@ -29,7 +29,7 @@ pub enum NameProblem {
 pub fn name_draft(value: String, baseline: String) -> NameDraft {
     let result = rules::device_name(&value);
     NameDraft {
-        bytes: value.len() as u64,
+        bytes: value.trim().len() as u64,
         changed: result.as_ref().is_ok_and(|name| name != &baseline),
         issue: result.err().map(|e| match e {
             rules::NameIssue::Empty => NameProblem::Empty,

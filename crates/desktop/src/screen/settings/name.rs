@@ -56,6 +56,14 @@ impl Workspace {
                 "Up to {} UTF-8 bytes  ·  Ctrl + S to save",
                 Host::NAME_BYTES
             )));
+        if let Some(text) = edit.field.read(cx).draft()
+            && synra_host::rules::device_name(text).is_err()
+        {
+            card = card.child(ui.status(
+                lang.text("请检查设备名称和长度", "Check the name and length"),
+                Tone::Warning,
+            ));
+        }
         if conflict {
             card = card.child(
                 row()

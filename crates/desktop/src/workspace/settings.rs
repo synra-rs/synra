@@ -7,7 +7,7 @@ use crate::diagnostics::{Diagnostics, metadata::EventDialog};
 use crate::model::search::Target;
 use gpui::{App, Context, Entity, Focusable, Subscription, Task, Window, prelude::*};
 pub(crate) use profile::Field;
-use synra_host::{Host, Snapshot};
+use synra_host::Snapshot;
 use synra_ui::TextField;
 
 #[derive(Default)]

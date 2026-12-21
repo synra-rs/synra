@@ -31,7 +31,8 @@ impl Field {
 
     fn limit(self) -> usize {
         match self {
-            Self::Name => Host::NAME_BYTES,
+            // The editor bounds raw input. Device names are measured after trimming.
+            Self::Name => 4096,
             Self::Retention => synra_host::rules::AUDIT_DIGITS,
         }
     }

@@ -1,5 +1,5 @@
 //! Stateless rules shared by native clients. No profile, database or network access.
-use crate::{DeviceId, Host, MAX_AUDIT_DAYS};
+use crate::{DeviceId, MAX_AUDIT_DAYS};
 
 const BASE: &str = "synra://device";
 
@@ -60,9 +60,6 @@ pub fn device_name(value: &str) -> Result<String, NameIssue> {
     {
         return Err(NameIssue::SingleLine);
     }
-    if value.len() > Host::NAME_BYTES {
-        return Err(NameIssue::TooLong);
-    }
     synra_core::check_display_name(value).map_err(|e| match e {
         synra_core::NameError::Empty => NameIssue::Empty,
         synra_core::NameError::TooLong { .. } => NameIssue::TooLong,
@@ -73,6 +70,7 @@ pub fn device_name(value: &str) -> Result<String, NameIssue> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Host;
 
     #[test]
     fn literal_device_links_only() {
@@ -105,6 +103,8 @@ mod tests {
     #[test]
     fn native_input_boundaries() {
         assert_eq!(device_name(" 桌面 ").unwrap(), "桌面");
+        let edge = "x".repeat(Host::NAME_BYTES);
+        assert_eq!(device_name(&format!(" {edge} ")).unwrap(), edge);
         assert_eq!(device_name(" "), Err(NameIssue::Empty));
         assert_eq!(device_name("a\u{2028}b"), Err(NameIssue::SingleLine));
         assert_eq!(
