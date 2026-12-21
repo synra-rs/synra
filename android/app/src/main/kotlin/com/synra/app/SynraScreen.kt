@@ -109,7 +109,7 @@ fun SynraScreen(
                         }
                     files && home != null -> FileInbox(home, inbox)
                     home != null -> {
-                        val basic = state.catalog?.exchangePanels()?.singleOrNull()
+                        val basic = state.catalog?.fileHandlers()?.singleOrNull()
                         Devices(home, state, model, basic?.let { plugin ->
                             {
                                 library = true

@@ -30,6 +30,7 @@ pub struct Extension {
     pub enabled: bool,
     pub active: bool,
     pub has_view: bool,
+    pub shares_files: bool,
     pub failed: bool,
     pub permissions: Vec<Permission>,
 }
@@ -127,6 +128,7 @@ impl MobileHost {
                     enabled: p.enabled,
                     active: p.active,
                     has_view: p.has_view,
+                    shares_files: p.shares_files,
                     failed: p.failure.is_some(),
                     permissions: permissions(&p.capabilities),
                 })

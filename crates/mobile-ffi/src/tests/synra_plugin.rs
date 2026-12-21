@@ -90,6 +90,7 @@ fn sync_to_phone(
     send.join().unwrap().unwrap();
     let installed = card(phone, |p| p.active);
     assert_eq!(installed.key.id, key.id);
+    assert!(installed.shares_files);
     assert!(installed.enabled && installed.approved);
     assert!(
         installed
@@ -212,10 +213,18 @@ fn synra_exchanges_text_and_files() {
     assert_eq!(labels, ["复制电脑选中", "发送复制内容", "获取电脑选中文件"]);
     run(&panel, 20, "已复制到手机");
     assert_eq!(memory.reads.load(Ordering::SeqCst), 0);
-    run(&panel, 21, "已复制到电脑");
+    run(&panel, 21, "已写入剪贴板并发送粘贴快捷键");
     assert_eq!(memory.reads.load(Ordering::SeqCst), 1);
     assert_eq!(*memory.writes.lock().unwrap(), ["电脑选中\n第二行"]);
     assert_eq!(*desktop.lock().unwrap(), [" 手机\ntext ", "Ctrl+V"]);
+    b.host
+        .record_action(ReviewAction::SimulateKeys, Arc::new(|_| false))
+        .unwrap();
+    run(&panel, 21, "已写入剪贴板，未确认粘贴，请检查电脑");
+    assert_eq!(
+        *desktop.lock().unwrap(),
+        [" 手机\ntext ", "Ctrl+V", " 手机\ntext "]
+    );
     assert!(b.host.snapshot().approval.is_none());
     // Delay the selection until the originating phone page has lost visibility.
     let (ready, start) = std::sync::mpsc::sync_channel(1);

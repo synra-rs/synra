@@ -5,16 +5,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import com.synra.app.bindings.ControlKind
+import com.synra.app.bindings.Extension
 import com.synra.app.bindings.PluginCatalog
 
-// Identify a text and file panel by the capabilities it declares. The
-// desktop-only selection grant is visible but never exercised on Android.
-internal fun PluginCatalog.exchangePanels() = installed.filter { extension ->
-    extension.active && extension.hasView &&
-        extension.permissions.any { it.name == "platform:read-clipboard" } &&
-        extension.permissions.any { it.name == "file:transfer:selection" } &&
-        extension.permissions.any { it.name == "file:transfer:send" && it.granted }
-}
+// A handler declaration selects the UI. It never grants file access.
+internal fun Extension.handlesFiles() = active && hasView && sharesFiles &&
+    permissions.any { it.name == "file:transfer:send" && it.granted }
+
+internal fun PluginCatalog.fileHandlers() = installed.filter { it.handlesFiles() }
 
 /** Temporary grants live only in this task. No path or URI reaches a plugin. */
 internal class SharedFiles {
@@ -47,23 +45,28 @@ internal fun SharedFileEntry(catalog: PluginCatalog, state: PluginState, model: 
     val batch = model.shared.batch
     val item = batch.entries.firstOrNull()
     if (item == null && batch.problem == null) return
-    val candidates = catalog.exchangePanels()
+    val candidates = catalog.fileHandlers()
     val plugin = candidates.singleOrNull() ?: candidates.find { it.key == state.opened }
     val ready = catalog.ready && !catalog.failed && catalog.review == null
-    val panel = state.tree?.takeIf { plugin != null && state.opened == plugin.key }
+    val panel = state.tree?.takeIf { ready && plugin != null && state.opened == plugin.key }
     val file = panel?.nodes?.singleOrNull { it.kind == ControlKind.File }
-    LaunchedEffect(item, ready, plugin?.active) {
-        if (ready && state.canManage && plugin != null && item != null) model.open(plugin)
+    LaunchedEffect(item, ready, plugin?.key) {
+        if (ready && candidates.size == 1 && state.canManage && plugin != null && item != null) model.open(plugin)
     }
     val note = when {
         batch.problem != null -> batch.problem
         !ready -> "等待插件就绪…"
-        candidates.isEmpty() -> "请启用支持文字和文件传输的插件，并允许发送文件。"
+        candidates.isEmpty() -> "请启用声明支持文件分享的插件，并允许发送文件。"
         plugin == null || state.opened != plugin.key -> "请打开要用来发送文件的插件。"
         file == null -> "请先选择在线电脑，或等待当前传输完成。"
         else -> "系统分享 · 待发送 ${batch.entries.size} 个文件"
     }
     Text(note)
+    if (ready && item != null && plugin == null && candidates.size > 1 && state.canManage) {
+        candidates.forEach { candidate ->
+            TextButton({ model.open(candidate) }) { Text("${candidate.title} · ${candidate.key.id}") }
+        }
+    }
     Row {
         if (item != null && panel != null && file != null) {
             Button({ model.sendShared(panel.token, file.id, item) }, enabled = !state.busy) {

@@ -69,7 +69,7 @@ internal fun ColumnScope.PluginScreen(
         val plugin = catalog.installed.find { it.key == state.opened && it.active }
         if (plugin != null) {
             Text(plugin.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (catalog.exchangePanels().any { it.key == plugin.key }) {
+            if (plugin.handlesFiles()) {
                 val count = home.files.count { it.status == TransferStatus.PENDING }
                 TextButton(openInbox, enabled = !state.busy) {
                     Text(if (count == 0) "文件收件箱" else "文件收件箱 · $count 个待接收")
