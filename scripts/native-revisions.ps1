@@ -2,13 +2,13 @@
 param([switch]$GitHubOutput)
 
 $ErrorActionPreference = 'Stop'
+# Core pins the runtime, SDK and packaging CLI for every plugin.
 $revisions = [ordered]@{
-    core = '2648add90345bdb263a8560f310f934f521b3501'
-    synra = 'ae3941bd7edc96572f924674c4a403aee7f4171c'
-    sdk = '5c8688f63334c32fd4e0d24b382e875b75351b0b'
-    starter = 'c403c8cd10cc869249fc12474fa13817a46484e4'
-    hotkey = 'f2af8bf078cd75625e2498ac667b0eb9abcd85f2'
-    touchpad = 'de7b74f42763396d7b082b2dfcc43b04f5398788'
+    core = 'e86f147a20225e4e4e62aeb8ae24b884de35a7f0'
+    synra = '6b5ea780a3343c74506dba3ae6c82ae2373f6bea'
+    starter = 'c34f1908bdb3813724e50bce38b909ad77ed59e0'
+    hotkey = '68b6a48086901bebc399a7770983279bafc9f0c4'
+    touchpad = 'df57e2cf17c7bb2a7c9cc2ebc6d3b8982167eb04'
 }
 
 foreach ($entry in $revisions.GetEnumerator()) {

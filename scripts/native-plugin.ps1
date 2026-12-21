@@ -33,7 +33,11 @@ try {
     $core = (Resolve-Path '../synra-core').Path
     $pins = & "$PSScriptRoot/native-revisions.ps1"
     $hostRevision = $pins.core
-    $sdkRevision = if ($Name -eq 'synra') { $pins.core } else { $pins.sdk }
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        $actual = git -C $source rev-parse HEAD
+        Assert-PluginStep 'Identify plugin'
+        if ($actual -ne $pins[$Name]) { throw "Expected $Name at $($pins[$Name]), got $actual" }
+    }
     $rev = git -C $core rev-parse HEAD
     Assert-PluginStep 'Identify Core'
     if ($rev -ne $hostRevision) { throw "Use the pinned sibling Core checkout $hostRevision" }
@@ -42,8 +46,8 @@ try {
         $meta = cargo metadata --locked --no-deps --format-version 1
         Assert-PluginStep 'Read SDK version'
         $sdk = (($meta | ConvertFrom-Json).packages.dependencies | Where-Object name -eq 'synra-plugin-sdk').source
-        if ($sdk -ne "git+https://github.com/synra-rs/synra-core.git?rev=$sdkRevision") {
-            throw "Expected plugin SDK revision $sdkRevision, got $sdk"
+        if ($sdk -ne "git+https://github.com/synra-rs/synra-core.git?rev=$hostRevision") {
+            throw "Expected plugin SDK revision $hostRevision, got $sdk"
         }
     } finally {
         Pop-Location
