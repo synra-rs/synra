@@ -31,10 +31,7 @@ internal fun FileInbox(home: Home, model: InboxViewModel) {
         if (id != null && uri != null) model.save(epoch, id, uri)
     }
     val ready = !state.busy && export == null
-    val (active, history) = home.files.partition {
-        it.status == TransferStatus.PENDING || it.status == TransferStatus.RECEIVING ||
-            it.status == TransferStatus.CANCELLING
-    }
+    val (active, history) = home.files.partition { it.active }
     var recent by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         contentPadding = PaddingValues(bottom = 24.dp),

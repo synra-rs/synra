@@ -19,33 +19,27 @@ import androidx.compose.ui.unit.dp
 import com.synra.app.bindings.Device
 import com.synra.app.bindings.DeviceAction
 import com.synra.app.bindings.Home
-import com.synra.app.bindings.TransferStatus
+import com.synra.app.bindings.DeviceIndex
+import com.synra.app.bindings.indexDevices
 
-internal enum class DeviceGroup(val label: String) {
-    ALL("全部"), NEARBY("附近"), PAIRED("已配对"), BLOCKED("已屏蔽"), HISTORY("曾见"),
+internal typealias DeviceGroup = com.synra.app.bindings.DeviceGroup
+
+internal val DeviceGroup.label get() = when (this) {
+    DeviceGroup.ALL -> "全部"
+    DeviceGroup.NEARBY -> "附近"
+    DeviceGroup.PAIRED -> "已配对"
+    DeviceGroup.BLOCKED -> "已屏蔽"
+    DeviceGroup.HISTORY -> "曾见"
 }
 
-internal val Device.group get() = when {
-    blocked -> DeviceGroup.BLOCKED
-    paired -> DeviceGroup.PAIRED
-    nearby -> DeviceGroup.NEARBY
-    else -> DeviceGroup.HISTORY
-}
-
-internal fun filterDevices(devices: List<Device>, group: DeviceGroup, query: String): List<Device> {
-    val term = query.trim()
-    if (term.isEmpty() && group == DeviceGroup.ALL) return devices
-    // A full canonical ID from a link must never match another device's name.
-    val exact = isDeviceId(term)
-    return devices.filter { device ->
-        (group == DeviceGroup.ALL || device.group == group) &&
-            when {
-                exact -> device.id == term
-                term.isEmpty() -> true
-                else -> device.name.contains(term, ignoreCase = true) ||
-                    device.id.contains(term, ignoreCase = true) || device.platform.contains(term, ignoreCase = true)
-            }
-    }
+internal fun filterDevices(
+    devices: List<Device>,
+    group: DeviceGroup,
+    query: String,
+    index: Lazy<DeviceIndex> = lazy { indexDevices(devices) },
+): List<Device> {
+    if (query.isBlank() && group == DeviceGroup.ALL) return devices
+    return index.value.matching(group, query).map { devices[it.toInt()] }
 }
 
 @Composable
@@ -59,7 +53,11 @@ internal fun Devices(
     val palette = MaterialTheme.colorScheme
     var group by rememberSaveable(home.epoch) { mutableStateOf(DeviceGroup.ALL) }
     var query by rememberSaveable(home.epoch) { mutableStateOf("") }
-    val devices = remember(home.devices, group, query) { filterDevices(home.devices, group, query) }
+    val index = remember(home.devices) { lazy { indexDevices(home.devices) } }
+    DisposableEffect(index) {
+        onDispose { if (index.isInitialized()) index.value.close() }
+    }
+    val devices = remember(index, group, query) { filterDevices(home.devices, group, query, index) }
     val send = { action: DeviceAction, id: String -> model.send(home.epoch, action, id) }
     val pairing = home.pairing
     val ready = !state.sending && pairing == null && state.nameEdit == null
@@ -87,12 +85,12 @@ internal fun Devices(
             }
         }
         item(key = "files") {
-            val pending = home.files.count { it.status == TransferStatus.PENDING }
-            val receiving = home.files.count { it.status == TransferStatus.RECEIVING }
+            val pending = home.inbox.pendingFiles
+            val receiving = home.inbox.receivingFiles
             OutlinedButton(openFiles, modifier = Modifier.fillMaxWidth()) {
                 Text(when {
-                    pending > 0 -> "收件箱 · $pending 个文件待接收"
-                    receiving > 0 -> "收件箱 · 正在接收 $receiving 个文件"
+                    pending > 0u -> "收件箱 · $pending 个文件待接收"
+                    receiving > 0u -> "收件箱 · 正在接收 $receiving 个文件"
                     else -> "文件收件箱"
                 })
             }
@@ -212,7 +210,7 @@ private fun LocalDevice(home: Home, edit: () -> Unit) {
         val pairings = if (home.devicesUnavailable) {
             "暂时无法读取配对信息"
         } else {
-            "已配对 ${home.devices.count { it.paired && !it.blocked }} 台"
+            "已配对 ${home.pairedCount} 台"
         }
         Text("$pairings   ·   已安装 ${home.installedPlugins} 个插件", color = palette.onSurfaceVariant)
     }

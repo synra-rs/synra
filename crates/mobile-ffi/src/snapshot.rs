@@ -11,9 +11,11 @@ pub struct Home {
     pub devices_unavailable: bool,
     pub devices_unchanged: bool,
     pub devices: Vec<Device>,
+    pub inbox: crate::InboxCounts,
     pub packages: Vec<crate::IncomingTransfer>,
     pub files: Vec<crate::IncomingTransfer>,
     pub pairing: Option<PairPrompt>,
+    pub paired_count: u32,
     pub installed_plugins: u32,
     pub library_revision: u64,
     pub notice: Option<String>,
@@ -25,8 +27,7 @@ pub struct Device {
     pub name: String,
     pub platform: String,
     pub nearby: bool,
-    pub paired: bool,
-    pub blocked: bool,
+    pub group: crate::DeviceGroup,
 }
 
 #[derive(uniffi::Record)]
@@ -77,6 +78,7 @@ impl Home {
             local_name: value.local_name.clone(),
             name_max_bytes: synra_host::Host::NAME_BYTES as u32,
             scan_request: value.scan.map(|id| id.to_string()),
+            inbox: value.inbox_stats().into(),
             files: value
                 .transfers
                 .iter()
@@ -102,12 +104,12 @@ impl Home {
                         name: d.display_name.clone(),
                         platform: d.platform.clone(),
                         nearby: value.nearby.contains(&d.device_id),
-                        paired: d.paired,
-                        blocked: d.blocked,
+                        group: value.device_group(d).into(),
                     })
                     .collect()
             },
             pairing: value.pairing.as_ref().map(PairPrompt::from),
+            paired_count: value.paired_count as u32,
             installed_plugins: value.plugins.installed.len() as u32,
             library_revision: value.plugins.revision,
             notice: value

@@ -149,11 +149,7 @@ impl Workspace {
                         } else {
                             lang.text("接收附件", "Receive file")
                         },
-                        if task.is_plugin() {
-                            Action::AcceptAndInstall(task.id)
-                        } else {
-                            Action::Accept(task.id)
-                        },
+                        task.acceptance(),
                         ButtonStyle::Primary,
                         cx,
                     )),

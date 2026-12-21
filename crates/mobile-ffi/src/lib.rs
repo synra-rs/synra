@@ -1,6 +1,7 @@
 //! Mobile adapters for the shared native Host. No platform UI objects cross this boundary.
 mod audit;
 mod devices;
+mod directory;
 mod inbox;
 mod library;
 mod package;
@@ -16,6 +17,7 @@ mod updates;
 
 pub use audit::*;
 pub use devices::*;
+pub use directory::*;
 pub use inbox::*;
 pub use library::*;
 pub use panel::*;

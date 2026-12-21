@@ -20,7 +20,7 @@ class OutgoingDialogTest : AppUiFixture() {
 
     @Test(timeout = 90000)
     fun restoringADeviceNameNeverReactivatesAnOldPackageApproval() = withHost {
-        val device = Device("01", "工作室", "desktop", true, true, false)
+        val device = Device("01", "工作室", "desktop", true, DeviceGroup.PAIRED)
         val target = mutableStateOf(device)
         val original = SyncOffer("original", "@example/files", "1.0.0", device.id, device.name, 120000uL)
         val offer = mutableStateOf(original)

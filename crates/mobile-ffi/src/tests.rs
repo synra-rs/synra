@@ -93,7 +93,11 @@ fn two_mobile_sessions_pair_using_local_prompt_ids_and_reject_replay() {
     let accept = |request| b.device_action(prompt.epoch.clone(), DeviceAction::Accept, request);
     assert!(accept(offer.request).is_err());
     accept(ask.request.clone()).unwrap();
-    let paired = |s: &Home| s.devices.iter().any(|peer| peer.paired);
+    let paired = |s: &Home| {
+        s.devices
+            .iter()
+            .any(|peer| peer.group == crate::DeviceGroup::Paired)
+    };
     until(&left, paired);
     until(&right, paired);
     assert!(accept(ask.request).is_err());

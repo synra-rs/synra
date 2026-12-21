@@ -70,9 +70,9 @@ internal fun ColumnScope.PluginScreen(
         if (plugin != null) {
             Text(plugin.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (plugin.handlesFiles()) {
-                val count = home.files.count { it.status == TransferStatus.PENDING }
+                val count = home.inbox.pendingFiles
                 TextButton(openInbox, enabled = !state.busy) {
-                    Text(if (count == 0) "文件收件箱" else "文件收件箱 · $count 个待接收")
+                    Text(if (count == 0u) "文件收件箱" else "文件收件箱 · $count 个待接收")
                 }
             } else {
                 Text(plugin.key.id, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -85,10 +85,7 @@ internal fun ColumnScope.PluginScreen(
     }
     var recent by remember { mutableStateOf(false) }
     val review = catalog.review
-    val inbox = home.packages.groupBy {
-        it.status == TransferStatus.PENDING || it.status == TransferStatus.RECEIVING ||
-            it.status == TransferStatus.CANCELLING
-    }
+    val inbox = home.packages.groupBy { it.active }
     val ready = state.canManage
     when {
         catalog.failed -> Text("无法读取插件目录。")
@@ -114,7 +111,7 @@ internal fun ColumnScope.PluginScreen(
             if (history.isNotEmpty()) {
                 item {
                     TextButton({ recent = !recent }) {
-                        val received = history.count { it.status == TransferStatus.RECEIVED }
+                        val received = home.inbox.receivedPackages
                         Text(if (recent) "收起接收记录" else "接收记录 · 已接收 $received 个插件包")
                     }
                 }

@@ -26,9 +26,9 @@ fun DeviceRow(device: Device, enabled: Boolean, pair: () -> Unit, remove: (Devic
         else -> null
     }
     val status = when {
-        device.blocked -> "已屏蔽"
-        device.paired && device.nearby -> "已配对 · 附近"
-        device.paired -> "已配对 · 离线"
+        group == DeviceGroup.BLOCKED -> "已屏蔽"
+        group == DeviceGroup.PAIRED && device.nearby -> "已配对 · 附近"
+        group == DeviceGroup.PAIRED -> "已配对 · 离线"
         else -> device.group.label
     }
     var confirm by remember(device.id, device.name, group, enabled) { mutableStateOf(false) }

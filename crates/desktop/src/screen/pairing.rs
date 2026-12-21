@@ -47,7 +47,8 @@ impl Workspace {
         let ui = current(cx);
         let snapshot = self.live.snapshot.as_ref()?;
         let id = card.device_id;
-        if let Some(change) = Change::for_card(card) {
+        let group = snapshot.device_group(card);
+        if let Some(change) = group.change() {
             let label = match change {
                 Change::Unblock => lang.text("解除屏蔽", "Unblock"),
                 Change::Forget => lang.text("解除配对", "Unpair"),
@@ -60,7 +61,7 @@ impl Workspace {
                     ),
             );
         }
-        snapshot.nearby.contains(&id).then(|| {
+        (group == synra_host::directory::Group::Nearby).then(|| {
             self.operation(lang.text("发起配对", "Pair"), Start(id), true, cx)
                 .track_focus(&self.device_action_focus)
         })

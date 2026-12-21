@@ -13,7 +13,7 @@ import kotlinx.coroutines.delay
 
 private const val READ_ERROR = "暂时无法读取设备，请在设备页重试。"
 
-private fun Device.canReceive() = nearby && paired && !blocked
+private fun Device.canReceive() = nearby && group == DeviceGroup.PAIRED
 
 internal fun destinationError(devices: List<Device>?, peer: String, name: String): String? {
     if (devices == null) return READ_ERROR

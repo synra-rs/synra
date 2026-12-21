@@ -14,13 +14,7 @@ pub enum DeviceChange {
 
 impl DeviceChange {
     pub fn for_card(card: &DeviceCard) -> Option<Self> {
-        if card.blocked {
-            Some(Self::Unblock)
-        } else if card.paired {
-            Some(Self::Forget)
-        } else {
-            None
-        }
+        crate::directory::Group::of(card, false).change()
     }
 }
 

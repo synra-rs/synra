@@ -40,7 +40,12 @@ fn rename_reaches_the_peer_without_restarting_or_losing_identity() {
     let restored = reopened.snapshot();
     assert_eq!(restored.local_id, initial.local_id);
     assert_eq!(restored.local_name, name);
-    assert!(restored.devices.iter().any(|d| d.paired));
+    assert!(
+        restored
+            .devices
+            .iter()
+            .any(|d| d.group == crate::DeviceGroup::Paired)
+    );
     assert_eq!(
         reopened.rename_device(initial.epoch, name, "old UI".into()),
         Err(MobileError::Stale)
@@ -97,7 +102,10 @@ fn block_targets_the_incoming_prompt_and_unblock_does_not_pair() {
     assert!(block(caller.local_id.clone()).is_err());
     block(incoming.request.clone()).unwrap();
     let blocked = until(&b.subscribe(), |s| {
-        s.pairing.is_none() && s.devices.iter().any(|d| d.blocked)
+        s.pairing.is_none()
+            && s.devices
+                .iter()
+                .any(|d| d.group == crate::DeviceGroup::Blocked)
     });
     assert!(block(incoming.request).is_err());
     let row = || {
@@ -108,17 +116,21 @@ fn block_targets_the_incoming_prompt_and_unblock_does_not_pair() {
             .unwrap()
     };
     let mut wrong_action = row();
-    wrong_action.paired = true;
-    wrong_action.blocked = false;
+    wrong_action.group = crate::DeviceGroup::Paired;
     assert!(
         b.remove_relationship(blocked.epoch.clone(), wrong_action)
             .is_err()
     );
     let confirmed = row();
-    assert!(confirmed.blocked);
+    assert!(confirmed.group == crate::DeviceGroup::Blocked);
     b.remove_relationship(blocked.epoch, confirmed).unwrap();
     until(&b.subscribe(), |s| {
-        s.devices.iter().all(|d| !d.blocked && !d.paired)
+        s.devices.iter().all(|d| {
+            !matches!(
+                d.group,
+                crate::DeviceGroup::Blocked | crate::DeviceGroup::Paired
+            )
+        })
     });
 }
 
@@ -160,11 +172,18 @@ fn forget_rechecks_the_confirmed_row_and_pending_pairings() {
         .unwrap();
     until(&a.subscribe(), |s| s.pairing.is_none());
     let replay = row();
-    assert!(replay.paired);
+    assert!(replay.group == crate::DeviceGroup::Paired);
     forget(row()).unwrap();
     assert!(forget(replay).is_err());
     until(&a.subscribe(), |s| {
-        !s.devices.iter().any(|d| d.id == other && d.paired)
+        !s.devices
+            .iter()
+            .any(|d| d.id == other && d.group == crate::DeviceGroup::Paired)
     });
-    assert!(b.snapshot().devices.iter().any(|d| d.paired));
+    assert!(
+        b.snapshot()
+            .devices
+            .iter()
+            .any(|d| d.group == crate::DeviceGroup::Paired)
+    );
 }

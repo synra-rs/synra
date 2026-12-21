@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DestinationTest {
-    private val target = Device("01", "Tablet", "mobile", true, true, false)
+    private val target = Device("01", "Tablet", "mobile", true, DeviceGroup.PAIRED)
 
     @Test
     fun approvalRequiresTheSameReachablePairedDevice() {
@@ -15,8 +15,8 @@ class DestinationTest {
         for (ineligible in listOf(
             target.copy(name = "Renamed"),
             target.copy(nearby = false),
-            target.copy(paired = false),
-            target.copy(blocked = true),
+            target.copy(group = DeviceGroup.NEARBY),
+            target.copy(group = DeviceGroup.BLOCKED),
         )) {
             assertNotNull(destinationError(listOf(sameName, ineligible), target.id, target.name))
         }

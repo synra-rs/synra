@@ -4,29 +4,8 @@ pub(crate) mod search;
 use std::{collections::HashSet, sync::Arc};
 use synra_host::{DeviceCard, DeviceId, RequestId};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Filter {
-    #[default]
-    All,
-    Paired,
-    Nearby,
-    Seen,
-    Blocked,
-}
-
-impl Filter {
-    fn group(card: &DeviceCard, nearby: &HashSet<DeviceId>) -> Self {
-        if card.blocked {
-            Self::Blocked
-        } else if card.paired {
-            Self::Paired
-        } else if nearby.contains(&card.device_id) {
-            Self::Nearby
-        } else {
-            Self::Seen
-        }
-    }
-}
+pub use synra_host::directory::Group as Filter;
+use synra_host::directory::{Query, search_key};
 
 #[derive(Default)]
 enum Feedback {
@@ -46,7 +25,7 @@ pub struct Devices {
     visible: Vec<usize>,
     // Valid only for this projection. Rebind by device ID whenever visible rows change.
     selected: Option<usize>,
-    query: String,
+    query: Query,
     pub filter: Filter,
 }
 
@@ -88,15 +67,14 @@ impl Devices {
                     && (old.paired != d.paired || old.blocked != d.blocked);
                 continue;
             }
-            self.keys[i] =
-                format!("{} {} {}", d.display_name, d.platform, d.device_id).to_lowercase();
+            self.keys[i] = search_key(&d.display_name, &d.platform, &d.device_id);
             changed = true;
         }
         changed
     }
 
     pub fn search(&mut self, query: &str) {
-        self.query = query.trim().to_lowercase();
+        self.query = Query::new(query);
         self.refilter(self.selected_id(), true);
     }
 
@@ -113,8 +91,9 @@ impl Devices {
         self.visible.clear();
         self.selected = None;
         for (i, card) in self.rows.iter().enumerate() {
-            if (self.filter == Filter::All || self.filter == Filter::group(card, &self.nearby))
-                && self.keys[i].contains(&self.query)
+            if (self.filter == Filter::All
+                || self.filter == Filter::of(card, self.nearby.contains(&card.device_id)))
+                && self.query.matches(Some(card.device_id), &self.keys[i])
             {
                 if selected == Some(card.device_id) {
                     self.selected = Some(self.visible.len());
@@ -155,10 +134,11 @@ impl Devices {
     }
 
     pub fn matching<'a>(&'a self, query: &'a str) -> impl Iterator<Item = (usize, &'a DeviceCard)> {
+        let query = Query::new(query);
         self.rows
             .iter()
             .enumerate()
-            .filter(move |(i, _)| self.keys[*i].contains(query))
+            .filter(move |(i, card)| query.matches(Some(card.device_id), &self.keys[*i]))
     }
 
     pub fn source(&self, index: usize) -> Option<&DeviceCard> {

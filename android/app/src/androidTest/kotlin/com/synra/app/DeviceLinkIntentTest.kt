@@ -68,7 +68,7 @@ class DeviceLinkIntentTest : AppUiFixture() {
 
     @Test(timeout = 90000)
     fun openingTheMatchedRowDoesNotStartPairing() = withHost { host ->
-        val target = Device(peer, "工作室", "desktop", true, false, false)
+        val target = Device(peer, "工作室", "desktop", true, DeviceGroup.NEARBY)
         val home = host.snapshot().copy(devices = listOf(target))
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             activity.onActivity { owner ->

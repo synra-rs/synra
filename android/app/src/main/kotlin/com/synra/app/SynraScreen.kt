@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.synra.app.bindings.TransferStatus
 
 private val palette = darkColorScheme(
     primary = Color(0xFFC8B9FF),
@@ -87,7 +86,7 @@ fun SynraScreen(
                                 library || files -> "返回设备"
                                 external.entries.isNotEmpty() -> "插件 · 待导入"
                                 external.problem != null -> "插件 · 导入提示"
-                                state.home.packages.any { it.status == TransferStatus.PENDING } ->
+                                state.home.inbox.pendingPackages > 0u ->
                                     "插件 · 待接收"
                                 else -> "插件"
                             })

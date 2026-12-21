@@ -3,7 +3,27 @@ use crate::{MobileError, MobileHost};
 use synra_host::{PluginAction, Transfer, TransferAction, TransferState};
 
 #[derive(uniffi::Record)]
+pub struct InboxCounts {
+    pub pending_files: u32,
+    pub receiving_files: u32,
+    pub pending_packages: u32,
+    pub received_packages: u32,
+}
+
+impl From<synra_host::InboxStats> for InboxCounts {
+    fn from(stats: synra_host::InboxStats) -> Self {
+        Self {
+            pending_files: stats.pending_files,
+            receiving_files: stats.receiving_files,
+            pending_packages: stats.pending_packages,
+            received_packages: stats.received_packages,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
 pub struct IncomingTransfer {
+    pub active: bool,
     pub token: String,
     pub peer_id: String,
     pub peer_name: String,
@@ -39,6 +59,7 @@ pub enum ReceiveAction {
 impl From<&Transfer> for IncomingTransfer {
     fn from(row: &Transfer) -> Self {
         Self {
+            active: row.status.active(),
             token: row.id.to_string(),
             peer_id: row.peer.to_string(),
             peer_name: row.peer_name.to_string(),
@@ -100,16 +121,13 @@ impl MobileHost {
             return Err(MobileError::Stale);
         }
         let id = token.parse().map_err(|_| MobileError::InvalidId)?;
-        if !state
+        let row = state
             .transfers
             .iter()
-            .any(|t| t.is_plugin() == package && t.id == id)
-        {
-            return Err(MobileError::Stale);
-        }
+            .find(|t| t.is_plugin() == package && t.id == id)
+            .ok_or(MobileError::Stale)?;
         let decision = match action {
-            ReceiveAction::Accept if package => TransferAction::AcceptAndInstall(id),
-            ReceiveAction::Accept => TransferAction::Accept(id),
+            ReceiveAction::Accept => row.acceptance(),
             ReceiveAction::Decline => TransferAction::Decline(id),
             ReceiveAction::Cancel => TransferAction::Cancel(id),
             ReceiveAction::Review if !package => return Err(MobileError::Unavailable),

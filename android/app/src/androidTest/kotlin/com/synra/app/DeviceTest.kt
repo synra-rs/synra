@@ -18,11 +18,17 @@ import org.junit.runner.RunWith
 class DeviceTest : AppUiFixture() {
     @Test
     fun searchPreservesGroupsAndFindsOfflineHistory() {
-        val nearby = Device("01", "工作室", "desktop", true, false, false)
-        val paired = Device("02", "Tablet", "mobile", true, true, false)
-        val blocked = Device("03", "Tablet", "mobile", true, true, true)
-        val old = Device("A4", "旧电脑", "desktop", false, false, false)
+        val nearby = Device("01", "工作室", "desktop", true, DeviceGroup.NEARBY)
+        val paired = Device("02", "Tablet", "mobile", true, DeviceGroup.PAIRED)
+        val blocked = Device("03", "Tablet", "mobile", true, DeviceGroup.BLOCKED)
+        val old = Device("A4", "旧电脑", "desktop", false, DeviceGroup.HISTORY)
         val all = listOf(nearby, paired, blocked, old)
+        val id = "abcdef01-2345-4678-9abc-123456789abc"
+        val exact = nearby.copy(id = id)
+        val ambiguous = listOf(paired.copy(name = id, platform = id), exact)
+        assertEquals(listOf(exact), filterDevices(ambiguous, DeviceGroup.ALL, id))
+        assertTrue(filterDevices(ambiguous, DeviceGroup.PAIRED, id).isEmpty())
+        assertEquals(ambiguous, filterDevices(ambiguous, DeviceGroup.ALL, "abcdef01"))
         assertSame(all, filterDevices(all, DeviceGroup.ALL, "  "))
         assertEquals(listOf(nearby), filterDevices(all, DeviceGroup.NEARBY, "工作"))
         assertEquals(listOf(paired), filterDevices(all, DeviceGroup.PAIRED, "tableT"))
@@ -33,7 +39,7 @@ class DeviceTest : AppUiFixture() {
 
     @Test(timeout = 90000)
     fun aChangedDeviceNeedsFreshConfirmation() = withHost {
-        val original = Device("01", "办公室", "desktop", false, true, false)
+        val original = Device("01", "办公室", "desktop", false, DeviceGroup.PAIRED)
         val row = mutableStateOf(original)
         val result = mutableStateOf<Device?>(null)
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
@@ -55,7 +61,7 @@ class DeviceTest : AppUiFixture() {
             node("工作室")
             click("解除配对")
             node("确认解除配对？")
-            val blocked = renamed.copy(paired = false, blocked = true)
+            val blocked = renamed.copy(group = DeviceGroup.BLOCKED)
             activity.onActivity { row.value = blocked }
             node("解除屏蔽")
             assertNull(result.value)

@@ -1,6 +1,6 @@
 //! Device management always refers to the session the user actually saw.
 use super::{Device, MobileError, MobileHost};
-use synra_host::{DeviceChange, PairingAction};
+use synra_host::{PairingAction, directory::Group};
 
 #[derive(uniffi::Enum)]
 pub enum DeviceAction {
@@ -60,11 +60,9 @@ impl MobileHost {
     pub fn remove_relationship(&self, epoch: String, device: Device) -> Result<(), MobileError> {
         self.require_session(&epoch)?;
         let peer = device.id.parse().map_err(|_| MobileError::InvalidId)?;
-        let change = match (device.paired, device.blocked) {
-            (true, false) => DeviceChange::Forget,
-            (false, true) => DeviceChange::Unblock,
-            _ => return Err(MobileError::Stale),
-        };
+        let change = Group::from(device.group)
+            .change()
+            .ok_or(MobileError::Stale)?;
         self.host
             .remove_relationship(peer, &device.name, change)
             .map_err(|_| MobileError::Unavailable)

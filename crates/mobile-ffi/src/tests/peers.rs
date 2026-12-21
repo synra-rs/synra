@@ -87,7 +87,10 @@ pub(super) fn pair(a: &MobileHost, b: &MobileHost) {
     .unwrap();
     for host in [a, b] {
         until(&host.subscribe(), |s| {
-            s.pairing.is_none() && s.devices.iter().any(|p| p.paired)
+            s.pairing.is_none()
+                && s.devices
+                    .iter()
+                    .any(|p| p.group == crate::DeviceGroup::Paired)
         });
     }
 }

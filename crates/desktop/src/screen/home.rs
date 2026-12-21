@@ -66,7 +66,7 @@ impl Workspace {
             return self.inbox_panel(inbox, cx);
         }
         let tasks = &snapshot.transfers;
-        let active = tasks.iter().filter(|task| task.status.active()).count();
+        let active = snapshot.inbox_stats().active;
         let mut body = panel(ui).flex_1().min_w_0().p(px(22.)).gap(px(16.)).child(
             row()
                 .gap(px(10.))
