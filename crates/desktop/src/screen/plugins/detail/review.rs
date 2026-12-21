@@ -14,10 +14,7 @@ impl Workspace {
             .snapshot
             .as_ref()
             .is_some_and(|s| s.plugins.review_is_current(review.request));
-        let unsupported = review
-            .capabilities
-            .iter()
-            .any(|cap| !cap.optional && cap.kind == synra_host::CapabilityKind::Unavailable);
+        let unsupported = review.missing_required_capability();
         let subtitle = match &review.previous {
             Some(version) => crate::localized!(
                 lang,

@@ -77,13 +77,11 @@ impl Workspace {
                     )));
             }
         }
-        let key_revoked = card.signer.as_ref().is_some_and(|key| {
-            self.live
-                .snapshot
-                .as_ref()
-                .is_some_and(|s| s.plugins.fingerprint_revoked(&key.fingerprint))
-        });
-        if card.enabled {
+        let Some(snapshot) = self.live.snapshot.as_ref() else {
+            return actions;
+        };
+        let controls = snapshot.plugins.controls(card);
+        if controls.disable {
             actions
                 .child(confirm(
                     lang.text("撤销权限", "Revoke access"),
@@ -98,10 +96,10 @@ impl Workspace {
                     cx,
                 ))
                 .when(
-                    card.approved && !key_revoked && !self.live.recovery.plugins_paused(),
+                    controls.reload && !self.live.recovery.plugins_paused(),
                     |el| el.child(confirm(lang.text("重载", "Reload"), Act::Reload(key), cx)),
                 )
-        } else if key_revoked || self.live.recovery.plugins_paused() {
+        } else if controls.revoked || self.live.recovery.plugins_paused() {
             actions
                 .child(confirm(
                     lang.text("卸载", "Uninstall"),
@@ -160,7 +158,7 @@ impl Workspace {
                         cx.notify();
                     })),
                 )
-                .when(card.approved, |el| {
+                .when(controls.enable, |el| {
                     el.child(command(
                         "enable",
                         lang.text("启用", "Enable"),

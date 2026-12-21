@@ -1,4 +1,34 @@
-use super::Home;
+use super::{Home, PluginCatalog};
+
+#[derive(uniffi::Record)]
+pub struct Applied {
+    pub epoch: String,
+    pub revision: u64,
+    pub library_revision: u64,
+}
+
+#[derive(uniffi::Record)]
+pub struct AppUpdate {
+    pub home: Home,
+    pub catalog: Option<PluginCatalog>,
+}
+
+impl AppUpdate {
+    pub(crate) fn project(snapshot: &synra_host::Snapshot, previous: Option<Applied>) -> Self {
+        let Some(old) = previous else {
+            return Self {
+                home: snapshot.into(),
+                catalog: Some(snapshot.into()),
+            };
+        };
+        let home = Home::after(snapshot, &old.epoch, old.revision);
+        let changed = old.epoch != home.epoch || old.library_revision != home.library_revision;
+        Self {
+            home,
+            catalog: changed.then(|| snapshot.into()),
+        }
+    }
+}
 use std::sync::atomic::{AtomicBool, Ordering};
 use synra_host::Subscription;
 
@@ -30,12 +60,12 @@ impl Updates {
     }
 
     /// The caller supplies the last fully applied publication, never a producer-side guess.
-    pub async fn next_after(&self, epoch: String, revision: u64) -> Option<Home> {
+    pub async fn next_update(&self, previous: Option<Applied>) -> Option<AppUpdate> {
         let snapshot = self.receiver.recv().await.ok()?;
         if self.cancelled.load(Ordering::Acquire) {
             return None;
         }
-        Some(Home::after(&snapshot, &epoch, revision))
+        Some(AppUpdate::project(&snapshot, previous))
     }
 
     pub fn cancel(&self) {

@@ -39,16 +39,13 @@ fn ability(lang: synra_host::Language, ui: &Palette, cap: &synra_host::Capabilit
 }
 
 pub(super) fn state(lang: synra_host::Language, ui: &Palette, card: &PluginCard) -> Div {
-    if card.active {
-        ui.status(lang.text("运行中", "Active"), Tone::Good)
-    } else if card.failure.is_some() {
-        ui.status(lang.text("加载失败", "Failed"), Tone::Warning)
-    } else if card.enabled {
-        ui.status(lang.text("本次暂停", "Paused"), Tone::Warning)
-    } else if !card.approved {
-        ui.status(lang.text("待授权", "Pending"), Tone::Warning)
-    } else {
-        ui.status(lang.text("已停用", "Disabled"), Tone::Neutral)
+    use synra_host::PluginStatus::*;
+    match card.status() {
+        Running => ui.status(lang.text("运行中", "Active"), Tone::Good),
+        Failed => ui.status(lang.text("加载失败", "Failed"), Tone::Warning),
+        Paused => ui.status(lang.text("本次暂停", "Paused"), Tone::Warning),
+        Pending => ui.status(lang.text("待授权", "Pending"), Tone::Warning),
+        Disabled => ui.status(lang.text("已停用", "Disabled"), Tone::Neutral),
     }
 }
 

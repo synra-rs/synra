@@ -19,6 +19,51 @@ pub struct Permission {
     pub granted: bool,
 }
 
+#[derive(uniffi::Enum, Debug, PartialEq, Eq)]
+pub enum ExtensionStatus {
+    Running,
+    Failed,
+    Paused,
+    Disabled,
+    Pending,
+}
+
+impl From<synra_host::PluginStatus> for ExtensionStatus {
+    fn from(status: synra_host::PluginStatus) -> Self {
+        use synra_host::PluginStatus::*;
+        match status {
+            Running => Self::Running,
+            Failed => Self::Failed,
+            Paused => Self::Paused,
+            Disabled => Self::Disabled,
+            Pending => Self::Pending,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct ExtensionControls {
+    pub open: bool,
+    pub sync: bool,
+    pub enable: bool,
+    pub disable: bool,
+    pub remove: bool,
+    pub revoked: bool,
+}
+
+impl From<synra_host::PluginControls> for ExtensionControls {
+    fn from(c: synra_host::PluginControls) -> Self {
+        Self {
+            open: c.open,
+            sync: c.sync,
+            enable: c.enable,
+            disable: c.disable,
+            remove: c.remove,
+            revoked: c.revoked,
+        }
+    }
+}
+
 #[derive(uniffi::Record)]
 pub struct Extension {
     pub key: ExtensionKey,
@@ -31,12 +76,17 @@ pub struct Extension {
     pub active: bool,
     pub has_view: bool,
     pub shares_files: bool,
-    pub failed: bool,
+    pub status: ExtensionStatus,
+    pub controls: ExtensionControls,
+    pub missing_component: Option<String>,
     pub permissions: Vec<Permission>,
 }
 
 #[derive(uniffi::Record)]
 pub struct Review {
+    pub current: bool,
+    pub missing_required: bool,
+    pub missing_component: Option<String>,
     pub token: String,
     pub id: String,
     pub title: String,
@@ -90,19 +140,15 @@ impl MobileHost {
         }
         state
             .plugins
-            .installed
-            .iter()
-            .find(|p| p.key.id.as_str() == key.id && p.key.revision == key.revision)
+            .find_by_id(&key.id)
+            .filter(|p| p.key.revision == key.revision)
             .map(|p| p.key.clone())
             .ok_or(MobileError::Stale)
     }
 }
 
-#[uniffi::export]
-impl MobileHost {
-    /// Read on a library revision change, not on every discovery tick.
-    pub fn library(&self) -> PluginCatalog {
-        let state = self.host.snapshot();
+impl From<&synra_host::Snapshot> for PluginCatalog {
+    fn from(state: &synra_host::Snapshot) -> Self {
         let lib = &state.plugins;
         PluginCatalog {
             publisher_request: lib.publisher_request.to_string(),
@@ -129,11 +175,16 @@ impl MobileHost {
                     active: p.active,
                     has_view: p.has_view,
                     shares_files: p.shares_files,
-                    failed: p.failure.is_some(),
+                    status: p.status().into(),
+                    controls: lib.controls(p).into(),
+                    missing_component: p.missing_view_component.map(str::to_owned),
                     permissions: permissions(&p.capabilities),
                 })
                 .collect(),
             review: lib.review.as_ref().map(|p| Review {
+                current: lib.review_is_current(p.request),
+                missing_required: p.missing_required_capability(),
+                missing_component: p.missing_view_component.map(str::to_owned),
                 token: p.request.to_string(),
                 id: p.id.to_string(),
                 title: p.title.clone(),
@@ -145,6 +196,12 @@ impl MobileHost {
                 warnings: p.warnings.clone(),
             }),
         }
+    }
+}
+#[uniffi::export]
+impl MobileHost {
+    pub fn library(&self) -> PluginCatalog {
+        self.host.snapshot().as_ref().into()
     }
 
     pub fn decide_install(&self, token: String, install: bool) -> Result<(), MobileError> {

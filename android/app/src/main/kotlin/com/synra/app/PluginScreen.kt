@@ -135,7 +135,7 @@ internal fun ColumnScope.PluginScreen(
                 }
             }
             items(catalog.installed, key = { it.key.id }) { plugin ->
-                key(plugin.key) { PluginCard(plugin, devices, ready, plugin.fingerprint in revoked, model) }
+                key(plugin.key) { PluginCard(plugin, devices, ready, plugin.controls.revoked, model) }
             }
         }
     }
@@ -152,12 +152,12 @@ private fun PluginCard(
     var picking by remember { mutableStateOf(false) }
     var permissions by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<ExtensionAction?>(null) }
-    val status = when {
-        plugin.failed -> "加载失败"
-        plugin.active -> "运行中"
-        plugin.enabled -> "已启用"
-        plugin.approved -> "已授权"
-        else -> "待授权"
+    val status = when (plugin.status) {
+        ExtensionStatus.FAILED -> "加载失败"
+        ExtensionStatus.RUNNING -> "运行中"
+        ExtensionStatus.PAUSED -> "本次暂停"
+        ExtensionStatus.DISABLED -> "已停用"
+        ExtensionStatus.PENDING -> "待授权"
     }
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -165,20 +165,21 @@ private fun PluginCard(
             Text(plugin.key.id, style = MaterialTheme.typography.bodySmall)
             Text("${plugin.version}  ·  $status", color = MaterialTheme.colorScheme.primary)
             if (blocked) Text("签名密钥已吊销，无法启用。", color = MaterialTheme.colorScheme.error)
-            if (plugin.hasView && plugin.active) {
+            plugin.missingComponent?.let { Text("本机不支持组件 $it，无法打开插件界面。") }
+            if (plugin.controls.open) {
                 Button({ model.open(plugin) }, modifier = Modifier.fillMaxWidth(), enabled = ready) {
                     Text("打开插件")
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton({ permissions = true }, enabled = ready) { Text("权限") }
-                if (plugin.enabled) {
+                if (plugin.controls.disable) {
                     OutlinedButton({ model.change(plugin, ExtensionAction.Disable) }, enabled = ready) { Text("停用") }
-                } else if (plugin.approved && !blocked) {
+                } else if (plugin.controls.enable) {
                     Button({ model.change(plugin, ExtensionAction.Enable) }, enabled = ready) { Text("启用") }
                 }
             }
-            if (plugin.active) {
+            if (plugin.controls.sync) {
                 OutlinedButton({ picking = true }, enabled = ready) { Text("同步到其他设备") }
             }
             OutlinedButton({ model.audit.open(plugin.key) }, enabled = ready) { Text("额度与审计") }
@@ -186,7 +187,7 @@ private fun PluginCard(
                 if (plugin.approved) {
                     TextButton({ confirm = ExtensionAction.Revoke }, enabled = ready) { Text("撤销授权") }
                 }
-                if (!plugin.enabled) {
+                if (plugin.controls.remove) {
                     TextButton({ confirm = ExtensionAction.Remove }, enabled = ready) { Text("卸载") }
                 }
             }

@@ -60,3 +60,33 @@ fn progress_reuses_devices_only_after_the_previous_delivery_in_this_epoch() {
     let empty = Home::after(&snapshot, &epoch, 4);
     assert!(!empty.devices_unchanged && empty.devices.is_empty());
 }
+
+#[test]
+fn catalog_and_devices_follow_one_publication() {
+    let profile = tempfile::tempdir().unwrap();
+    let host = MobileHost::start(profile.path().into(), Network::Loopback).unwrap();
+    let mut snapshot = (*host.host.snapshot()).clone();
+    host.shutdown().unwrap();
+    let first = AppUpdate::project(&snapshot, None);
+    let applied = || {
+        Some(Applied {
+            epoch: first.home.epoch.clone(),
+            revision: first.home.revision,
+            library_revision: first.catalog.as_ref().unwrap().revision,
+        })
+    };
+    snapshot.revision += 1;
+    let progress = AppUpdate::project(&snapshot, applied());
+    assert!(progress.home.devices_unchanged && progress.catalog.is_none());
+    std::sync::Arc::make_mut(&mut snapshot.plugins).revision += 1;
+    let changed = AppUpdate::project(&snapshot, applied());
+    assert_eq!(
+        changed.catalog.unwrap().revision,
+        changed.home.library_revision
+    );
+    let mut old = applied().unwrap();
+    old.epoch = "old".into();
+    old.library_revision = snapshot.plugins.revision;
+    let reset = AppUpdate::project(&snapshot, Some(old));
+    assert!(!reset.home.devices_unchanged && reset.catalog.is_some());
+}

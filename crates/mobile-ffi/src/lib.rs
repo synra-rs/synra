@@ -27,7 +27,7 @@ pub use snapshot::{Device, Home, PairPrompt};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 pub use sync::SyncOffer;
 use synra_host::{Host, HostConfig, Network, Profile};
-pub use updates::Updates;
+pub use updates::{AppUpdate, Applied, Updates};
 
 uniffi::setup_scaffolding!();
 

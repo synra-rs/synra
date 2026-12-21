@@ -4,6 +4,8 @@ pub mod directory;
 mod inbox;
 pub use inbox::InboxStats;
 mod live;
+mod plugin_state;
+pub use plugin_state::{PluginControls, PluginStatus};
 pub mod rules;
 mod session;
 pub mod surface;

@@ -118,8 +118,8 @@ impl Workspace {
         if let Some(failure) = &card.failure {
             body = body.child(ui.text(failure.clone()).text_color(rgb(ui.danger)));
         }
-        if card.active && !self.plugins.busy() && self.plugins.confirm.is_none() {
-            if card.has_view {
+        if card.can_sync() && !self.plugins.busy() && self.plugins.confirm.is_none() {
+            if card.can_open() {
                 let key = card.key.clone();
                 body = body.child(focus_row(
                     &self.plugins.scroll,

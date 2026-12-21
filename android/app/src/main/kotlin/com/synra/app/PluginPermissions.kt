@@ -53,7 +53,9 @@ internal fun ColumnScope.PackageReview(review: Review, ready: Boolean, decide: (
         HorizontalDivider()
         Text("请求的权限", style = MaterialTheme.typography.titleMedium)
         review.permissions.forEach { Details(it) }
-        if (review.permissions.any { !it.optional && !it.available }) {
+        review.missingComponent?.let { Text("本机不支持组件 $it，无法打开插件界面。") }
+        if (!review.current) Text("审核已失效，请取消后重新检查。", color = MaterialTheme.colorScheme.error)
+        if (review.missingRequired) {
             Text("本机缺少必需能力，无法启用此插件。", color = MaterialTheme.colorScheme.error)
         } else {
             Text("确认后授予以上本机可用权限并启用插件。仅安装你信任的插件。")
@@ -61,7 +63,7 @@ internal fun ColumnScope.PackageReview(review: Review, ready: Boolean, decide: (
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.End) {
         TextButton({ decide(false) }, enabled = ready) { Text("放弃") }
-        Button({ decide(true) }, enabled = ready && review.permissions.none { !it.optional && !it.available }) { Text("安装并启用") }
+        Button({ decide(true) }, enabled = ready && review.current && !review.missingRequired) { Text("安装并启用") }
     }
 }
 

@@ -3,6 +3,7 @@ package com.synra.app
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.synra.app.bindings.Applied
 import com.synra.app.bindings.Device
 import com.synra.app.bindings.DeviceAction
 import com.synra.app.bindings.Home
@@ -38,19 +39,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val host = owner.host()
                 val feed = host.subscribe()
-                var catalog: PluginCatalog? = null
                 try {
                     while (true) {
-                        val previous = state.value.home
-                        val update = if (previous == null) feed.nextSnapshot()
-                            else feed.nextAfter(previous.epoch, previous.revision)
-                        if (update == null) break
+                        val screen = state.value
+                        val previous = screen.home
+                        val cursor = if (previous != null && screen.catalog != null) {
+                            Applied(previous.epoch, previous.revision, screen.catalog.revision)
+                        } else null
+                        val delivery = feed.nextUpdate(cursor) ?: break
+                        val update = delivery.home
                         val next = if (update.devicesUnchanged) {
                             update.copy(devices = checkNotNull(previous).devices, devicesUnchanged = false)
                         } else update
-                        if (previous?.epoch != next.epoch || catalog == null || catalog.revision < next.libraryRevision) {
-                            catalog = host.library()
-                        }
+                        val catalog = delivery.catalog ?: checkNotNull(screen.catalog)
                         state.update { old ->
                             val last = old.home
                             if (last == null || last.epoch != next.epoch || last.revision < next.revision) {
