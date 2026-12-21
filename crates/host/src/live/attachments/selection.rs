@@ -201,6 +201,10 @@ pub(in crate::live) struct Selection {
 }
 
 impl Selection {
+    pub fn key(&self) -> &PluginKey {
+        &self.pick.binding.key
+    }
+
     pub fn remaining(&self) -> Duration {
         self.pick.expires.saturating_duration_since(Instant::now())
     }

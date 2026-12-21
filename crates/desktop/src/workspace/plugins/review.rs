@@ -24,15 +24,7 @@ impl Workspace {
     }
 
     pub(super) fn send_target(&self, peer: DeviceId) -> Option<&str> {
-        let snapshot = self.live.snapshot.as_ref()?;
-        if snapshot.devices_unavailable() || !snapshot.nearby.contains(&peer) {
-            return None;
-        }
-        snapshot
-            .devices
-            .iter()
-            .find(|d| d.device_id == peer && d.paired && !d.blocked)
-            .map(|d| d.display_name.as_str())
+        self.live.snapshot.as_ref()?.recipient(peer).ok()
     }
 
     fn active_source(&self, key: &PluginKey) -> Option<&PluginCard> {
@@ -51,13 +43,21 @@ impl Workspace {
     }
 
     pub(crate) fn accepts_plan(&self, plan: &PluginSyncPlan) -> bool {
-        self.active_source(plan.key())
-            .is_some_and(|card| card.version == plan.version())
-            && self.send_target(plan.target()) == Some(plan.device_name())
+        self.active_source(plan.key()).is_some()
+            && self
+                .live
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| plan.issue(s).is_none())
     }
 
     pub(crate) fn accepts_file(&self, file: &FileChoice) -> bool {
-        self.guest_binding().is_some() && self.send_target(file.peer()) == Some(file.device_name())
+        self.guest_binding().is_some()
+            && self
+                .live
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| file.issue(s).is_none())
     }
 
     pub(crate) fn reconcile_reviews(&mut self, cx: &mut Context<Self>) {

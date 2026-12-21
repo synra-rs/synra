@@ -28,6 +28,7 @@ pub struct Device {
     pub platform: String,
     pub nearby: bool,
     pub group: crate::DeviceGroup,
+    pub can_receive: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -105,6 +106,7 @@ impl Home {
                         platform: d.platform.clone(),
                         nearby: value.nearby.contains(&d.device_id),
                         group: value.device_group(d).into(),
+                        can_receive: value.can_receive(d),
                     })
                     .collect()
             },

@@ -28,8 +28,12 @@ internal fun ColumnScope.PluginScreen(
     state.picker?.let { picker -> key(picker.token) { SelectAttachment(picker, model::selected) } }
     // A failed read has no authoritative list, even when the last list was empty.
     val devices = home.devices.takeUnless { home.devicesUnavailable }
-    state.attachment?.let { ConfirmAttachment(it, destinationError(devices, it.peerId, it.peerName), model::decideFile) }
-    state.offer?.let { ConfirmSync(it, destinationError(devices, it.peerId, it.peerName), model::resolve) }
+    val pending = state.attachment?.token ?: state.offer?.token
+    val error = remember(pending, home.epoch, home.revision) {
+        pending?.let { destinationError(model.sendProblem(it)) }
+    }
+    state.attachment?.let { ConfirmAttachment(it, error, model::decideFile) }
+    state.offer?.let { ConfirmSync(it, error, model::resolve) }
     SharedFileEntry(catalog, state, model)
     state.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     if (state.busy && state.importPhase == null) LinearProgressIndicator(Modifier.fillMaxWidth())

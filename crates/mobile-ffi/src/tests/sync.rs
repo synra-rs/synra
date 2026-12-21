@@ -18,6 +18,8 @@ fn accepting_sync_installs_and_activates_with_local_permissions() {
     let key = hotkey(&a, false);
     let prepare = || a.prepare_sync(key.clone(), b.snapshot().local_id);
     let cancelled = prepare().unwrap();
+    assert_eq!(a.sync_problem("wrong".into()), Some(SendProblem::Expired));
+    assert_eq!(a.sync_problem(cancelled.token.clone()), None);
     assert_eq!(cancelled.peer_id, b.snapshot().local_id);
     assert_eq!(cancelled.plugin_id, key.id);
     assert!(cancelled.remaining_ms > 0 && cancelled.remaining_ms <= 120000);

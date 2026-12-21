@@ -8,6 +8,7 @@ import com.synra.app.bindings.FilePicker
 import com.synra.app.bindings.ExtensionKey
 import com.synra.app.bindings.Panel
 import com.synra.app.bindings.PanelTree
+import com.synra.app.bindings.SendProblem
 import com.synra.app.bindings.SyncOffer
 import com.synra.app.bindings.TouchOffer
 import kotlinx.coroutines.CancellationException
@@ -109,6 +110,11 @@ internal class PanelSession(
                 lease.dispatch(token, node, value).also { panelMark("dispatched") }
             }
         }
+    }
+
+    fun problem(token: String): SendProblem? {
+        val lease = panel ?: return SendProblem.EXPIRED
+        return lease.sendProblem(token)
     }
 
     fun resolve(offer: SyncOffer, send: Boolean) {

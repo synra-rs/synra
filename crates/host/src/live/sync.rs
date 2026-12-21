@@ -19,6 +19,7 @@ use super::{Host, State, plugins::PluginKey};
 
 /// Only the native UI can own a plan. Neither a guest nor an event can confirm it.
 pub struct PluginSyncPlan {
+    review: crate::outgoing::Review,
     page: Option<PageApproval>,
     state: Weak<State>,
     key: PluginKey,
@@ -103,6 +104,7 @@ impl State {
             "请先处理当前插件同步"
         );
         let plan = PluginSyncPlan {
+            review: Default::default(),
             page: None,
             state: Arc::downgrade(self),
             key,
@@ -145,7 +147,20 @@ impl PluginSyncPlan {
         &self.name
     }
 
+    pub fn issue(&self, snapshot: &crate::Snapshot) -> Option<crate::SendIssue> {
+        self.review.check(|| {
+            if self.remaining().is_zero() {
+                return Err(crate::SendIssue::Expired);
+            }
+            if self.page.as_ref().is_some_and(|page| !page.current()) {
+                return Err(crate::SendIssue::SourceChanged);
+            }
+            snapshot.check_offer(self.target, &self.name, &self.key, Some(&self.version))
+        })
+    }
+
     fn validate(&self, state: &State) -> Result<()> {
+        ensure!(self.review.valid(), "同步确认已失效");
         ensure!(
             self.page.as_ref().is_none_or(PageApproval::current),
             "插件页面已失效"

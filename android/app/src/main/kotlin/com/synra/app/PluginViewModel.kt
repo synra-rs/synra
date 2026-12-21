@@ -68,6 +68,11 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
         if (foreground && page == null && state.value.canManage) sync.prepare(key, device.id)
     }
 
+    internal fun sendProblem(token: String): SendProblem? {
+        val current = page
+        return if (current == null) sync.problem(token) else current.problem(token)
+    }
+
     fun resolve(offer: SyncOffer, send: Boolean) {
         if (state.value.offer?.token != offer.token || (send && !foreground)) return
         val current = page

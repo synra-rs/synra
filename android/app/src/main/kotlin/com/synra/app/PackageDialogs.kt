@@ -9,22 +9,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import com.synra.app.bindings.Device
 import com.synra.app.bindings.SyncOffer
+import com.synra.app.bindings.SendProblem
 import kotlinx.coroutines.delay
 
 private const val READ_ERROR = "暂时无法读取设备，请在设备页重试。"
 
-private fun Device.canReceive() = nearby && group == DeviceGroup.PAIRED
-
-internal fun destinationError(devices: List<Device>?, peer: String, name: String): String? {
-    if (devices == null) return READ_ERROR
-    val target = devices.find { it.id == peer && it.canReceive() }
-        ?: return "目标设备已离线或配对已变化，请取消后重新检查。"
-    return if (target.name != name) "目标设备名称已变化，请取消后重新核对。" else null
+internal fun destinationError(problem: SendProblem?): String? = when (problem) {
+    null -> null
+    SendProblem.UNAVAILABLE -> READ_ERROR
+    SendProblem.OFFLINE -> "目标设备已离线或配对已变化，请取消后重新检查。"
+    SendProblem.RENAMED -> "目标设备名称已变化，请取消后重新核对。"
+    SendProblem.SOURCE_CHANGED -> "插件或页面已变化，请取消后重新检查。"
+    SendProblem.EXPIRED -> "发送确认已过期，请取消后重试。"
 }
 
 @Composable
 internal fun ChoosePeer(devices: List<Device>?, dismiss: () -> Unit, choose: (Device) -> Unit) {
-    val available = devices?.filter { it.canReceive() }
+    val available = devices?.filter { it.canReceive }
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text("同步到其他设备") },

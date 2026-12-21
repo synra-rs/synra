@@ -18,10 +18,10 @@ import org.junit.runner.RunWith
 class DeviceTest : AppUiFixture() {
     @Test
     fun searchPreservesGroupsAndFindsOfflineHistory() {
-        val nearby = Device("01", "工作室", "desktop", true, DeviceGroup.NEARBY)
-        val paired = Device("02", "Tablet", "mobile", true, DeviceGroup.PAIRED)
-        val blocked = Device("03", "Tablet", "mobile", true, DeviceGroup.BLOCKED)
-        val old = Device("A4", "旧电脑", "desktop", false, DeviceGroup.HISTORY)
+        val nearby = Device("01", "工作室", "desktop", true, DeviceGroup.NEARBY, false)
+        val paired = Device("02", "Tablet", "mobile", true, DeviceGroup.PAIRED, true)
+        val blocked = Device("03", "Tablet", "mobile", true, DeviceGroup.BLOCKED, false)
+        val old = Device("A4", "旧电脑", "desktop", false, DeviceGroup.HISTORY, false)
         val all = listOf(nearby, paired, blocked, old)
         val id = "abcdef01-2345-4678-9abc-123456789abc"
         val exact = nearby.copy(id = id)
@@ -39,7 +39,7 @@ class DeviceTest : AppUiFixture() {
 
     @Test(timeout = 90000)
     fun aChangedDeviceNeedsFreshConfirmation() = withHost {
-        val original = Device("01", "办公室", "desktop", false, DeviceGroup.PAIRED)
+        val original = Device("01", "办公室", "desktop", false, DeviceGroup.PAIRED, false)
         val row = mutableStateOf(original)
         val result = mutableStateOf<Device?>(null)
         ActivityScenario.launch(MainActivity::class.java).use { activity ->

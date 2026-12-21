@@ -98,7 +98,7 @@ impl Workspace {
         let mut peers = snapshot
             .devices
             .iter()
-            .filter(|d| d.paired && !d.blocked && snapshot.nearby.contains(&d.device_id))
+            .filter(|d| snapshot.can_receive(d))
             .peekable();
         let empty = peers.peek().is_none();
         let choices = column()

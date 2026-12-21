@@ -25,7 +25,7 @@ pub use publishers::*;
 pub use saved::*;
 pub use snapshot::{Device, Home, PairPrompt};
 use std::{path::PathBuf, sync::Arc, time::Duration};
-pub use sync::SyncOffer;
+pub use sync::{SendProblem, SyncOffer};
 use synra_host::{Host, HostConfig, Network, Profile};
 pub use updates::{AppUpdate, Applied, Updates};
 
@@ -70,7 +70,7 @@ pub struct MobileHost {
     directory: PathBuf,
     imports: package::Imports,
     outbound: parking_lot::Mutex<Option<sync::PendingSync>>,
-    host: Host,
+    host: Arc<Host>,
 }
 
 #[uniffi::export]
@@ -95,7 +95,7 @@ impl MobileHost {
         imports.clear_abandoned()?;
         let host = profile.start().map_err(|_| MobileError::Start)?;
         Ok(Arc::new(Self {
-            host,
+            host: Arc::new(host),
             directory,
             imports,
             outbound: Default::default(),

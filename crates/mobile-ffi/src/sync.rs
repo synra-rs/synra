@@ -13,6 +13,28 @@ pub struct SyncOffer {
     pub remaining_ms: u64,
 }
 
+#[derive(uniffi::Enum, Debug, PartialEq, Eq)]
+pub enum SendProblem {
+    Unavailable,
+    Offline,
+    Renamed,
+    SourceChanged,
+    Expired,
+}
+
+impl From<synra_host::SendIssue> for SendProblem {
+    fn from(value: synra_host::SendIssue) -> Self {
+        use synra_host::SendIssue::*;
+        match value {
+            Unavailable => Self::Unavailable,
+            Offline => Self::Offline,
+            Renamed => Self::Renamed,
+            SourceChanged => Self::SourceChanged,
+            Expired => Self::Expired,
+        }
+    }
+}
+
 pub(crate) struct PendingSync {
     token: String,
     plan: PluginSyncPlan,
@@ -42,8 +64,27 @@ impl PendingSync {
             .ok_or(MobileError::Stale)
     }
 
-    pub(crate) fn decide(self, send: bool) -> Result<(), MobileError> {
+    pub(crate) fn issue(
+        &self,
+        token: &str,
+        snapshot: &synra_host::Snapshot,
+    ) -> Option<SendProblem> {
+        if self.token != token {
+            return Some(SendProblem::Expired);
+        }
+        self.plan.issue(snapshot).map(Into::into)
+    }
+
+    pub(crate) fn decide(
+        self,
+        send: bool,
+        host: Option<&synra_host::Host>,
+    ) -> Result<(), MobileError> {
         if send {
+            let host = host.ok_or(MobileError::Stale)?;
+            if self.plan.issue(&host.snapshot()).is_some() {
+                return Err(MobileError::SyncNotSent);
+            }
             self.plan.confirm().map_err(|failure| match failure {
                 SyncFailure::NotSent => MobileError::SyncNotSent,
                 SyncFailure::Stopped => MobileError::SyncStopped,
@@ -70,9 +111,17 @@ impl MobileHost {
         Ok(offer)
     }
 
+    pub fn sync_problem(&self, token: String) -> Option<SendProblem> {
+        let snapshot = self.host.snapshot();
+        match self.outbound.lock().as_ref() {
+            Some(pending) => pending.issue(&token, &snapshot),
+            None => Some(SendProblem::Expired),
+        }
+    }
+
     /// May block while awaiting remote approval. No mutex guards cross the send.
     pub fn decide_sync(&self, token: String, send: bool) -> Result<(), MobileError> {
         let pending = PendingSync::claim(&mut self.outbound.lock(), &token)?;
-        pending.decide(send)
+        pending.decide(send, Some(&self.host))
     }
 }

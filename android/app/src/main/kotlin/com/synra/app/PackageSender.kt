@@ -3,6 +3,7 @@ package com.synra.app
 import com.synra.app.bindings.ExtensionKey
 import com.synra.app.bindings.MobileException
 import com.synra.app.bindings.MobileHost
+import com.synra.app.bindings.SendProblem
 import com.synra.app.bindings.SyncOffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +43,11 @@ internal class PackageSender(
 ) {
     private var generation = 0L
     private var pending: MobileHost? = null
+
+    fun problem(token: String): SendProblem? {
+        val host = pending ?: return SendProblem.EXPIRED
+        return host.syncProblem(token)
+    }
 
     fun prepare(key: ExtensionKey, peer: String) {
         if (state.value.busy || state.value.offer != null) return

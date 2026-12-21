@@ -30,6 +30,7 @@ pub struct FileDialog {
 }
 
 pub struct FileChoice {
+    review: crate::outgoing::Review,
     click: Click,
     selection: Selection,
 }
@@ -65,6 +66,7 @@ impl PluginPage {
         &mut self,
         choice: FileChoice,
     ) -> Result<impl Future<Output = PageUpdate> + use<>> {
+        ensure!(choice.review.valid(), "发送确认已失效");
         ensure!(
             self.picking
                 .as_ref()
@@ -100,6 +102,7 @@ impl FileDialog {
     pub fn choose_open(self, file: std::fs::File, name: &str) -> Result<FileChoice> {
         ensure!(self.click.ticket.upgrade().is_some(), "文件选择已失效");
         Ok(FileChoice {
+            review: Default::default(),
             selection: self.recipient.choose_open(file, name)?,
             click: self.click,
         })
@@ -109,6 +112,7 @@ impl FileDialog {
     pub fn choose(self, path: &Path) -> Result<FileChoice> {
         ensure!(self.click.ticket.upgrade().is_some(), "文件选择已失效");
         Ok(FileChoice {
+            review: Default::default(),
             selection: self.recipient.choose(path)?,
             click: self.click,
         })
@@ -116,6 +120,18 @@ impl FileDialog {
 }
 
 impl FileChoice {
+    pub fn issue(&self, snapshot: &crate::Snapshot) -> Option<crate::SendIssue> {
+        self.review.check(|| {
+            if self.remaining().is_zero() {
+                return Err(crate::SendIssue::Expired);
+            }
+            if self.click.ticket.upgrade().is_none() {
+                return Err(crate::SendIssue::SourceChanged);
+            }
+            snapshot.check_offer(self.peer(), self.device_name(), self.selection.key(), None)
+        })
+    }
+
     pub fn remaining(&self) -> std::time::Duration {
         self.selection.remaining()
     }

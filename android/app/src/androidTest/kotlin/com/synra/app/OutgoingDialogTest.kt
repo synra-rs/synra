@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
-import com.synra.app.bindings.Device
+import com.synra.app.bindings.SendProblem
 import com.synra.app.bindings.FileOffer
 import com.synra.app.bindings.SyncOffer
 import org.junit.Assert.*
@@ -19,17 +19,16 @@ class OutgoingDialogTest : AppUiFixture() {
     private val warning = "连接未加密。请核对接收设备，仅在可信网络发送非敏感内容。"
 
     @Test(timeout = 90000)
-    fun restoringADeviceNameNeverReactivatesAnOldPackageApproval() = withHost {
-        val device = Device("01", "工作室", "desktop", true, DeviceGroup.PAIRED)
-        val target = mutableStateOf(device)
-        val original = SyncOffer("original", "@example/files", "1.0.0", device.id, device.name, 120000uL)
+    fun renamedDestinationDisablesSendingUntilAFreshOffer() = withHost {
+        val issue = mutableStateOf<SendProblem?>(null)
+        val original = SyncOffer("original", "@example/files", "1.0.0", "01", "工作室", 120000uL)
         val offer = mutableStateOf(original)
         val result = mutableStateOf<Pair<String, Boolean>?>(null)
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             activity.onActivity { owner ->
                 owner.setContent {
                     val current = offer.value
-                    val error = destinationError(listOf(target.value), current.peerId, current.peerName)
+                    val error = destinationError(issue.value)
                     if (result.value == null) {
                         ConfirmSync(current, error) { plan, send -> result.value = plan.token to send }
                     } else {
@@ -39,14 +38,14 @@ class OutgoingDialogTest : AppUiFixture() {
             }
             node(warning)
             assertTrue(button("发送插件包").isEnabled)
-            activity.onActivity { target.value = device.copy(name = "另一台电脑") }
+            activity.onActivity { issue.value = SendProblem.RENAMED }
             node("目标设备名称已变化，请取消后重新核对。")
             assertFalse(button("发送插件包").isEnabled)
-            activity.onActivity { target.value = device }
-            runner.waitForIdleSync()
-            assertFalse(button("发送插件包").isEnabled)
             assertNull(result.value)
-            activity.onActivity { offer.value = original.copy(token = "fresh") }
+            activity.onActivity {
+                offer.value = original.copy(token = "fresh")
+                issue.value = null
+            }
             node(warning)
             click("发送插件包")
             node("已记录选择")

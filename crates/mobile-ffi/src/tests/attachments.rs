@@ -52,6 +52,7 @@ fn offered(panel: &Panel, data: &[u8]) -> FileOffer {
         .unwrap();
     assert!(panel.append_file(token.clone(), vec![1]).is_err());
     assert!(panel.finish_file(token, "renamed".into()).is_err());
+    assert_eq!(panel.send_problem(offer.token.clone()), None);
     assert_eq!(offer.size, data.len() as u64);
     assert_eq!(offer.plugin_id, "@acme/roundtrip");
     offer

@@ -166,12 +166,41 @@ impl Panel {
         Ok(offer)
     }
 
+    pub fn send_problem(&self, token: String) -> Option<crate::SendProblem> {
+        let expired = Some(crate::SendProblem::Expired);
+        let Some(host) = self.host.upgrade() else {
+            return expired;
+        };
+        let snapshot = host.snapshot();
+        let guard = self.current.lock();
+        let Some(live) = guard.as_ref() else {
+            return expired;
+        };
+        if let Some(sync) = &live.sync {
+            return sync.issue(&token, &snapshot);
+        }
+        match live
+            .file
+            .as_ref()
+            .filter(|p| p.id == token)
+            .and_then(|p| p.step.as_ref())
+        {
+            Some(Step::Confirm(choice)) => choice.issue(&snapshot).map(Into::into),
+            _ => expired,
+        }
+    }
+
     /// Cancelling at any point rereads the page. Only a sealed file can be submitted.
     pub async fn decide_file(
         &self,
         token: String,
         send: bool,
     ) -> Result<super::PanelTree, MobileError> {
+        let snapshot = if send {
+            Some(self.host.upgrade().ok_or(MobileError::Stale)?.snapshot())
+        } else {
+            None
+        };
         let wait = {
             let mut guard = self.current.lock();
             let live = guard.as_mut().ok_or(MobileError::Stale)?;
@@ -180,7 +209,10 @@ impl Panel {
                 .take_if(|f| f.id == token && (!send || matches!(f.step, Some(Step::Confirm(_)))))
                 .ok_or(MobileError::Stale)?;
             let wait: std::pin::Pin<Box<dyn Future<Output = super::PageUpdate> + Send>> =
-                if let (true, Some(Step::Confirm(choice))) = (send, pending.step) {
+                if let (Some(snapshot), Some(Step::Confirm(choice))) = (snapshot, pending.step) {
+                    if choice.issue(&snapshot).is_some() {
+                        return Err(MobileError::Stale);
+                    }
                     Box::pin(
                         live.page
                             .confirm_file(choice)

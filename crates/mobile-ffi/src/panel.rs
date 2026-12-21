@@ -20,6 +20,7 @@ struct Publication {
 
 #[derive(uniffi::Object)]
 pub struct Panel {
+    host: std::sync::Weak<synra_host::Host>,
     current: Mutex<Option<Publication>>,
     changes: PageChanges,
     directory: std::path::PathBuf,
@@ -41,6 +42,7 @@ impl MobileHost {
             token: RequestId::new().to_string(),
         }));
         Ok(Arc::new(Panel {
+            host: Arc::downgrade(&self.host),
             current,
             changes,
             directory: self.directory.clone(),
@@ -192,7 +194,7 @@ impl Panel {
             let live = guard.as_mut().ok_or(MobileError::Stale)?;
             PendingSync::claim(&mut live.sync, &token)?
         };
-        pending.decide(send)
+        pending.decide(send, self.host.upgrade().as_deref())
     }
 
     pub fn hide(&self) {
