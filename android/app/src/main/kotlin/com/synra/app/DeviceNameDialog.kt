@@ -10,6 +10,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.synra.app.bindings.Home
+import com.synra.app.bindings.nameDraft
+import com.synra.app.bindings.NameProblem
 
 data class DeviceNameEdit(
     val epoch: String,
@@ -23,15 +25,15 @@ data class DeviceNameEdit(
     constructor(home: Home) : this(home.epoch, home.localName, home.nameMaxBytes.toInt())
 
     val dirty get() = input.text != baseline
-    private val name = input.text.trim()
-    val bytes = name.encodeToByteArray().size
-    val issue = when {
-        name.isEmpty() -> "请输入设备名称"
-        input.text.any { it.isISOControl() || it == '\u2028' || it == '\u2029' } -> "请输入单行名称"
-        bytes > limit -> "名称超过 $limit 字节"
-        else -> null
+    private val draft = nameDraft(input.text, baseline)
+    val bytes = draft.bytes
+    val issue = when (draft.issue) {
+        NameProblem.EMPTY -> "请输入设备名称"
+        NameProblem.SINGLE_LINE -> "请输入单行名称"
+        NameProblem.TOO_LONG -> "名称超过 $limit 字节"
+        null -> null
     }
-    val canSave get() = !saving && !discarding && issue == null && name != baseline && input.composition == null
+    val canSave get() = !saving && !discarding && draft.changed && input.composition == null
 
     fun onSnapshot(next: Home): DeviceNameEdit? = when {
         next.epoch != epoch -> null

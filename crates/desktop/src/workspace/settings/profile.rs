@@ -1,5 +1,5 @@
 use super::*;
-use synra_host::{Language, MAX_AUDIT_DAYS, PluginAction};
+use synra_host::{Language, PluginAction, rules::audit_days as days};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Field {
@@ -32,7 +32,7 @@ impl Field {
     fn limit(self) -> usize {
         match self {
             Self::Name => Host::NAME_BYTES,
-            Self::Retention => 4,
+            Self::Retention => synra_host::rules::AUDIT_DIGITS,
         }
     }
 }
@@ -44,16 +44,6 @@ pub(crate) struct ProfileEditor {
     _observation: Subscription,
 }
 
-fn days(value: &str) -> Option<u32> {
-    if !value.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    value
-        .parse()
-        .ok()
-        .filter(|n| (1..=MAX_AUDIT_DAYS).contains(n))
-}
-
 impl ProfileEditor {
     pub fn dirty(&self, cx: &App) -> bool {
         self.field.read(cx).valid_text() != Some(self.baseline.as_str())
@@ -63,7 +53,12 @@ impl ProfileEditor {
         self.field
             .read(cx)
             .draft()
-            .is_some_and(|value| self.kind == Field::Name || days(value).is_some())
+            .is_some_and(|value| match self.kind {
+                Field::Name => {
+                    synra_host::rules::device_name(value).is_ok_and(|n| n != self.baseline)
+                }
+                Field::Retention => days(value).is_some(),
+            })
     }
 
     pub fn current(&self, snapshot: &Snapshot) -> bool {
@@ -145,6 +140,7 @@ impl Workspace {
             return;
         };
         if self.settings.saving.is_some()
+            || !editor.valid(cx)
             || !editor.dirty(cx)
             || !self
                 .live

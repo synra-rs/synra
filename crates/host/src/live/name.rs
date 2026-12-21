@@ -1,29 +1,26 @@
 //! Serialize a rename with profile shutdown and other user decisions. A draft
 //! belongs to the name the user saw, never to an arbitrary later snapshot.
 use super::{Event, Host, Language};
+use crate::rules::{NameIssue, device_name};
 use anyhow::{Context, Result, ensure};
-use synra_core::{MAX_DISPLAY_NAME_LEN, NameError, check_display_name};
+use synra_core::MAX_DISPLAY_NAME_LEN;
 use synra_store::sqlite::now_ms;
 
 impl Host {
     pub const NAME_BYTES: usize = MAX_DISPLAY_NAME_LEN;
 
     pub(super) fn check_name(name: &str, lang: Language) -> Result<String> {
-        ensure!(
-            !name.contains(['\u{2028}', '\u{2029}']),
-            lang.text("名称必须是单行文本", "Enter a single line.")
-        );
-        check_display_name(name).map_err(|error| match error {
-            NameError::Empty => {
+        device_name(name).map_err(|error| match error {
+            NameIssue::Empty => {
                 anyhow::anyhow!(lang.text("请输入设备名称", "Enter a device name."))
             }
-            NameError::TooLong { .. } => match lang {
+            NameIssue::TooLong => match lang {
                 Language::Chinese => anyhow::anyhow!("名称不能超过 {MAX_DISPLAY_NAME_LEN} 字节"),
                 Language::English => {
                     anyhow::anyhow!("Device names can use up to {MAX_DISPLAY_NAME_LEN} bytes.")
                 }
             },
-            _ => anyhow::anyhow!(lang.text(
+            NameIssue::SingleLine => anyhow::anyhow!(lang.text(
                 "名称包含不支持的字符",
                 "The name contains unsupported characters."
             )),

@@ -5,6 +5,7 @@ impl Workspace {
     pub(super) fn audit_retention(&self, snapshot: &Snapshot, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
+        let maximum = synra_host::MAX_AUDIT_DAYS;
         let current_days = snapshot.plugins.audit_days;
         let description = match current_days {
             Some(days) => {
@@ -48,9 +49,9 @@ impl Workspace {
             .field
             .read(cx)
             .draft()
-            .and_then(|v| v.parse::<u32>().ok());
-        let removes_history =
-            edit.valid(cx) && value.is_some_and(|next| current_days.is_none_or(|old| old > next));
+            .and_then(synra_host::rules::audit_days);
+        let removes_history = edit.valid(cx)
+            && value.is_some_and(|next| synra_host::rules::shortens_retention(current_days, next));
         card = card
             .max_w(px(620.))
             .child(ui.caption(description))
@@ -62,9 +63,10 @@ impl Workspace {
                 row()
                     .gap(px(12.))
                     .child(div().w(px(108.)).child(edit.field.clone()))
-                    .child(ui.caption(lang.text(
-                        "天 · 1 到 3650 之间的整数",
-                        "days · whole numbers from 1 to 3650",
+                    .child(ui.caption(crate::localized!(
+                        lang,
+                        "天 · 1 到 {maximum} 之间的整数",
+                        "days · whole numbers from 1 to {maximum}"
                     ))),
             )
             .when(removes_history && !conflict, |el| {

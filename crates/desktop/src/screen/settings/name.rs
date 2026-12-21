@@ -47,8 +47,7 @@ impl Workspace {
         }
         let conflict = edit.baseline != snapshot.local_name;
         let leaving = self.settings.destination.is_some();
-        let draft = edit.field.read(cx).draft();
-        let can_save = !conflict && draft.is_some() && edit.dirty(cx);
+        let can_save = !conflict && edit.valid(cx) && edit.dirty(cx);
         card = card
             .child(edit.field.clone())
             .child(ui.caption(crate::localized!(

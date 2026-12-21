@@ -1,6 +1,7 @@
 //! Headless application services. This crate cannot depend on the desktop UI.
 mod devices;
 mod live;
+pub mod rules;
 mod session;
 pub mod surface;
 

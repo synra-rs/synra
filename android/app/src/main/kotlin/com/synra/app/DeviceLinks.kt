@@ -4,27 +4,11 @@ import android.content.Intent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.synra.app.bindings.formatDeviceLink
+import com.synra.app.bindings.parseDeviceLink
 
-private const val prefix = "synra://device"
-private const val nil = "00000000-0000-0000-0000-000000000000"
-private val canonical = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-
-internal fun isDeviceId(text: String) = text.length == 36 && text != nil && canonical.matches(text)
-
-internal fun deviceLink(id: String): String {
-    require(isDeviceId(id))
-    return "$prefix?id=$id"
-}
-
-// Match the desktop wire format before URI decoding. Never accept an address,
-// additional parameters, a pairing instruction or a fragment.
-internal fun parseDeviceLink(raw: String): String? {
-    val length = prefix.length + "?id=".length + 36
-    if (raw.length !in length..(length + 1) || raw.any { it.code > 127 }) return null
-    val root = raw.substringBefore("?id=").removeSuffix("/")
-    if (!root.equals(prefix, ignoreCase = true)) return null
-    return raw.substringAfter("?id=", "").takeIf(::isDeviceId)
-}
+internal fun isDeviceId(text: String) = formatDeviceLink(text) != null
+internal fun deviceLink(id: String) = requireNotNull(formatDeviceLink(id))
 
 // Reference identity binds every action to the displayed request, even if the
 // same ID is received again after the user dismisses a previous request.
@@ -46,12 +30,11 @@ internal class DeviceLinks {
         } catch (_: RuntimeException) {
             null
         }
-        offer(raw)
+        offer(raw?.let(::parseDeviceLink))
         return true
     }
 
-    internal fun offer(raw: String?) {
-        val id = raw?.let(::parseDeviceLink)
+    internal fun offer(id: String?) {
         pending.update { current ->
             if (current != null && (id == null || current.id == id)) current else DeviceLink(id)
         }

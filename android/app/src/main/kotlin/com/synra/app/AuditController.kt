@@ -20,8 +20,8 @@ data class RetentionEdit(
     val failure: String? = null,
 ) {
     val dirty get() = input != baseline?.toString().orEmpty()
-    val days get() = input.takeIf { it.length in 1..4 && it.all { c -> c in '0'..'9' } }
-        ?.toUIntOrNull()?.takeIf { it in 1u..3650u }
+    val validation = com.synra.app.bindings.retentionDraft(input, baseline)
+    val days get() = validation.days
 }
 
 /** Only the native manager can read the trail. The guest never receives these records. */

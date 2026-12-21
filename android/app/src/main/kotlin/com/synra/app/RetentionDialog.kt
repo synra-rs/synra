@@ -55,14 +55,14 @@ internal fun RetentionDialog(
                     value = edit.input,
                     onValueChange = {
                         // Keep a fifth character so a long paste invalidates the previous draft.
-                        controller.update(edit, edit.copy(input = it.take(5), failure = null))
+                        controller.update(edit, edit.copy(input = it.take(edit.validation.maximum.toString().length + 1), failure = null))
                     },
                     enabled = !busy,
                     singleLine = true,
                     isError = days == null && edit.dirty,
                     label = { Text("天数") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    supportingText = { Text("请输入 1 到 3650 之间的整数，最多 4 位") },
+                    supportingText = { Text("请输入 1 到 ${edit.validation.maximum} 之间的整数") },
                 )
                 when {
                     !available -> Text("请先核对插件目录。")
@@ -72,7 +72,7 @@ internal fun RetentionDialog(
                             Text("载入当前设置")
                         }
                     }
-                    days != null && (current == null || days < current) ->
+                    edit.validation.shortens ->
                         Text("保存将永久删除超过新保留期的审计记录。", color = MaterialTheme.colorScheme.error)
                 }
                 edit.failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }

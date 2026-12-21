@@ -6,6 +6,7 @@ mod library;
 mod package;
 mod panel;
 mod publishers;
+mod rules;
 mod saved;
 mod snapshot;
 mod sync;

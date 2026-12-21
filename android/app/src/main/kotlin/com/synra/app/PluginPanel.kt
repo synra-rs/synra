@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.synra.app.bindings.validPluginText
 import com.synra.app.bindings.Control
 import com.synra.app.bindings.ControlKind
 import com.synra.app.bindings.PanelTree
@@ -88,18 +89,20 @@ private fun RenderNode(
 
 @Composable
 private fun Editor(node: ControlKind.Field, enabled: Boolean, submit: (String) -> Unit) {
-    var draft by remember { mutableStateOf("") }
+    var draft by remember(node.maxBytes) { mutableStateOf("") }
+    val valid = remember(draft, node.maxBytes) { validPluginText(draft, node.maxBytes) }
     Column {
         OutlinedTextField(
             value = draft,
             onValueChange = {
-                if (it.none(Char::isISOControl) && it.toByteArray().size.toUInt() <= node.maxBytes) draft = it
+                if (it.length.toUInt() <= node.maxBytes) draft = it
             },
             enabled = enabled,
+            isError = draft.isNotBlank() && !valid,
             label = { Text(node.label) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Button({ submit(draft) }, enabled = enabled && draft.isNotBlank()) { Text("提交") }
+        Button({ submit(draft) }, enabled = enabled && valid) { Text("提交") }
     }
 }
