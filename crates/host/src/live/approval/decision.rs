@@ -55,7 +55,7 @@ impl Host {
             let mut slot = state.approval.slot.lock();
             if !approve && slot.reading.as_ref().is_some_and(|p| p.id == id) {
                 slot.reading = None;
-                let _ = state.dirty.try_send(());
+                state.signals.refresh();
                 return Ok(());
             }
             ensure!(
@@ -72,7 +72,7 @@ impl Host {
             );
             slot.pending.take().context("请求已失效")?
         };
-        let _ = state.dirty.try_send(());
+        state.signals.refresh();
         let action = incoming.review.prompt.action;
         let state = Arc::clone(state);
         let status = match incoming.effect {

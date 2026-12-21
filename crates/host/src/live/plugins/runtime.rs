@@ -46,6 +46,7 @@ impl Manager {
             runtime: None,
             pending: None,
             failures: Default::default(),
+            manifests: Default::default(),
         };
         // Repair the filesystem before any guest loads. This does not change
         // trust, enablement or the safe-mode decision for this boot.
@@ -88,6 +89,9 @@ impl Manager {
                 .into_shared()
                 .map_err(|error| anyhow::anyhow!("{error}"))?,
         );
+        if let Some(runtime) = self.runtime.as_ref() {
+            state.gestures.bind(runtime);
+        }
         Ok(backend)
     }
 

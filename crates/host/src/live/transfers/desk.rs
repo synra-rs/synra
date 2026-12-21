@@ -8,8 +8,7 @@ use anyhow::{Result, ensure};
 use std::{sync::Arc, time::Instant};
 
 const RECENT: usize = 32;
-// Keep a listener slot available for pairing while the user reviews offers.
-const MAX_INCOMING: usize = 3;
+use super::MAX_INCOMING;
 
 struct Entry {
     row: Transfer,

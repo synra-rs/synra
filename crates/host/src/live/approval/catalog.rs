@@ -122,7 +122,7 @@ impl State {
         let value = serde_json::to_value(&next.entries)?;
         self.db.lock().set_config(KEY, &value, now_ms())?;
         *self.approval.catalog.lock() = next;
-        let _ = self.dirty.try_send(());
+        self.signals.refresh();
         Ok(())
     }
 }
@@ -170,7 +170,7 @@ impl Host {
             .is_some_and(|app| app.id == id)
         {
             slot.pending = None;
-            let _ = state.dirty.try_send(());
+            state.signals.refresh();
         }
         Ok(())
     }

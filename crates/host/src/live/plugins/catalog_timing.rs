@@ -21,6 +21,7 @@ fn catalog_scaling() -> Result<()> {
         runtime: None,
         pending: None,
         failures: Default::default(),
+        manifests: Default::default(),
     };
     let mut installed = 0;
     for count in [10, 100, 500] {

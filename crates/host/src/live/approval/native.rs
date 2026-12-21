@@ -1,6 +1,7 @@
 //! Adapters are per profile. A loopback test never inherits an OS handler.
 use super::{Effect, Handler, Network, ReviewAction};
 use std::sync::Arc;
+use synra_core::plugin_events::ActionOutcome;
 
 pub(super) enum Adapter {
     #[cfg_attr(
@@ -62,6 +63,29 @@ pub(super) struct Handlers {
     pub(super) selection: Option<Adapter>,
 }
 
+#[test]
+fn paste_reports_the_last_successful_step() {
+    for (written, sent, expected) in [
+        (false, false, ActionOutcome::Failed),
+        (true, false, ActionOutcome::ClipboardOnly),
+        (true, true, ActionOutcome::PasteSent),
+    ] {
+        let adapters = Handlers {
+            clipboard: Some(Adapter::Direct(Arc::new(move |_| written))),
+            keyboard: Some(Adapter::Direct(Arc::new(move |keys| {
+                assert!(written);
+                assert_eq!(keys, "Ctrl+V");
+                sent
+            }))),
+            ..Handlers::default()
+        };
+        let Some(Effect::Paste(run)) = adapters.bind_paste() else {
+            panic!()
+        };
+        assert_eq!(run("test"), expected);
+    }
+}
+
 impl Handlers {
     pub(super) fn bind_paste(&self) -> Option<Effect> {
         let Effect::Apply(write) = self.clipboard.as_ref()?.bind("", &mut None)? else {
@@ -74,8 +98,14 @@ impl Handlers {
         if matches!(self.keyboard, Some(Adapter::Keyboard)) {
             return Some(super::keyboard::paste(paste));
         }
-        Some(Effect::Apply(Box::new(move |text| {
-            write(text) && paste("Ctrl+V")
+        Some(Effect::Paste(Box::new(move |text| {
+            if !write(text) {
+                ActionOutcome::Failed
+            } else if paste("Ctrl+V") {
+                ActionOutcome::PasteSent
+            } else {
+                ActionOutcome::ClipboardOnly
+            }
         })))
     }
 

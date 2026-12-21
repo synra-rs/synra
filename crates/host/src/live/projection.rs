@@ -6,7 +6,7 @@ use async_channel::{Receiver, Sender};
 use parking_lot::Mutex;
 use synra_store::sqlite::now_ms;
 
-use super::{Event, Ordering, State, Transfer};
+use super::{Event, State, Transfer};
 use crate::{DeviceCard, DeviceId, Pairing, RequestId, devices::stored_cards};
 
 /// Each delivery is a complete replacement. Slow consumers never need to
@@ -257,7 +257,7 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
     while notices.wait(state, changes) && !state.stop.is_cancelled() {
         let previous = hub.lock().current.clone();
         let revision = previous.revision + 1;
-        if !state.devices_dirty.swap(false, Ordering::AcqRel) {
+        if !state.signals.take_devices() {
             // Progress never requires a full SQLite query or device-list rebuild.
             let (transfers, alerts) = state.transfers.view();
             let pointer = state.visible_pointer();

@@ -1,5 +1,5 @@
 //! The plugin worker owns lifecycle changes. Core serializes guest callbacks
-//! with management operations on the same instance set. Never
+//! with management operations on the same instance. Never
 //! compile or invoke a guest under the profile, discovery or projection locks.
 mod access;
 mod audit;
@@ -23,7 +23,9 @@ pub use discovery::{Discovery, Listing};
 pub use download::DownloadTicket;
 mod events;
 mod favorites;
+mod gestures;
 mod invoke;
+pub(super) use gestures::Gestures;
 mod maintenance;
 mod management;
 mod packages;
@@ -48,7 +50,7 @@ use synra_store::SynraDb;
 use super::{Host, State};
 pub(super) use access::permits;
 pub use catalog::{PackageReview, PluginCard, PluginKey, PluginLibrary};
-pub(super) use events::send_events;
+pub(super) use events::{Outgoing, send_events};
 pub use events::{SendDecision, SendReport};
 pub use publishers::{KeyDecision, SigningKey};
 pub(super) use views::PageApproval;
@@ -97,7 +99,6 @@ pub enum PluginAction {
 pub(super) enum Command {
     Activity(PluginKey, audit::Query, Sender<Result<PluginActivity>>),
     View(views::Request),
-    Samples(views::Delivery),
     Sweep,
     Reviewed(Result<review::Candidate>, Sender<Result<()>>),
     SyncInstall(RequestId, review::Candidate, Sender<Result<()>>),
@@ -157,6 +158,7 @@ struct Manager {
     runtime: Option<Arc<parking_lot::Mutex<PluginSet>>>,
     pending: Option<(PackageReview, ReviewedPackage)>,
     failures: HashMap<PluginId, String>,
+    manifests: catalog::ManifestCache,
 }
 
 pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
@@ -179,7 +181,6 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
                 let _ = reply.try_send(manager.activity(key, query));
             }
             Command::View(request) => manager.handle_view(request, state),
-            Command::Samples(delivery) => delivery.run(&manager),
             Command::Sweep => {}
             Command::SyncInstall(id, candidate, reply) => {
                 let result = manager.accept_sync(state, id, candidate);
@@ -211,10 +212,9 @@ pub(super) fn run(state: &Arc<State>, requests: &Receiver<Command>) {
             }
             #[cfg(feature = "registry")]
             Command::Automatic(candidate, reply) => {
-                let result = manager.replace_automatically(state, *candidate);
-                if result.is_ok() {
-                    state.journal.record(super::Event::PluginChanged);
-                }
+                let result = manager
+                    .replace_automatically(state, *candidate)
+                    .and_then(|outcome| outcome.report(&state.journal));
                 publish(state, manager.catalog(state.renderer()));
                 let _ = reply.try_send(result);
             }
@@ -256,5 +256,5 @@ fn publish(state: &State, snapshot: Result<PluginLibrary>) {
             .is_none_or(|card| !card.active || card.key != request.plugin)
     });
     drop(current);
-    let _ = state.dirty.try_send(());
+    state.signals.refresh();
 }

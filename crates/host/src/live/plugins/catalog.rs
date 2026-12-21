@@ -90,6 +90,7 @@ pub struct PluginCard {
     pub enabled: bool,
     pub active: bool,
     pub has_view: bool,
+    pub shares_files: bool,
     pub missing_view_component: Option<&'static str>,
     pub favorite: bool,
     pub capabilities: Vec<Capability>,
@@ -145,6 +146,36 @@ fn parse_manifest(id: &PluginId, version: &str, text: String) -> Result<(Manifes
     Ok((manifest, text))
 }
 
+#[cfg(test)]
+mod tests;
+
+#[derive(Default)]
+pub(super) struct ManifestCache(std::cell::RefCell<std::collections::HashMap<PluginId, Cached>>);
+
+struct Cached {
+    manifest: Manifest,
+    text: String,
+    digest: String,
+}
+
+impl Cached {
+    fn read(previous: Option<Self>, id: &PluginId, version: &str, text: String) -> Result<Self> {
+        if let Some(old) = previous
+            && old.manifest.version == version
+            && old.text == text
+        {
+            return Ok(old);
+        }
+        let (manifest, text) = parse_manifest(id, version, text)?;
+        let digest = synra_plugin_api::manifest_digest(&text);
+        Ok(Self {
+            manifest,
+            text,
+            digest,
+        })
+    }
+}
+
 impl Manager {
     pub(super) fn manifest(&self, id: &PluginId, version: &str) -> Result<(Manifest, String)> {
         let text = self
@@ -163,7 +194,11 @@ impl Manager {
             .iter()
             .map(super::SigningKey::from)
             .collect();
-        for entry in self.db.plugin_catalog()? {
+        let rows = self.db.plugin_catalog()?;
+        // Move only live, successfully validated entries into the next snapshot.
+        let mut previous = self.manifests.0.take();
+        let mut next = self.manifests.0.borrow_mut();
+        for entry in rows {
             let row = entry.plugin;
             let id = PluginId::try_from(row.plugin_id.clone())?;
             let directory = self.root.join(synra_store::sanitise_component(id.as_str()));
@@ -182,6 +217,7 @@ impl Manager {
                 approved: row.trusted,
                 enabled: row.enabled,
                 has_view: false,
+                shares_files: false,
                 missing_view_component: None,
                 favorite: false,
                 active: false,
@@ -195,29 +231,37 @@ impl Manager {
             let parsed = entry
                 .manifest
                 .context("找不到安装清单")
-                .and_then(|text| parse_manifest(&id, &card.version, text));
+                .and_then(|text| Cached::read(previous.remove(&id), &id, &card.version, text));
             match parsed {
-                Ok((manifest, text)) => {
-                    let digest = synra_plugin_api::manifest_digest(&text);
-                    card.capabilities = requested(&manifest);
+                Ok(cached) => {
+                    let manifest = &cached.manifest;
+                    card.capabilities = requested(manifest);
+                    card.shares_files = manifest
+                        .share_handlers
+                        .iter()
+                        .any(|handler| handler.kinds.iter().any(|kind| kind == "file"));
                     let view = manifest.runtime.view.as_ref();
                     card.missing_view_component = renderer.missing(view);
                     card.has_view = view.is_some() && card.missing_view_component.is_none();
                     card.favorite = card.has_view && favorites.contains(id.as_str());
                     for cap in &mut card.capabilities {
                         cap.granted = entry.grants.iter().any(|g| {
-                            g.granted && g.capability == cap.name && g.manifest_digest == digest
+                            g.granted
+                                && g.capability == cap.name
+                                && g.manifest_digest == cached.digest
                         });
                     }
                     let lang = renderer.language.code();
                     card.title = manifest.localised_title(lang).to_owned();
                     card.description = manifest.localised_description(lang).map(str::to_owned);
-                    card.publisher = manifest.publisher.id;
+                    card.publisher = manifest.publisher.id.clone();
+                    next.insert(id, cached);
                 }
                 Err(error) => card.failure = Some(error.to_string()),
             }
             installed.push(card);
         }
+        drop(next);
         // SQLite returns ID order. Hold the runtime lock only for membership checks.
         if let Some(runtime) = &self.runtime {
             let set = runtime.lock();

@@ -65,16 +65,27 @@ impl Manager {
         work: &Work,
         current: impl FnOnce() -> bool,
     ) -> Result<CallOutcome> {
-        let mut set = self.runtime.as_ref().context("插件未启动")?.lock();
-        // An event may have discarded the instance while this worker waited for the set.
-        ensure!(current(), "插件页面已关闭");
-        let quota = set.quota(id).context("插件未激活")?;
-        Ok(set.call_traced(
-            id,
-            work,
-            CallBudget::from_quota(&quota),
-            synra_core::reading_millis(now_ms()),
-            Some(TraceId::new()),
-        )?)
+        let runtime = self.runtime.as_ref().context("插件未启动")?;
+        call_guest(runtime, id, work, current)
     }
+}
+
+pub(super) fn call_guest(
+    runtime: &parking_lot::Mutex<synra_core::dispatch::PluginSet>,
+    id: &PluginId,
+    work: &Work,
+    current: impl FnOnce() -> bool,
+) -> Result<CallOutcome> {
+    let set = synra_core::dispatch::PluginSet::ready(runtime, id);
+    // An event may have discarded the instance while this worker waited for the set.
+    ensure!(current(), "插件页面已关闭");
+    let quota = set.quota(id).context("插件未激活")?;
+    Ok(synra_core::dispatch::PluginSet::call_shared(
+        set,
+        id,
+        work,
+        CallBudget::from_quota(&quota),
+        synra_core::reading_millis(now_ms()),
+        Some(TraceId::new()),
+    )?)
 }

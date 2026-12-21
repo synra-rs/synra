@@ -3,7 +3,6 @@
 use std::{collections::VecDeque, time::Duration};
 
 use anyhow::{Context, Result};
-use async_channel::Receiver;
 use synra_core::{
     dial_peer,
     plugin_events::{DeviceEvent, EventReport},
@@ -14,6 +13,26 @@ use synra_protocol::{DeviceId, ErrorCode, PluginId, RequestId, TraceId};
 use synra_store::sqlite::now_ms;
 
 use super::{Host, State};
+use crate::live::outbox::Outbox;
+use parking_lot::Mutex;
+use synra_core::SharedHost;
+
+/// Transport workers own no profile, plugin manager or view state.
+#[derive(Default)]
+pub(in crate::live) struct Outgoing {
+    queue: Outbox,
+    report: Mutex<SendReport>,
+}
+
+impl Outgoing {
+    pub(in crate::live) fn try_send(&self, event: DeviceEvent) -> Result<(), ()> {
+        self.queue.try_send(event)
+    }
+
+    pub(in crate::live) fn close(&self) {
+        self.queue.close();
+    }
+}
 
 /// One transport outcome without guest bytes or business results.
 #[derive(Clone, Debug)]
@@ -38,7 +57,7 @@ impl Host {
     pub fn plugin_events(&self) -> Result<(SendReport, EventReport)> {
         let live = self.running.lock();
         let state = &live.as_ref().context("宿主已停止")?.state;
-        let sends = state.send_report.lock().clone();
+        let sends = state.outgoing.report.lock().clone();
         Ok((sends, state.events.report()))
     }
 }
@@ -96,19 +115,16 @@ impl State {
     }
 }
 
-pub(in crate::live) fn send_events(state: &State, outgoing: &Receiver<DeviceEvent>) {
-    while let Ok(event) = outgoing.recv_blocking() {
-        if state.stop.is_cancelled() {
-            break;
-        }
+pub(in crate::live) fn send_events(outgoing: &Outgoing, kernel: &SharedHost) {
+    while let Some((event, _lease)) = outgoing.queue.next() {
         let decision = SendDecision {
             request: event.request_id(),
             trace: event.trace_id(),
             plugin: event.plugin().clone(),
             target: event.target(),
-            admission: exchange(state, event),
+            admission: exchange(kernel, event),
         };
-        let mut report = state.send_report.lock();
+        let mut report = outgoing.report.lock();
         match decision.admission {
             Ok(()) => report.admitted = report.admitted.saturating_add(1),
             Err(_) => report.failed = report.failed.saturating_add(1),
@@ -120,11 +136,11 @@ pub(in crate::live) fn send_events(state: &State, outgoing: &Receiver<DeviceEven
     }
 }
 
-fn exchange(state: &State, event: DeviceEvent) -> Result<(), ErrorCode> {
+fn exchange(host: &SharedHost, event: DeviceEvent) -> Result<(), ErrorCode> {
     let target = event.target();
     let left = event.time_left().map_err(|e| e.code)?;
     let (config, mut flags, address) = {
-        let kernel = state.kernel.lock();
+        let kernel = host.lock();
         let address = kernel
             .recent_address(target, now_ms())
             .ok_or(ErrorCode::DeviceOffline)?;
@@ -136,6 +152,6 @@ fn exchange(state: &State, event: DeviceEvent) -> Result<(), ErrorCode> {
         .map_err(|_| ErrorCode::TransportNotOpen)?
         .into_link();
     event.send(&mut link).map_err(|error| error.code)?;
-    state.kernel.lock().count_sent();
+    host.lock().count_sent();
     Ok(())
 }

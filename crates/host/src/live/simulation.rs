@@ -3,8 +3,9 @@
 mod pointer;
 pub use pointer::{PointerEvent, PointerProbe};
 
-use super::{Arc, AtomicBool, Host, Mutex, Ordering, State};
+use super::{Arc, AtomicBool, Host, Mutex, State};
 use anyhow::{Context, Result};
+use std::sync::atomic::Ordering;
 use synra_plugin_host::CallError;
 
 #[cfg(test)]

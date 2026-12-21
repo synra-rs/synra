@@ -75,13 +75,14 @@ pub(super) fn copy(target: &super::foreground::Window) -> bool {
 /// formats. Reopen and compare the bounded text before sending any keys.
 pub(super) fn paste(send: Box<dyn FnOnce(&str) -> bool + Send>) -> super::Effect {
     use clipboard_win::{Clipboard, formats, raw};
-    super::Effect::Apply(Box::new(move |text| {
+    use synra_core::plugin_events::ActionOutcome;
+    super::Effect::Paste(Box::new(move |text| {
         if clipboard_win::set_clipboard_string(text).is_err() {
-            return false;
+            return ActionOutcome::Failed;
         }
         let sequence = {
             let Ok(_lock) = Clipboard::new_attempts(10) else {
-                return false;
+                return ActionOutcome::ClipboardOnly;
             };
             if raw::size(formats::CF_UNICODETEXT).is_none_or(|n| n.get() > 4096)
                 || clipboard_win::get::<String, _>(formats::Unicode)
@@ -89,11 +90,15 @@ pub(super) fn paste(send: Box<dyn FnOnce(&str) -> bool + Send>) -> super::Effect
                     .as_deref()
                     != Some(text)
             {
-                return false;
+                return ActionOutcome::ClipboardOnly;
             }
             raw::seq_num()
         };
-        sequence.is_some() && sequence == raw::seq_num() && send("Ctrl+V")
+        if sequence.is_some() && sequence == raw::seq_num() && send("Ctrl+V") {
+            ActionOutcome::PasteSent
+        } else {
+            ActionOutcome::ClipboardOnly
+        }
     }))
 }
 

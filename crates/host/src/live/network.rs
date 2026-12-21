@@ -1,3 +1,5 @@
+mod sightings;
+
 use std::{
     sync::Arc,
     thread::{Builder, JoinHandle},
@@ -23,7 +25,7 @@ pub(super) fn platform(kind: PlatformKind) -> &'static str {
 }
 
 pub(super) fn discover(state: Arc<State>) {
-    let writer = state.clone();
+    let mut sightings = sightings::Sightings::default();
     let clock = state.clone();
     worker::run_recording(
         &state.discovery,
@@ -31,8 +33,9 @@ pub(super) fn discover(state: Arc<State>) {
         &state.scan.deadline,
         &state.stop,
         move || clock.discovery_tick(),
-        move |candidates| {
-            let db = writer.db.lock();
+        |candidates| {
+            let now = now_ms();
+            let mut changed = false;
             for candidate in candidates {
                 let row = Seen {
                     device_id: candidate.device_id.to_string(),
@@ -41,18 +44,37 @@ pub(super) fn discover(state: Arc<State>) {
                     seen_at_ms: candidate.last_seen_ms,
                     source: candidate.address.to_string(),
                 };
-                if db.record_seen_device(&row).is_err() {
-                    writer.report(Event::DiscoveryStore);
+                let online = state
+                    .kernel
+                    .lock()
+                    .recent_address(candidate.device_id, now)
+                    .is_some();
+                if let Some(to_store) = sightings.observe(row, online) {
+                    changed = true;
+                    if state.db.lock().record_seen_device(&to_store).is_err() {
+                        sightings.retry(&to_store);
+                        state.report(Event::DiscoveryStore);
+                    }
                 }
             }
-            drop(db);
-            writer.invalidate();
+            if changed {
+                state.invalidate();
+            }
         },
     );
     let _ = state.discovery.lock().goodbye(now_ms());
+    for row in sightings.pending() {
+        if state.db.lock().record_seen_device(&row).is_err() {
+            state.report(Event::DiscoveryStore);
+        }
+    }
 }
 
-const MAX_CONNECTIONS: usize = 4;
+// The input receiver permits one live session. Pending file decisions also
+// hold a socket. Reserve space for a short control exchange at full load.
+const INPUT_SESSIONS: usize = 1;
+const CONTROL_RESERVE: usize = 1;
+const MAX_CONNECTIONS: usize = super::transfers::MAX_INCOMING + INPUT_SESSIONS + CONTROL_RESERVE;
 
 struct Connection {
     stop: Cancellation,

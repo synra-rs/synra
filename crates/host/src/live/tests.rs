@@ -14,6 +14,7 @@ mod transfers;
 
 use super::*;
 use crate::{DeviceId, Pairing, PairingAction::*};
+use std::sync::atomic::Ordering;
 
 const LIMIT: Duration = Duration::from_secs(5);
 

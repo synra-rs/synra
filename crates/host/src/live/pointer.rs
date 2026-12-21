@@ -24,6 +24,9 @@ pub enum PointerAction {
 struct ReceiverPolicy {
     state: Weak<State>,
     permission: Capability,
+    // Grant rows are immutable for one authority revision. Never cache pairing,
+    // enabled/trusted state, active membership or the result of a failed check.
+    verified: parking_lot::Mutex<Option<(PluginId, i64)>>,
 }
 
 impl ReceiverPolicy {
@@ -36,21 +39,33 @@ impl ReceiverPolicy {
                 .is_some_and(|row| !row.blocked),
             "device not paired"
         );
-        let auth = db
-            .plugin_ui_snapshot(plugin.as_str())?
+        let current = db
+            .plugin_authority(plugin.as_str())?
             .context("unknown plugin")?;
+        ensure!(current.permits_ui(), "pointer permission required");
+        let mut verified = self.verified.lock();
+        let revision = current.revision;
+        if !verified
+            .as_ref()
+            .is_some_and(|(id, rev)| id == plugin && *rev == revision)
+        {
+            let auth = db
+                .plugin_ui_snapshot(plugin.as_str())?
+                .context("unknown plugin")?;
+            ensure!(
+                auth.authority == current && permits(&auth.grants, &self.permission),
+                "pointer permission required"
+            );
+            *verified = Some((plugin.clone(), revision));
+        }
+        drop(verified);
         drop(db);
-        let revision = auth.authority.revision;
         ensure!(
-            auth.authority.enabled
-                && auth.authority.trusted
-                && permits(&auth.grants, &self.permission),
-            "pointer permission required"
-        );
-        ensure!(
-            state.library.lock().installed.iter().any(|card| {
-                card.active && card.key.id == *plugin && card.key.revision == revision
-            }),
+            state
+                .library
+                .lock()
+                .find_by_id(plugin.as_str())
+                .is_some_and(|card| card.active && card.key.revision == revision),
             "plugin inactive"
         );
         Ok(revision)
@@ -84,8 +99,9 @@ impl State {
         let policy = ReceiverPolicy {
             state: Arc::downgrade(self),
             permission: Capability::parse("platform:control-pointer")?,
+            verified: parking_lot::Mutex::default(),
         };
-        let wake = self.dirty.clone();
+        let wake = self.signals.progress();
         let receiver = Receiver::new(
             Arc::new(policy),
             factory,

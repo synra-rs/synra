@@ -7,7 +7,9 @@ use futures_lite::future::{block_on, or};
 use synra_core::plugin_events::EVENT_TTL;
 use synra_protocol::ErrorCode;
 
-use super::{Arc, DeviceId, Event, Ordering, Receiver, Snapshot, State};
+use super::{Arc, DeviceId, Event, Receiver, Snapshot, State};
+#[cfg(test)]
+use std::sync::atomic::Ordering;
 
 #[derive(Default)]
 pub(super) struct DeviceNotices {
@@ -121,7 +123,7 @@ impl DeviceNotices {
             if state.stop.is_cancelled() {
                 return false;
             }
-            if state.devices_dirty.load(Ordering::Acquire) {
+            if state.signals.pending() {
                 // Read the authoritative state before deciding whether to retry.
                 return changes.recv_blocking().is_ok();
             }

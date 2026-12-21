@@ -68,25 +68,23 @@ impl Host {
         }
         .context("无法启动设备发现")?;
 
-        let (dirty, changes) = async_channel::bounded(1);
-        let wake = dirty.clone();
-        let devices_dirty = Arc::new(AtomicBool::new(false));
-        let pairing_dirty = devices_dirty.clone();
-        kernel.pairing().set_sink(Arc::new(move || {
-            pairing_dirty.store(true, Ordering::Release);
-            let _ = wake.try_send(());
-        }));
+        let (signals, changes) = signals::Signals::channel();
+        let pairing = signals.clone();
+        kernel
+            .pairing()
+            .set_sink(Arc::new(move || pairing.invalidate()));
         let db = Arc::new(Mutex::new(db));
         let events = synra_core::plugin_events::EventService::new(db.clone());
         let (granted, actions) = async_channel::bounded(8);
-        let (outgoing, deliveries) = async_channel::bounded(16);
         let journal = Journal::new();
         journal.record(Event::Started);
         if let Some(event) = recovery.event() {
             journal.record(event);
         }
         let (commands, requests) = async_channel::bounded(8);
+        let (gestures, samples) = plugins::Gestures::new();
         let state = Arc::new(State {
+            gestures,
             plugin_commands: commands.downgrade(),
             plugins_paused: recovery.plugins_paused(),
             appearance: appearance.clone(),
@@ -97,8 +95,7 @@ impl Host {
             kernel: shared(kernel),
             db,
             events,
-            outgoing,
-            send_report: Mutex::default(),
+            outgoing: Arc::default(),
             outbound_workers: Mutex::default(),
             attachments: Mutex::default(),
             approval: approval::Desk::new(network, &rows),
@@ -110,10 +107,9 @@ impl Host {
             discovery: Arc::new(Mutex::new(discovery)),
             scan: scan::Scan::default(),
             stop,
-            transfers: transfers::Desk::new(dirty.clone(), alerts),
+            transfers: transfers::Desk::new(signals.progress(), alerts),
             library: Mutex::default(),
-            devices_dirty,
-            dirty,
+            signals,
             notice: Mutex::new(None),
             _lease: lease,
         });
@@ -138,12 +134,17 @@ impl Host {
         })?;
         running.spawn("listener", move |state| network::listen(&state, incoming))?;
         running.spawn("discovery", network::discover)?;
+        running.spawn("gestures", move |state| state.gestures.run(&samples))?;
         running.spawn("plugins", move |state| plugins::run(&state, &requests))?;
         #[cfg(test)]
         tests::before_last_worker(tcp, &running)?;
-        running.spawn("event-sender", move |state| {
-            plugins::send_events(&state, &deliveries)
-        })?;
+        for name in outbox::WORKERS {
+            let outgoing = running.state.outgoing.clone();
+            let kernel = running.state.kernel.clone();
+            running
+                .workers
+                .spawn(name, move || plugins::send_events(&outgoing, &kernel))?;
+        }
         Ok(Self {
             running: Mutex::new(Some(running)),
             #[cfg(feature = "registry")]

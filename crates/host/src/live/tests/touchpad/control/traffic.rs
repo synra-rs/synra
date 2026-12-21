@@ -11,6 +11,38 @@ const BLOCK: u32 = 64 * 1024;
 const BLOCKS: u32 = 256;
 const SIZE: u64 = BLOCK as u64 * BLOCKS as u64;
 
+#[test]
+#[ignore = "requires scripts/touchpad.ps1"]
+fn control_handshake_during_pointer_and_full_inbox() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (a, b) = hosts(&dir)?;
+    let (key, events) = sender(&a, &b)?;
+    let page = propose(&a, &b, &key)?;
+    let link = activate(&page, &b, &events)?;
+    let target = b.snapshot().local_id;
+    let path = dir.path().join("pending.txt");
+    fs::write(&path, b"hold until declined")?;
+    thread::scope(|scope| -> Result<()> {
+        for _ in 0..crate::live::transfers::MAX_INCOMING {
+            scope.spawn(|| Traffic::default().send(&a, target, &path).is_err());
+        }
+        let snapshot = wait(&b, |s| {
+            s.transfers
+                .iter()
+                .filter(|t| t.status == TransferState::Pending)
+                .count()
+                == crate::live::transfers::MAX_INCOMING
+        });
+        assert_eq!(link.renew(), PointerPhase::Active);
+        let control = a.fixture_link(target);
+        for row in snapshot.transfers.iter() {
+            b.transfer(TransferAction::Decline(row.id))?;
+        }
+        assert_eq!(control?.peer(), target);
+        Ok(())
+    })
+}
+
 #[derive(Default)]
 pub(super) struct Traffic(AtomicU64);
 

@@ -162,7 +162,7 @@ impl Manager {
             }
             next.revision += 1;
             *state.library.lock() = library;
-            let _ = state.dirty.try_send(());
+            state.signals.refresh();
         } else {
             super::publish(state, self.catalog(state.renderer()));
         }

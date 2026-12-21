@@ -10,12 +10,14 @@ mod locale;
 pub use locale::{Language, Locale, StartupPreferences};
 mod name;
 mod network;
+mod outbox;
 pub(crate) mod plugins;
 mod pointer;
 mod profile;
 mod projection;
 mod recovery;
 mod scan;
+mod signals;
 pub use recovery::Recovery;
 #[cfg(any(test, feature = "test-peer"))]
 mod simulation;
@@ -32,10 +34,7 @@ mod workers;
 use std::{
     fs::File,
     path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, atomic::AtomicBool},
     time::{Duration, Instant},
 };
 
@@ -90,6 +89,7 @@ struct Running {
 
 struct State {
     plugins_paused: bool,
+    gestures: plugins::Gestures,
     plugin_commands: async_channel::WeakSender<plugins::Command>,
     compiler: Mutex<Option<synra_plugin_host::Backend>>,
     appearance: Arc<Appearance>,
@@ -100,8 +100,7 @@ struct State {
     kernel: SharedHost,
     db: Arc<Mutex<SynraDb>>,
     events: Arc<synra_core::plugin_events::EventService>,
-    outgoing: async_channel::Sender<synra_core::plugin_events::DeviceEvent>,
-    send_report: Mutex<plugins::SendReport>,
+    outgoing: Arc<plugins::Outgoing>,
     outbound_workers: Mutex<Workers>,
     attachments: Mutex<attachments::Ledger>,
     approval: approval::Desk,
@@ -112,8 +111,7 @@ struct State {
     discovery: Arc<Mutex<DiscoveryService>>,
     scan: scan::Scan,
     stop: Cancellation,
-    dirty: async_channel::Sender<()>,
-    devices_dirty: Arc<AtomicBool>,
+    signals: signals::Signals,
     transfers: transfers::Desk,
     library: Mutex<Arc<plugins::PluginLibrary>>,
     notice: Mutex<Option<Event>>,
@@ -123,8 +121,7 @@ struct State {
 
 impl State {
     fn invalidate(&self) {
-        self.devices_dirty.store(true, Ordering::Release);
-        let _ = self.dirty.try_send(());
+        self.signals.invalidate();
     }
 
     fn report(&self, event: Event) {
@@ -135,6 +132,10 @@ impl State {
 }
 
 impl Host {
+    pub fn diagnostics(&self) -> Journal {
+        self.journal.clone()
+    }
+
     pub fn snapshot(&self) -> Arc<Snapshot> {
         self.hub.lock().current.clone()
     }
@@ -197,10 +198,11 @@ impl Running {
         self.state.stop_pointer();
         self.state.events.stop();
         self.state.outgoing.close();
+        self.state.gestures.close();
         self.state.granted.close();
         self.commands.close();
         self.state.transfers.interrupt(None);
-        self.state.dirty.close();
+        self.state.signals.close();
         let desk = self.state.kernel.lock().pairing();
         desk.reset();
     }

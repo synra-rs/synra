@@ -6,8 +6,6 @@ use std::{collections::VecDeque, sync::Arc, time::Instant};
 use async_channel::{Receiver, Sender};
 use parking_lot::Mutex;
 
-use super::Host;
-
 pub const CAPACITY: usize = 512;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +53,9 @@ pub enum Event {
     AuditLost,
     PluginRead,
     PluginChanged,
+    PluginInstalled,
+    PluginReactivated,
+    PluginActivationFailed,
     PluginFailed,
     PluginReply,
     ClipboardWritten,
@@ -168,6 +169,13 @@ impl Event {
             ),
             Self::PluginRead => (Error, "无法读取插件列表", "检查插件目录后刷新。"),
             Self::PluginChanged => (Info, "已处理插件管理操作", "可在插件页核对最新状态。"),
+            Self::PluginInstalled => (Info, "已安装插件更新", "插件当前未运行。"),
+            Self::PluginReactivated => (Info, "插件已更新并重新激活", "新版本正在运行。"),
+            Self::PluginActivationFailed => (
+                Error,
+                "插件已更新但激活失败",
+                "请到插件页查看原因并重试激活。",
+            ),
             Self::PluginFailed => (
                 Error,
                 "插件管理操作失败",
@@ -280,12 +288,6 @@ impl Journal {
         let entries = &history.entries;
         let start = entries.partition_point(|entry| entry.id <= id);
         entries.range(start..).copied().collect()
-    }
-}
-
-impl Host {
-    pub fn diagnostics(&self) -> Journal {
-        self.journal.clone()
     }
 }
 

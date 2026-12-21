@@ -52,6 +52,7 @@ pub struct ActionReview {
 }
 
 enum Effect {
+    Paste(Box<dyn FnOnce(&str) -> synra_core::plugin_events::ActionOutcome + Send>),
     Apply(Box<dyn FnOnce(&str) -> bool + Send>),
     #[cfg_attr(
         not(any(windows, test, feature = "test-peer")),
@@ -244,7 +245,7 @@ impl State {
             },
         });
         drop(slot);
-        let _ = self.dirty.try_send(());
+        self.signals.refresh();
         Ok(serde_json::json!({"approval":id}).to_string())
     }
 }

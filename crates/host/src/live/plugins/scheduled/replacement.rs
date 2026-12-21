@@ -7,6 +7,29 @@ use synra_store::{PluginUpdateCheck, sqlite::now_ms};
 use super::super::Manager;
 use super::{PluginKey, State, UpdatePolicy, packages};
 
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::live::plugins) enum Installation {
+    Inactive,
+    Running,
+    ActivationFailed(String),
+}
+
+impl Installation {
+    // A committed upgrade must never be retried as a failed download.
+    pub(in crate::live::plugins) fn report(self, journal: &crate::live::Journal) -> Result<()> {
+        use crate::live::Event;
+        match self {
+            Self::Inactive => journal.record(Event::PluginInstalled),
+            Self::Running => journal.record(Event::PluginReactivated),
+            Self::ActivationFailed(message) => {
+                journal.record(Event::PluginActivationFailed);
+                anyhow::bail!("已安装新版本，激活失败：{message}");
+            }
+        }
+        Ok(())
+    }
+}
+
 pub(in crate::live) struct Replacement {
     pub(super) key: PluginKey,
     pub(super) check: PluginUpdateCheck,
@@ -46,7 +69,7 @@ impl Manager {
         &mut self,
         state: &Arc<State>,
         update: Replacement,
-    ) -> Result<()> {
+    ) -> Result<Installation> {
         update.validate(self, state)?;
         let policy = update.policy;
         let check = update.check.clone();
@@ -62,7 +85,7 @@ impl Manager {
         result
     }
 
-    fn switch_version(&mut self, state: &Arc<State>, update: Replacement) -> Result<()> {
+    fn switch_version(&mut self, state: &Arc<State>, update: Replacement) -> Result<Installation> {
         let id = update.key.id.clone();
         let active = if let Some(runtime) = self.runtime.clone() {
             let mut set = runtime.lock();
@@ -92,16 +115,51 @@ impl Manager {
         if result.is_ok() {
             self.failures.remove(&id);
         }
-        if active
-            && !state.stop.is_cancelled()
-            && self
-                .db
-                .plugin_authority(id.as_str())?
-                .is_some_and(|a| a.enabled && a.trusted)
-            && let Err(error) = self.activate(state, &id)
-        {
-            self.failures.insert(id, error.to_string());
-        }
-        result.map(drop)
+        let restored = (|| -> Result<Installation> {
+            if !active
+                || state.stop.is_cancelled()
+                || !self
+                    .db
+                    .plugin_authority(id.as_str())?
+                    .is_some_and(|a| a.enabled && a.trusted)
+            {
+                return Ok(Installation::Inactive);
+            }
+            self.activate(state, &id)?;
+            Ok(Installation::Running)
+        })()
+        .unwrap_or_else(|error| {
+            let message = error.to_string();
+            self.failures.insert(id, message.clone());
+            Installation::ActivationFailed(message)
+        });
+        result.map(|_| restored)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Installation;
+    use crate::live::{Event, Journal};
+
+    #[test]
+    fn an_installed_update_reports_the_actual_runtime_outcome() {
+        let journal = Journal::new();
+        Installation::Inactive.report(&journal).unwrap();
+        Installation::Running.report(&journal).unwrap();
+        assert!(
+            Installation::ActivationFailed("fixture".into())
+                .report(&journal)
+                .is_err()
+        );
+        let events: Vec<_> = journal.after(0).iter().map(|e| e.event).collect();
+        assert_eq!(
+            events,
+            [
+                Event::PluginInstalled,
+                Event::PluginReactivated,
+                Event::PluginActivationFailed
+            ]
+        );
     }
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::live::Host;
 
 #[test]
 fn slow_readers_receive_one_signal_and_can_detect_eviction() {

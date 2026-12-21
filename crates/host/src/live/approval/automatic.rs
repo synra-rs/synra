@@ -1,5 +1,5 @@
-//! The guest holds the plugin set lock. Resolve on a separate worker so Core
-//! can recheck the live instance and grants without reentering that lock.
+//! A guest can still be executing when it requests a system action. Resolve
+//! on a separate worker so Core can recheck the live instance and grants.
 use super::{ActionApproval, CallError, Effect, ReviewAction, State, content};
 use crate::live::Event;
 use std::{
@@ -105,6 +105,22 @@ pub(in crate::live) fn run(state: &State, jobs: async_channel::Receiver<Granted>
                     }
                 } else {
                     let _ = job.ticket.resolve(true, |_| false);
+                }
+                continue;
+            }
+            Effect::Paste(paste) if job.action == ReviewAction::WriteClipboard => {
+                let outcome = job.ticket.resolve_paste(|| {
+                    if state.stop.is_cancelled() || Instant::now() >= job.deadline {
+                        ActionOutcome::Failed
+                    } else {
+                        paste(&job.text)
+                    }
+                });
+                if matches!(
+                    outcome,
+                    Ok(ActionOutcome::PasteSent | ActionOutcome::ClipboardOnly)
+                ) {
+                    state.report(Event::ClipboardWritten);
                 }
                 continue;
             }

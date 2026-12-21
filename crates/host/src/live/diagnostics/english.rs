@@ -131,6 +131,15 @@ impl Event {
                 "Plugin operation complete",
                 "Check the current status in Plugins.",
             ),
+            Self::PluginInstalled => ("Plugin update installed", "The plugin is not running."),
+            Self::PluginReactivated => (
+                "Plugin updated and reactivated",
+                "The new version is running.",
+            ),
+            Self::PluginActivationFailed => (
+                "Plugin updated but activation failed",
+                "Check the error in Plugins and retry activation.",
+            ),
             Self::PluginFailed => (
                 "Plugin operation failed",
                 "Check the source, permissions and status in Plugins.",

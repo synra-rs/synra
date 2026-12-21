@@ -1,10 +1,10 @@
 //! At most one outstanding call per capture. The queue lives on the capture side,
 //! never in the view tree. Cancellation closes the reader even if Wasm is busy.
-use super::{Command, Control, GestureConnection, import};
-use crate::live::plugins::Manager;
+use super::{Control, GestureConnection, import};
+use crate::live::plugins::invoke;
 use crate::surface::{Capture, Change, Contact, Geometry, Reader, Reason, Stop};
 use anyhow::{Context, Result, ensure};
-use async_channel::{Sender, WeakSender};
+use async_channel::Sender;
 use parking_lot::Mutex;
 use std::sync::Arc;
 use synra_plugin_api::gestures::Batch;
@@ -17,11 +17,13 @@ pub(crate) struct Delivery {
 }
 
 impl Delivery {
-    pub(in crate::live::plugins) fn run(self, manager: &Manager) {
+    pub(in crate::live::plugins) fn run(self, runtime: &Mutex<synra_core::dispatch::PluginSet>) {
         let c = &self.control;
         let start = c.timing.get().map(|t| (t, t.now()));
         let result = import::sample(c, || {
-            manager.call_guest(&c.key.id, &Work::Gestures(self.batch), || c.current())
+            invoke::call_guest(runtime, &c.key.id, &Work::Gestures(self.batch), || {
+                c.current()
+            })
         })
         .and_then(|outcome| match outcome {
             CallOutcome::HoldUntil(deadline) if c.current() => Ok(deadline),
@@ -39,7 +41,6 @@ impl Delivery {
 
 pub struct GesturePad {
     control: Arc<Control>,
-    commands: WeakSender<Command>,
     capture: Mutex<Capture>,
     reader: Mutex<Option<Reader>>,
     stop: Stop,
@@ -66,7 +67,6 @@ impl GestureConnection {
         );
         Ok(GesturePad {
             control: c.clone(),
-            commands: self.commands.clone(),
             capture: Mutex::new(capture),
             reader: Mutex::new(Some(reader)),
             stop,
@@ -113,15 +113,15 @@ impl GesturePad {
         }
         let last = batch.samples().last().context("缺少触摸数据")?.id;
         let (reply, wait) = async_channel::bounded(1);
-        self.commands
+        c.state
             .upgrade()
             .context("插件已停止")?
-            .try_send(Command::Samples(Delivery {
+            .gestures
+            .submit(Delivery {
                 control: c.clone(),
                 batch,
                 reply,
-            }))
-            .map_err(|_| anyhow::anyhow!("插件服务忙"))?;
+            })?;
         let deadline = wait.recv().await.context("插件已停止")??;
         ensure!(c.current(), "触摸区域已关闭");
         self.capture.lock().arm(last, deadline);

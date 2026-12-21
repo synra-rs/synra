@@ -5,7 +5,7 @@ mod import;
 mod policy;
 mod timing;
 
-use super::{Command, PluginKey, PluginPage, Signal};
+use super::{PluginKey, PluginPage, Signal};
 use crate::{
     DeviceId, PointerPhase, SessionId,
     live::State,
@@ -13,7 +13,6 @@ use crate::{
     view::Component,
 };
 use anyhow::{Context, Result, ensure};
-use async_channel::WeakSender;
 use serde_json::{Value, json};
 use std::sync::{
     Arc, OnceLock, Weak,
@@ -109,7 +108,6 @@ impl Signal {
 /// the pairing name and the full ID before the user decides to connect.
 pub struct GestureOffer {
     control: Arc<Control>,
-    commands: WeakSender<Command>,
     binding: Binding,
 }
 
@@ -138,7 +136,6 @@ impl PluginPage {
             .context("请重新请求控制")?;
         Ok(GestureOffer {
             control,
-            commands: self.commands.clone(),
             binding: Binding {
                 publication: ticket.0,
                 node,
@@ -171,10 +168,7 @@ impl GestureOffer {
             "触摸区域已失效"
         );
         ensure!(c.binding.set(self.binding.clone()).is_ok(), "已经发起控制");
-        let connection = GestureConnection {
-            control: c.clone(),
-            commands: self.commands.clone(),
-        };
+        let connection = GestureConnection { control: c.clone() };
         let state = c.state.upgrade().context("宿主已退出")?;
         policy::candidate(&state, &c.key, c.target)?;
         let opened = c.send(&json!({"op":"open","target":c.target}))?;
@@ -187,7 +181,6 @@ impl GestureOffer {
 /// A foreground owner renews the lease. A suspended or dropped owner cannot restart it.
 pub struct GestureConnection {
     control: Arc<Control>,
-    commands: WeakSender<Command>,
 }
 
 impl GestureConnection {

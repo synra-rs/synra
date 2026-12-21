@@ -19,6 +19,8 @@ use crate::{DeviceId, RequestId};
 pub(super) use desk::Desk;
 pub(super) use receive::name as file_name;
 
+pub(super) const MAX_INCOMING: usize = 3;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransferState {
     Pending,

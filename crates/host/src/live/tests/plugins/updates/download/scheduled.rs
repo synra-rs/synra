@@ -69,6 +69,12 @@ fn an_active_trusted_component_migrates_and_keeps_its_registry_source() -> Resul
     let after = card(&host, |p| p.version == "1.2.0");
     assert_ne!(before.key, after.key);
     assert!(after.active && after.approved && after.enabled);
+    assert!(
+        host.diagnostics()
+            .after(0)
+            .iter()
+            .any(|row| row.event == crate::live::Event::PluginReactivated)
+    );
     assert_eq!(after.source.as_deref(), server.sources.text());
     assert!(host.snapshot().plugins.review.is_none());
     Ok(())

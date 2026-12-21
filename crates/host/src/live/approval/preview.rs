@@ -56,11 +56,11 @@ impl Host {
             let review = request.review.clone();
             slot.pending = Some(request);
             drop(slot);
-            let _ = state.dirty.try_send(());
+            state.signals.refresh();
             return Ok(review);
         }
         drop(slot);
-        let _ = state.dirty.try_send(());
+        state.signals.refresh();
         if current && valid {
             state.report(crate::live::Event::SelectionUnavailable);
         }
