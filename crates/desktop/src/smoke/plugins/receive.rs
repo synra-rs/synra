@@ -1,4 +1,4 @@
-//! Reverse direction. The receiving window must offer review as a separate action.
+//! In the reverse direction, only an explicit acceptance can install and enable.
 use super::*;
 use std::{
     sync::Arc,
@@ -23,13 +23,9 @@ fn send(peer: &Host, target: DeviceId) -> Result<()> {
     };
     peer.manage_plugin(Review(plugin_fixture(dir.path(), ID, "1.0.0", &[])?))?;
     let review = wait(|library| library.review.is_some())?;
-    peer.manage_plugin(Install(review.review.as_ref().unwrap().request))?;
-    let installed = wait(|library| !library.installed.is_empty())?;
-    peer.manage_plugin(Consent(installed.installed[0].key.clone(), vec![]))?;
-    let approved = wait(|library| library.installed[0].approved)?;
-    peer.manage_plugin(Enable(approved.installed[0].key.clone()))?;
-    let running = wait(|library| library.installed[0].active)?;
-    peer.plan_sync_to(running.installed[0].key.clone(), target)?
+    peer.manage_plugin(InstallAndEnable(review.review.as_ref().unwrap().request))?;
+    let running = wait(|library| library.find_by_id(ID).is_some_and(|card| card.active))?;
+    peer.plan_sync_to(running.find_by_id(ID).unwrap().key.clone(), target)?
         .confirm()
         .map_err(Into::into)
 }
@@ -54,33 +50,36 @@ pub(super) async fn run(
             .unwrap()
             .transfers
             .iter()
-            .any(|t| t.is_plugin() && t.status == state)
+            .any(|t| t.is_plugin() && t.file_name.contains(ID) && t.status == state)
     };
     until(view, cx, "plugin request", |v| {
         has(v, TransferState::Pending)
     })
     .await?;
     draw(cx, "sync-incoming.png")?;
+    ensure!(view.read_with(cx, |v, _| {
+        v.live
+            .snapshot
+            .as_ref()
+            .unwrap()
+            .plugins
+            .find_by_id(ID)
+            .is_none()
+    })?);
     click(cx, 2)?;
     until(view, cx, "plugin received", |v| {
         has(v, TransferState::Received)
     })
     .await?;
     sent.await?;
+    ready(view, cx, "activate received plugin", |p| {
+        p.review.is_none()
+            && p.find_by_id(ID)
+                .is_some_and(|card| card.approved && card.enabled && card.active)
+    })
+    .await?;
     draw(cx, "sync-received.png")?;
-    click(cx, 1)?;
-    ready(view, cx, "received package review", |p| {
-        p.review.as_ref().is_some_and(|r| r.id.as_str() == ID)
-    })
-    .await?;
-    draw(cx, "sync-review.png")?;
-    click(cx, 1)?;
-    ready(view, cx, "cancel review", |p| {
-        p.review.is_none() && p.installed.len() == 1
-    })
-    .await?;
-    println!(
-        "OK: incoming plugin, explicit acceptance, review from history, cancel before install"
-    );
+    key(cx, "ctrl-3")?;
+    println!("OK: incoming plugin installed and enabled only after explicit acceptance");
     Ok(())
 }

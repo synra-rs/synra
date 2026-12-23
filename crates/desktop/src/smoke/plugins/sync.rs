@@ -83,9 +83,8 @@ pub(super) async fn run(
     ensure!(
         peer.snapshot()
             .plugins
-            .installed
-            .iter()
-            .any(|card| card.active)
+            .find_by_id(activation::ID)
+            .is_some_and(|card| card.approved && card.enabled && card.active)
     );
     draw(cx, "sync-receipt.png")?;
     println!("OK: keyboard target selection, cancellation, confirmed receipt and activation");

@@ -6,6 +6,7 @@ use synra_host::{PluginLibrary, storage_fixture};
 
 use super::{Workspace, pairing::until};
 use crate::workspace::Page;
+mod activation;
 mod audit;
 mod changes;
 use changes::{Change, Decision};
@@ -134,108 +135,14 @@ pub(super) async fn run(
     let root = dir.path().to_owned();
     let file = cx
         .background_executor()
-        .spawn(async move { storage_fixture(&root, "@acme/activation-check") })
+        .spawn(async move { storage_fixture(&root, activation::ID) })
         .await?;
     let artifact = std::fs::read(&file)?;
-    view.update(cx, |v, _, cx| v.review_plugin(file, cx))?;
-    ready(view, cx, "package review", |p| p.review.is_some()).await?;
-    draw(cx, "review.png")?;
-    key(cx, "enter")?;
-    ensure!(view.read_with(cx, |v, _| {
-        !v.plugins.busy()
-            && v.live
-                .snapshot
-                .as_ref()
-                .unwrap()
-                .plugins
-                .installed
-                .is_empty()
-    })?);
-    click(cx, 2)?;
-    ready(view, cx, "installed without consent", |p| {
-        p.review.is_none()
-            && p.installed
-                .first()
-                .is_some_and(|c| !c.approved && !c.enabled)
-    })
-    .await?;
-    let pending = view.read_with(cx, |v, _| {
-        v.live.snapshot.as_ref().unwrap().plugins.installed[0]
-            .key
-            .clone()
-    })?;
-    home::step(
-        view,
-        Guide::Review(pending),
-        "home-review.png",
-        cx,
-        &draw,
-        &click,
-        &key,
-    )?;
-    draw(cx, "installed.png")?;
-    click(cx, 2)?;
-    ensure!(
-        view.read_with(cx, |v, _| v.plugins.draft.is_some())?,
-        "open consent editor"
-    );
-    click(cx, 1)?;
-    ensure!(
-        view.read_with(cx, |v, _| v
-            .plugins
-            .draft
-            .as_ref()
-            .is_some_and(|(_, g)| g.contains("storage:local:write")))?,
-        "toggle"
-    );
-    draw(cx, "consent.png")?;
-    click(cx, 3)?;
-    ready(view, cx, "save consent", |p| {
-        p.installed
-            .first()
-            .is_some_and(|c| c.approved && !c.enabled && c.capabilities[0].granted)
-    })
-    .await?;
-    home::step(
-        view,
-        Guide::Manage,
-        "home-manage.png",
-        cx,
-        &draw,
-        &click,
-        &key,
-    )?;
-    draw(cx, "approved.png")?;
-    click(cx, 4)?;
-    ensure!(view.read_with(cx, |v, _| matches!(
-        v.plugins.confirm,
-        Some(synra_host::PluginAction::Enable(_))
-    ))?);
-    draw(cx, "enable-confirm.png")?;
-    key(cx, "escape")?;
-    ensure!(view.read_with(cx, |v, _| v.plugins.confirm.is_none() && !v.plugins.busy())?);
-    click(cx, 4)?;
-    click(cx, 2)?;
-    ready(view, cx, "Wasm activation", |p| {
-        p.installed.first().is_some_and(|c| c.active)
-    })
-    .await?;
-    draw(cx, "active.png")?;
+    activation::run(view, file, cx, &draw, &click, &key).await?;
     sync::run(view, peer, cx, &draw, &click, &key).await?;
-    receive::run(view, peer.clone(), cx, &draw, &click, &key).await?;
-    click(cx, 2)?;
-    ensure!(
-        view.read_with(cx, |v, _| v.plugins.confirm.is_some())?,
-        "revoke prompt"
-    );
-    click(cx, 2)?;
-    ready(view, cx, "revocation", |p| {
-        p.installed
-            .first()
-            .is_some_and(|c| !c.approved && !c.active && !c.enabled)
-    })
-    .await?;
+    activation::revoke(view, cx, &click).await?;
     draw(cx, "revoked.png")?;
+    receive::run(view, peer.clone(), cx, &draw, &click, &key).await?;
     std::fs::write(output.join("activation-check.synra"), artifact)?;
     println!("OK: package review, keyboard authorization, real Wasm activation and revocation");
     if let Some(component) = std::env::var_os("SYNRA_ROUNDTRIP_WASM") {

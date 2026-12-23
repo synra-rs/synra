@@ -33,9 +33,11 @@ pub(super) async fn run(
             .unwrap()
             .request
     })?;
+    // Seed a pending package to exercise favorites before and after authorization.
     manage(cx, PluginAction::Install(request))?;
-    ready(view, cx, "view install", |p| {
-        p.installed.iter().any(|c| c.has_view)
+    ready(view, cx, "pending view install", |p| {
+        p.find_by_id("@acme/roundtrip")
+            .is_some_and(|c| c.has_view && !c.approved && !c.enabled)
     })
     .await?;
     let current = |cx: &AsyncApp| {
@@ -48,14 +50,10 @@ pub(super) async fn run(
     let card = current(cx)?;
     ensure!(card.has_view);
     let grants = card.capabilities.into_iter().map(|cap| cap.name).collect();
-    manage(cx, PluginAction::Consent(card.key, grants))?;
-    ready(view, cx, "view consent", |p| {
-        p.installed.iter().any(|c| c.has_view && c.approved)
-    })
-    .await?;
-    manage(cx, PluginAction::Enable(current(cx)?.key))?;
+    manage(cx, PluginAction::ConsentAndEnable(card.key, grants))?;
     ready(view, cx, "view activation", |p| {
-        p.installed.iter().any(|c| c.has_view && c.active)
+        p.find_by_id("@acme/roundtrip")
+            .is_some_and(|c| c.approved && c.enabled && c.active)
     })
     .await?;
     draw(cx, "view-detail.png")?;

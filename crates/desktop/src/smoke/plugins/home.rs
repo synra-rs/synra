@@ -35,18 +35,15 @@ pub(super) async fn pin(
     click: &impl Fn(&mut AsyncApp, usize) -> Result<()>,
     key: &impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<PluginKey> {
+    // The previous selection can still be the revoked headless plugin.
     let target = view.read_with(cx, |v, _| {
-        v.installed
-            .index
-            .current(&v.live.snapshot.as_ref().unwrap().plugins)
-            .unwrap()
-            .key
-            .clone()
+        let library = &v.live.snapshot.as_ref().unwrap().plugins;
+        library.find_by_id("@acme/roundtrip").unwrap().key.clone()
     })?;
     key(cx, "ctrl-1")?;
     ensure!(view.read_with(cx, |v, _| v.home_model.guide == Guide::Pending)?);
-    // The earlier received package has one review button, before the guidance.
-    click(cx, 2)?;
+    // Successfully synced packages are already installed. History is read-only.
+    click(cx, 1)?;
     ensure!(
         view.read_with(cx, |v, _| v.installed.index.filter == Filter::Pending
             && v.installed.index.len() == 2)?
@@ -61,8 +58,8 @@ pub(super) async fn pin(
     .await?;
     key(cx, "ctrl-1")?;
     draw(cx, "home-pending.png")?;
-    // Package history, guide, devices, unpin and manage.
-    click(cx, 5)?;
+    // Guide, devices, unpin and manage.
+    click(cx, 4)?;
     ensure!(
         view.read_with(cx, |v, _| v.page == Page::Plugins
             && v.plugins.surface.is_none()
@@ -91,7 +88,7 @@ pub(super) async fn launch(
     draw(cx, "home-active.png")?;
     gpui::AnyWindowHandle::from(view).update(cx, |_, w, cx| w.simulate_next_frame(cx))?;
     view.read_with(cx, |v, _| check_projection(v))??;
-    click(cx, 4)?;
+    click(cx, 3)?;
     ready(view, cx, "unpin from home", |lib| {
         lib.installed.iter().all(|p| !p.favorite)
     })
@@ -104,7 +101,7 @@ pub(super) async fn launch(
     })
     .await?;
     key(cx, "ctrl-1")?;
-    click(cx, 5)?;
+    click(cx, 4)?;
     ready(view, cx, "open pinned guest", |_| true).await?;
     ensure!(view.read_with(cx, |v, _| v.page == Page::Plugins
         && v.plugins.surface.is_none())?);
@@ -135,7 +132,7 @@ pub(super) async fn disable(
     .await?;
     key(cx, "ctrl-1")?;
     draw(cx, "home-disabled.png")?;
-    click(cx, 5)?;
+    click(cx, 4)?;
     let target = view.read_with(cx, |v, _| {
         ensure!(v.page == Page::Plugins && v.plugins.surface.is_none());
         let p = v

@@ -30,18 +30,15 @@ async fn start_peer(
     peer.manage_plugin(PluginAction::Install(token))?;
     until(view, cx, "peer install", |_| wait(|c| c.has_view)).await?;
     let card = peer.snapshot().plugins.installed.first().unwrap().clone();
-    peer.manage_plugin(PluginAction::Consent(card.key.clone(), grants(&card, keys)))?;
-    until(view, cx, "peer consent", |_| wait(|c| c.approved)).await?;
-    let key = peer
-        .snapshot()
-        .plugins
-        .installed
-        .first()
-        .unwrap()
-        .key
-        .clone();
-    peer.manage_plugin(PluginAction::Enable(key))?;
-    until(view, cx, "peer activation", |_| wait(|c| c.active)).await
+    // Keep the peer's deliberately limited grants for the denied-capability scenario.
+    peer.manage_plugin(PluginAction::ConsentAndEnable(
+        card.key.clone(),
+        grants(&card, keys),
+    ))?;
+    until(view, cx, "peer activation", |_| {
+        wait(|c| c.approved && c.active)
+    })
+    .await
 }
 
 pub(super) fn has_text(v: &Workspace, node: u32, expected: &str) -> bool {
@@ -89,23 +86,11 @@ pub(super) async fn open(
         },
     )?;
     click(cx, 2)?;
-    ready(view, cx, "plugin install", |p| {
-        p.installed.first().is_some_and(|c| c.has_view)
-    })
-    .await?;
-    let card = current(view, cx)?;
-    manage(
-        view,
-        cx,
-        PluginAction::Consent(card.key.clone(), grants(&card, false)),
-    )?;
-    ready(view, cx, "plugin consent", |p| {
-        p.installed.first().is_some_and(|c| c.approved)
-    })
-    .await?;
-    manage(view, cx, PluginAction::Enable(current(view, cx)?.key))?;
-    ready(view, cx, "plugin enable", |p| {
-        p.installed.first().is_some_and(|c| c.active)
+    ready(view, cx, "install and enable external plugin", |p| {
+        p.review.is_none()
+            && p.installed
+                .first()
+                .is_some_and(|c| c.has_view && c.approved && c.enabled && c.active)
     })
     .await?;
     click(cx, 1)?;

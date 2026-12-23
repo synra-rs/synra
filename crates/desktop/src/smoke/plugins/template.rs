@@ -39,32 +39,34 @@ pub(super) async fn run(
     );
     draw(cx, "template-review.png")?;
     click(cx, 2)?;
-    ready(view, cx, "template install", |p| {
-        p.installed
-            .first()
-            .is_some_and(|c| c.has_view && !c.approved)
-    })
-    .await?;
     let current = |cx: &AsyncApp| {
         view.read_with(cx, |v, _| {
             let library = &v.live.snapshot.as_ref().unwrap().plugins;
             v.installed.index.current(library).unwrap().key.clone()
         })
     };
-    for granted in [false, true] {
-        let grants = if granted {
-            vec!["device:list".to_string()]
-        } else {
-            vec![]
-        };
-        manage(cx, PluginAction::Consent(current(cx)?, grants))?;
-        ready(view, cx, "template consent", |p| {
-            p.installed.first().is_some_and(|c| c.approved)
-        })
-        .await?;
-        manage(cx, PluginAction::Enable(current(cx)?))?;
+    // Installation grants the optional device list. Disable before narrowing access.
+    for granted in [true, false] {
+        if !granted {
+            manage(cx, PluginAction::Disable(current(cx)?))?;
+            ready(view, cx, "disable template", |p| {
+                p.installed
+                    .first()
+                    .is_some_and(|c| c.approved && !c.enabled && !c.active)
+            })
+            .await?;
+            manage(cx, PluginAction::ConsentAndEnable(current(cx)?, vec![]))?;
+        }
         ready(view, cx, "template activation", |p| {
-            p.installed.first().is_some_and(|c| c.active)
+            p.installed.first().is_some_and(|c| {
+                c.has_view
+                    && c.active
+                    && c.approved
+                    && c.enabled
+                    && c.capabilities
+                        .first()
+                        .is_some_and(|cap| cap.granted == granted)
+            })
         })
         .await?;
         // Revoke key, trust key, then open.
@@ -87,14 +89,14 @@ pub(super) async fn run(
             },
         )?;
         key(cx, "escape")?;
-        manage(cx, PluginAction::Revoke(current(cx)?))?;
-        ready(view, cx, "revoke template", |p| {
-            p.installed
-                .first()
-                .is_some_and(|c| !c.approved && !c.active)
-        })
-        .await?;
     }
+    manage(cx, PluginAction::Revoke(current(cx)?))?;
+    ready(view, cx, "revoke template", |p| {
+        p.installed
+            .first()
+            .is_some_and(|c| !c.approved && !c.active)
+    })
+    .await?;
     manage(cx, PluginAction::Remove(current(cx)?))?;
     ready(view, cx, "uninstall template", |p| p.installed.is_empty()).await?;
     println!(
