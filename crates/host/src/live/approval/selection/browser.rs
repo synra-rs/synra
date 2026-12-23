@@ -6,10 +6,21 @@ use clipboard_win::{formats, raw};
 use uiautomation::{UIElement, types::ControlType};
 
 pub(super) fn supported(target: &Window) -> bool {
-    matches!(
-        target.executable.as_str(),
-        "chrome.exe" | "msedge.exe" | "brave.exe" | "vivaldi.exe" | "opera.exe" | "firefox.exe"
-    )
+    web_content(&target.executable, || {
+        target.window.GetClassName().as_deref() == Ok("Chrome_WidgetWin_1")
+    })
+}
+
+fn web_content(executable: &str, chromium_window: impl FnOnce() -> bool) -> bool {
+    match executable {
+        "chrome.exe" | "msedge.exe" | "brave.exe" | "vivaldi.exe" | "opera.exe" | "firefox.exe" => {
+            true
+        }
+        // The packaged Codex app runs ChatGPT.exe. Its renderer has a virtual
+        // UIA focus, not a native Edit HWND. Exclude console and helper windows.
+        "chatgpt.exe" | "codex.exe" => chromium_window(),
+        _ => false,
+    }
 }
 
 pub(super) fn selected(
@@ -74,4 +85,15 @@ pub(super) fn fresh_copy(
         }
         clipboard_win::get(formats::Unicode).ok()
     })
+}
+
+#[test]
+fn codex_uses_the_guarded_web_selection_path_only_for_chromium_windows() {
+    for name in ["chatgpt.exe", "codex.exe"] {
+        assert!(web_content(name, || true));
+        assert!(!web_content(name, || false));
+    }
+    assert!(!web_content("other.exe", || true));
+    assert!(!web_content("explorer.exe", || false));
+    assert!(web_content("firefox.exe", || false));
 }

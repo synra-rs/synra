@@ -2,6 +2,7 @@
 
 use crate::live::approval::{Effect, foreground::Window, keyboard, selection};
 use std::time::{Duration, Instant};
+use synra_core::plugin_events::ActionOutcome;
 use winsafe::{self as w, co};
 
 const SELECTION: &str = "Synra 网页";
@@ -36,12 +37,12 @@ fn fixture(pid: u32, title: &str) -> anyhow::Result<Window> {
 #[ignore = "temporarily replaces a plain text clipboard"]
 fn paste_checks_the_published_text_before_dispatch() {
     let _restore = Restore(clipboard_win::get_clipboard_string().unwrap());
-    let Effect::Apply(write) = keyboard::paste(Box::new(|chord| {
+    let Effect::Paste(write) = keyboard::paste(Box::new(|chord| {
         chord == "Ctrl+V" && clipboard_win::get_clipboard_string().as_deref().ok() == Some(PASTE)
     })) else {
         unreachable!()
     };
-    assert!(write(PASTE));
+    assert_eq!(write(PASTE), ActionOutcome::PasteSent);
 }
 
 #[test]
@@ -69,10 +70,11 @@ fn chrome_selection_and_paste() -> anyhow::Result<()> {
     let Some(Effect::Apply(keys)) = keyboard::bind("Ctrl+V") else {
         anyhow::bail!("bind")
     };
-    let Effect::Apply(paste) = keyboard::paste(keys) else {
+    let Effect::Paste(paste) = keyboard::paste(keys) else {
         anyhow::bail!("paste")
     };
-    assert!(field.current() && paste(PASTE));
+    assert!(field.current());
+    assert_eq!(paste(PASTE), ActionOutcome::PasteSent);
     fixture(pid, "SynraPastePassed")?;
     Ok(())
 }
