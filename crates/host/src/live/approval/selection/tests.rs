@@ -49,7 +49,10 @@ fn real_text_pattern_returns_only_the_selected_range() -> anyhow::Result<()> {
     let element = client.element_from_handle(id.into()).unwrap();
     assert_eq!(element.get_process_id().unwrap(), editor.0.id());
     assert_eq!(element.get_control_type().unwrap(), ControlType::Document);
-    assert_eq!(selected_range(&element).as_deref(), Some("local selection"));
+    assert_eq!(
+        selected_range(&element),
+        Some(Selection::Text("local selection".into()))
+    );
     line.clear();
     output.read_line(&mut line)?;
     let masked_id: isize = line.trim().parse()?;

@@ -1,5 +1,5 @@
 //! Read one selection from the bound editor. Direct sharing requires continuous focus.
-//! Preview never changes the clipboard. Direct sharing can use a guarded browser copy.
+//! Preview never changes the clipboard. Only direct sharing may use a guarded copy.
 use super::{Effect, foreground::Window};
 use std::sync::{
     Arc,
@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use uiautomation::{UIAutomation, patterns::UITextPattern, types::ControlType};
 use winsafe::{self as w, co};
 
-mod browser;
+mod focus;
 #[cfg(test)]
 mod tests;
 
@@ -63,12 +63,14 @@ fn selected(target: &Window, direct: bool, copy: bool, deadline: Instant) -> Opt
     if !current() {
         return None;
     }
-    let text = if direct && browser::supported(target) {
-        browser::selected(&client, target, copy, deadline)?
+    let text = if direct {
+        focus::selected(&client, target, copy, deadline)?
     } else {
+        // The approval UI can have focus now. Only inspect the original native
+        // editor, never resolve the new foreground element or issue shortcuts.
         editor(&client, target)?
     };
-    current().then_some(text)
+    (Instant::now() < deadline && current()).then_some(text)
 }
 
 fn editor(client: &UIAutomation, target: &Window) -> Option<String> {
@@ -76,31 +78,57 @@ fn editor(client: &UIAutomation, target: &Window) -> Option<String> {
     let element = client.element_from_handle(handle.into()).ok()?;
     let native: isize = element.get_native_window_handle().ok()?.into();
     if native != handle
-        || element.get_process_id().ok()? != target.owner.1
+        || !safe_element(&element, target.owner.1)
         || !matches!(
             element.get_control_type().ok()?,
             ControlType::Edit | ControlType::Document
         )
-        || element.is_password().ok()?
-        || !element.is_enabled().ok()?
-        || element.is_offscreen().ok()?
     {
         return None;
     }
-    selected_range(&element)
+    match selected_range(&element)? {
+        Selection::Text(text) => Some(text),
+        _ => None,
+    }
 }
 
-fn selected_range(element: &uiautomation::UIElement) -> Option<String> {
+fn safe_element(element: &uiautomation::UIElement, pid: u32) -> bool {
+    element.get_process_id().ok() == Some(pid)
+        && element.is_password().ok() == Some(false)
+        && element.is_enabled().ok() == Some(true)
+        && element.is_offscreen().ok() == Some(false)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Selection {
+    Text(String),
+    Empty,
+    Unavailable,
+}
+
+// None is a hard stop, including an ambiguous or sensitive range.
+fn selected_range(element: &uiautomation::UIElement) -> Option<Selection> {
     if element.is_password().ok()? {
         return None;
     }
-    let pattern = element.get_pattern::<UITextPattern>().ok()?;
-    let ranges = pattern.get_selection().ok()?;
-    let [range] = ranges.as_slice() else {
-        return None;
+    let Ok(pattern) = element.get_pattern::<UITextPattern>() else {
+        return Some(Selection::Unavailable);
     };
-    // Read one extra UTF-16 code unit to reject an oversized selection rather
-    // than silently sending a truncated prefix.
-    let text = range.get_text(1025).ok()?;
-    (!element.is_password().ok()?).then_some(text)
+    let selection = match pattern.get_selection() {
+        Err(_) => Selection::Unavailable,
+        Ok(ranges) => match ranges.as_slice() {
+            [] => Selection::Empty,
+            [range] => {
+                // One extra UTF-16 unit prevents sending a truncated prefix.
+                let text = range.get_text(1025).ok()?;
+                if text.is_empty() {
+                    Selection::Empty
+                } else {
+                    Selection::Text(text)
+                }
+            }
+            _ => return None,
+        },
+    };
+    (!element.is_password().ok()?).then_some(selection)
 }

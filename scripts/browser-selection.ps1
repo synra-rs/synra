@@ -1,11 +1,16 @@
-# Interactive test for the caller's desktop. Run with a disposable plain text clipboard.
-param([string]$Chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe")
+# Use -ReadOnly to test UI Automation without changing the clipboard.
+param(
+    [string]$Chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+    [switch]$ReadOnly
+)
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms
-$clipboard = [System.Windows.Forms.Clipboard]::GetDataObject()
-if (!$clipboard -or !$clipboard.GetDataPresent("UnicodeText") -or
-    ($clipboard.GetFormats($false) | Where-Object { $_ -notin "UnicodeText","Locale","Text","OEMText" })) {
-    throw "This test requires a plain text clipboard."
+if (!$ReadOnly) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $clipboard = [System.Windows.Forms.Clipboard]::GetDataObject()
+    if (!$clipboard -or !$clipboard.GetDataPresent("UnicodeText") -or
+        ($clipboard.GetFormats($false) | Where-Object { $_ -notin "UnicodeText","Locale","Text","OEMText" })) {
+        throw "This test requires a plain text clipboard."
+    }
 }
 Push-Location (Split-Path -Parent $PSScriptRoot)
 $previous = $env:SYNRA_FIXTURE_PID
@@ -46,7 +51,8 @@ field.oninput = () => {
         "--disable-background-networking", ([uri]$page).AbsoluteUri
     ) -WindowStyle Hidden -PassThru
     $env:SYNRA_FIXTURE_PID = $browser.Id.ToString()
-    & $runner chrome_selection_and_paste --ignored --nocapture
+    $case = if ($ReadOnly) { 'browser_reads_selection_without_clipboard' } else { 'chrome_selection_and_paste' }
+    & $runner $case --ignored --nocapture
     if ($LASTEXITCODE) { throw "The fixture must have focus and share the test process's integrity level." }
 } finally {
     $env:SYNRA_FIXTURE_PID = $previous

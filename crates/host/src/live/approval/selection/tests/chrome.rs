@@ -46,6 +46,23 @@ fn paste_checks_the_published_text_before_dispatch() {
 }
 
 #[test]
+#[ignore = "requires the disposable browser selection fixture in the foreground"]
+fn browser_reads_selection_without_clipboard() -> anyhow::Result<()> {
+    let pid = std::env::var("SYNRA_FIXTURE_PID")?.parse()?;
+    let target = fixture(pid, "SynraSelectionFixture")?;
+    let before = clipboard_win::raw::seq_num().unwrap();
+    let text = selection::selected(
+        &target,
+        true,
+        false,
+        Instant::now() + Duration::from_secs(2),
+    );
+    anyhow::ensure!(text.as_deref() == Some(SELECTION), "UIA selection mismatch");
+    assert_eq!(before, clipboard_win::raw::seq_num().unwrap());
+    Ok(())
+}
+
+#[test]
 #[ignore = "interactive Chrome test, temporarily replaces a plain text clipboard"]
 fn chrome_selection_and_paste() -> anyhow::Result<()> {
     let pid: u32 = std::env::var("SYNRA_FIXTURE_PID")?.parse()?;
@@ -55,12 +72,16 @@ fn chrome_selection_and_paste() -> anyhow::Result<()> {
     let _com = w::CoInitializeEx(co::COINIT::MULTITHREADED).unwrap();
     let client = uiautomation::UIAutomation::new_direct().unwrap();
     let deadline = || Instant::now() + Duration::from_secs(2);
-    let text = selection::selected(&target, true, false, deadline());
-    eprintln!("UIA exact match: {}", text.as_deref() == Some(SELECTION));
-    if let Some(value) = text {
-        assert!(value == SELECTION);
-    }
-    let copied = selection::browser::fresh_copy(&client, &target, deadline());
+    let before = clipboard_win::raw::seq_num();
+    let text = selection::selected(&target, true, true, deadline());
+    anyhow::ensure!(text.as_deref() == Some(SELECTION), "selection probe failed");
+    // A direct UIA read does not trigger the fixture's copy event. In that
+    // case explicitly advance the disposable page to the paste step.
+    let copied = if clipboard_win::raw::seq_num() != before {
+        text
+    } else {
+        selection::focus::fresh_copy(&client, &target, deadline())
+    };
     anyhow::ensure!(
         copied.as_deref() == Some(SELECTION),
         "Ctrl+C did not return the fixture selection"
