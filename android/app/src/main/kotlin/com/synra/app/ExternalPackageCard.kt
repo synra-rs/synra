@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun ExternalPackageCard(batch: ExternalBatch, model: PluginViewModel, ready: Boolean) {
     val item = batch.entries.firstOrNull()
-    Card(Modifier.fillMaxWidth()) {
+    SynraPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             batch.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (item != null) {
@@ -25,7 +25,7 @@ internal fun ExternalPackageCard(batch: ExternalBatch, model: PluginViewModel, r
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (item != null) {
-                    Button({ model.readExternal(item) }, enabled = ready) { Text("读取并审核") }
+                    SynraButton({ model.readExternal(item) }, enabled = ready) { Text("读取并审核") }
                 }
                 if (item != null && batch.entries.size > 1) {
                     TextButton({ model.external.remove(item) }, enabled = ready) { Text("跳过此包") }

@@ -52,7 +52,7 @@ internal fun PublisherScreen(
             items(catalog.publishers, key = { it.publisher }) { signer ->
                 val ids = affected[signer.fingerprint].orEmpty()
                 val blocked = signer.fingerprint in revoked
-                Card(Modifier.fillMaxWidth()) {
+                SynraPanel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         KeyIdentity(signer, ids)
                         if (blocked && signer.trust != REVOKED) {
@@ -63,9 +63,9 @@ internal fun PublisherScreen(
                                 controller.ask(PublisherPrompt(catalog.publisherRequest, signer, next, ids))
                             }
                             if (signer.trust != SEEN) {
-                                OutlinedButton({ ask(SEEN) }, enabled = !busy) { Text(SEEN.verb) }
+                                SynraOutline({ ask(SEEN) }, enabled = !busy) { Text(SEEN.verb) }
                             } else if (!blocked) {
-                                Button({ ask(TRUSTED) }, enabled = !busy) { Text(TRUSTED.verb) }
+                                SynraButton({ ask(TRUSTED) }, enabled = !busy) { Text(TRUSTED.verb) }
                             }
                             if (signer.trust != REVOKED) {
                                 TextButton({ ask(REVOKED) }, enabled = !busy) {

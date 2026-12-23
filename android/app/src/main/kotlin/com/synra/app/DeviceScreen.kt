@@ -1,20 +1,13 @@
 package com.synra.app
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.synra.app.bindings.Device
 import com.synra.app.bindings.DeviceAction
@@ -47,8 +40,6 @@ internal fun Devices(
     home: Home,
     state: ScreenState,
     model: HomeViewModel,
-    openSynra: (() -> Unit)?,
-    openFiles: () -> Unit,
 ) {
     val palette = MaterialTheme.colorScheme
     var group by rememberSaveable(home.epoch) { mutableStateOf(DeviceGroup.ALL) }
@@ -66,8 +57,7 @@ internal fun Devices(
         DeviceLinkBar(home, model) { id ->
             group = DeviceGroup.ALL
             query = id
-            // The search box follows the local card, inbox and scan header.
-            list.requestScrollToItem(3)
+            list.requestScrollToItem(1)
         }
     }
     LazyColumn(
@@ -75,52 +65,21 @@ internal fun Devices(
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "local") {
-            LocalDevice(home) { model.editName(home) }
-            if (openSynra != null) {
-                Spacer(Modifier.height(12.dp))
-                Button(openSynra, enabled = ready, modifier = Modifier.fillMaxWidth()) {
-                    Text("传文字和文件")
-                }
-            }
-        }
-        item(key = "files") {
-            val pending = home.inbox.pendingFiles
-            val receiving = home.inbox.receivingFiles
-            OutlinedButton(openFiles, modifier = Modifier.fillMaxWidth()) {
-                Text(when {
-                    pending > 0u -> "收件箱 · $pending 个文件待接收"
-                    receiving > 0u -> "收件箱 · 正在接收 $receiving 个文件"
-                    else -> "文件收件箱"
-                })
-            }
-        }
         item(key = "heading") {
             if (home.devicesUnavailable) {
-                OutlinedButton({ model.retryDevices(home.epoch) }, enabled = ready) { Text("重试读取设备") }
+                PageHeader(Page.Devices) {
+                    SynraButton({ model.retryDevices(home.epoch) }, enabled = ready) { Text("重试读取设备") }
+                }
             } else {
                 ScanHeader(home.scanRequest, ready) { model.scan(home.epoch, it) }
             }
         }
-        if (home.devices.isNotEmpty() || query.isNotEmpty() || group != DeviceGroup.ALL) {
+        if (!home.devicesUnavailable) {
             item(key = "search") {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    label = { Text("搜索名称、平台或设备 ID") },
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = {
-                        if (query.isNotEmpty()) TextButton({ query = "" }) { Text("清除") }
-                    },
-                )
+                SearchBox(query, "搜索名称、平台或设备 ID") { query = it }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     DeviceGroup.entries.forEach { option ->
-                        FilterChip(
-                            selected = group == option,
-                            onClick = { group = option },
-                            label = { Text(option.label) },
-                        )
+                        Choice(option.label, group == option) { group = option }
                     }
                 }
             }
@@ -142,9 +101,9 @@ internal fun Devices(
             }
         } else if (devices.isEmpty()) {
             item(key = "empty") {
-                Surface(shape = RoundedCornerShape(18.dp)) {
+                SynraPanel {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("正在查找附近的设备", style = MaterialTheme.typography.titleMedium)
+                        SectionTitle(R.drawable.ic_devices, "正在查找附近的设备")
                         Text(
                             "请在另一台设备上打开 Synra，并确保两台设备连接到同一局域网。",
                             style = MaterialTheme.typography.bodyMedium,
@@ -165,53 +124,14 @@ internal fun Devices(
             }
         }
     }
-    if (pairing != null) {
-        key(pairing.request) { PairDialog(pairing, !state.sending, send) }
-    } else {
-        state.nameEdit?.let { DeviceNameDialog(home, it, model) }
-    }
 }
 
 @Composable
 internal fun ScanHeader(request: String?, ready: Boolean, submit: (String?) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("设备", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-        OutlinedButton({ submit(request) }, enabled = ready) {
+    PageHeader(Page.Devices) {
+        SynraButton({ submit(request) }, enabled = ready) {
             Text(if (request == null) "扫描设备" else "取消扫描")
         }
     }
     if (request != null) LinearProgressIndicator(Modifier.fillMaxWidth())
-}
-
-@Composable
-private fun LocalDevice(home: Home, edit: () -> Unit) {
-    val palette = MaterialTheme.colorScheme
-    val brush = Brush.linearGradient(listOf(Color(0xFF392573), Color(0xFF211B36)))
-    Column(
-        Modifier.fillMaxWidth().background(brush, RoundedCornerShape(22.dp)).padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "本机  ·  Android",
-                style = MaterialTheme.typography.labelLarge,
-                color = palette.primary,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(edit) { Text("本机设置") }
-        }
-        Text(
-            home.localName,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val pairings = if (home.devicesUnavailable) {
-            "暂时无法读取配对信息"
-        } else {
-            "已配对 ${home.pairedCount} 台"
-        }
-        Text("$pairings   ·   已安装 ${home.installedPlugins} 个插件", color = palette.onSurfaceVariant)
-    }
 }

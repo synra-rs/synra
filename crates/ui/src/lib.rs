@@ -40,7 +40,7 @@ impl Palette {
 
     pub fn caption(&self, label: impl Into<SharedString>) -> Div {
         self.text(label)
-            .text_size(px(12.))
+            .text_size(px(13.))
             .text_color(rgb(self.muted))
     }
 
@@ -59,7 +59,7 @@ impl Palette {
             .rounded_full()
             .bg(rgb(surface))
             .text_color(rgb(ink))
-            .text_size(px(12.))
+            .text_size(px(13.))
             .child(div().size(px(6.)).rounded_full().bg(rgb(ink)))
             .child(label.into())
     }
@@ -75,20 +75,25 @@ impl Palette {
         let (bg, ink, hover) = match style {
             ButtonStyle::Quiet => (self.surface, self.muted, self.raised),
             ButtonStyle::Selected => (self.selected, self.lilac, self.selected_hover),
-            ButtonStyle::Primary => (self.primary_deep, self.on_primary, self.action_hover),
+            ButtonStyle::Primary => (self.primary, self.on_primary, self.action_hover),
             ButtonStyle::Disabled => (self.raised, self.muted, self.raised),
         };
         let control = row()
             .id(id)
             .role(Role::Button)
             .aria_label(label.clone())
-            .h(px(34.))
-            .px(px(13.))
+            .h(px(36.))
+            .px(px(12.))
             .rounded(px(8.))
             .justify_center()
-            .text_size(px(13.))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_size(px(14.))
             .border_1()
-            .border_color(rgb(bg))
+            .border_color(rgb(if matches!(style, ButtonStyle::Quiet) {
+                self.line
+            } else {
+                bg
+            }))
             .bg(rgb(bg))
             .text_color(rgb(ink))
             .child(div().min_w_0().truncate().child(label));

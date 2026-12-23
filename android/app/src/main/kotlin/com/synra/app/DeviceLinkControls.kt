@@ -82,10 +82,10 @@ internal fun DeviceLinkBar(home: Home, model: HomeViewModel, locate: (String) ->
             when {
                 own || home.devicesUnavailable ->
                     TextButton({ expanded = false }) { Text("返回") }
-                peer != null -> Button({
+                peer != null -> SynraButton({
                     if (links.dismiss(link)) locate(id)
                 }) { Text("查看设备") }
-                else -> Button(
+                else -> SynraButton(
                     onClick = {
                         if (links.screen.value === link) {
                             expanded = false

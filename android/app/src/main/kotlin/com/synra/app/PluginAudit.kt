@@ -30,7 +30,7 @@ internal fun ColumnScope.PluginAudit(
     Text("额度与审计", style = MaterialTheme.typography.headlineSmall)
     val report = view.report
     if (report == null) {
-        if (!busy) OutlinedButton({ controller.read(view.key, 0u) }) { Text("刷新") }
+        if (!busy) SynraOutline({ controller.read(view.key, 0u) }) { Text("刷新") }
         return
     }
     key(view.key, report.page) {
@@ -72,11 +72,11 @@ internal fun ColumnScope.PluginAudit(
     }
     if (report.page > 0u || report.more) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            OutlinedButton({ controller.read(view.key, report.page - 1u) }, enabled = report.page > 0u) {
+            SynraOutline({ controller.read(view.key, report.page - 1u) }, enabled = report.page > 0u) {
                 Text("上一页")
             }
             Text("第 ${report.page + 1u} 页", modifier = Modifier.align(androidx.compose.ui.Alignment.CenterVertically))
-            OutlinedButton({ controller.read(view.key, report.page + 1u) }, enabled = report.more) {
+            SynraOutline({ controller.read(view.key, report.page + 1u) }, enabled = report.more) {
                 Text("下一页")
             }
         }
@@ -96,7 +96,7 @@ internal fun ColumnScope.PluginAudit(
 
 @Composable
 private fun RuntimeCard(limits: RuntimeLimits?) {
-    Card(Modifier.fillMaxWidth()) {
+    SynraPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (limits == null) {
                 Text("插件未运行，暂无本次额度统计。")

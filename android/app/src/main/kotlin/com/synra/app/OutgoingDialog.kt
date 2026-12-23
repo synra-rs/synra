@@ -44,7 +44,7 @@ internal fun OutgoingDialog(
             }
         },
         confirmButton = {
-            Button({ decide(true) }, enabled = error == null) { Text(action) }
+            SynraButton({ decide(true) }, enabled = error == null) { Text(action) }
         },
         dismissButton = { TextButton({ decide(false) }) { Text("取消") } },
     )

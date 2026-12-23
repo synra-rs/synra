@@ -75,11 +75,12 @@ private fun RenderNode(
             onClick = { submit(id, null) },
             enabled = enabled && node.enabled,
             modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.small,
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
         ) { Text(node.label) }
         is ControlKind.Field -> Editor(node, enabled) { submit(id, it) }
         is ControlKind.GestureSurface -> Text("控制已结束，请返回设备列表重新发起请求。")
-        ControlKind.File -> OutlinedButton(
+        ControlKind.File -> SynraOutline(
             onClick = { submit(id, null) },
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
@@ -103,6 +104,6 @@ private fun Editor(node: ControlKind.Field, enabled: Boolean, submit: (String) -
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Button({ submit(draft) }, enabled = enabled && valid) { Text("提交") }
+        SynraButton({ submit(draft) }, enabled = enabled && valid) { Text("提交") }
     }
 }

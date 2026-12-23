@@ -143,10 +143,12 @@ class DeviceTest : AppUiFixture() {
     fun scanAndEditLocalIdentity() = withHost { host ->
         val original = host.snapshot()
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            click("设备")
             click("扫描设备")
             node("本次扫描已结束")
             node("扫描设备")
             assertNull(host.snapshot().scanRequest)
+            click("设置")
             click("本机设置")
             node(original.localId)
             input("名".repeat(22))

@@ -14,7 +14,7 @@ import com.synra.app.bindings.TransferStatus
 
 @Composable
 internal fun TransferRow(row: IncomingTransfer, ready: Boolean, packageOffer: Boolean, receive: (ReceiveAction) -> Unit) {
-    Card {
+    SynraPanel {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(row.label, style = MaterialTheme.typography.titleMedium)
             Text("来自  ${row.peerName}")
@@ -29,8 +29,8 @@ internal fun TransferRow(row: IncomingTransfer, ready: Boolean, packageOffer: Bo
                         color = MaterialTheme.colorScheme.error,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton({ receive(ReceiveAction.DECLINE) }, enabled = ready) { Text("拒收") }
-                        Button({ receive(ReceiveAction.ACCEPT) }, enabled = ready) { Text(if (packageOffer) "接收并启用" else "接收") }
+                        SynraOutline({ receive(ReceiveAction.DECLINE) }, enabled = ready) { Text("拒收") }
+                        SynraButton({ receive(ReceiveAction.ACCEPT) }, enabled = ready) { Text(if (packageOffer) "接收并启用" else "接收") }
                     }
                 }
                 TransferStatus.RECEIVING -> {

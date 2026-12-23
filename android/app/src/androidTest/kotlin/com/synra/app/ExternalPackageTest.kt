@@ -97,7 +97,7 @@ class ExternalPackageTest : AppUiFixture() {
             click("插件 · 导入提示")
             click("知道了")
             activity.recreate()
-            click("返回设备")
+            click("设备")
             node("插件")
             assertNull(host.library().review)
         }
@@ -130,6 +130,7 @@ class ExternalPackageTest : AppUiFixture() {
         assumeTrue(included)
         withHost { host ->
             ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                click("设置")
                 click("本机设置")
                 input("未保存名称")
                 node("15 / 64 字节")
@@ -160,7 +161,7 @@ class ExternalPackageTest : AppUiFixture() {
                 click("放弃")
                 node("外部插件包 · 待导入 1 个")
                 click("忽略")
-                click("返回设备")
+                click("设备")
                 node("插件")
                 send(activity, "single")
                 click("插件 · 待导入")

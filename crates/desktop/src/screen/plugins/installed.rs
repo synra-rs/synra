@@ -23,7 +23,7 @@ impl Workspace {
             .child(
                 row()
                     .justify_between()
-                    .child(title(ui, lang.text("插件", "Plugins")))
+                    .child(title(ui, lang.text("插件库", "Library")).text_size(px(18.)))
                     .child(ui.caption(summary)),
             );
         if !library.ready {

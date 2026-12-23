@@ -3,12 +3,20 @@ mod approval;
 mod favorites;
 mod guide;
 mod inbox;
+mod overview;
 use crate::model::home::Guide;
 use synra_host::Snapshot;
 
 use super::*;
 
 impl Workspace {
+    pub(super) fn show_overview(&self) -> bool {
+        self.live.inbox.is_none()
+            && self.live.snapshot.as_ref().is_some_and(|s| {
+                s.transfers.is_empty() && s.pairing.is_none() && s.approval.is_none()
+            })
+    }
+
     pub(super) fn home(&self, short: bool, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
@@ -18,7 +26,7 @@ impl Workspace {
                 .gap(px(18.))
                 .items_center()
                 .justify_center()
-                .child(art::logo(ui))
+                .child(art::logo(44.))
                 .child(ui.text(self.error.clone().unwrap_or_else(|| {
                     lang.text("正在启动设备服务…", "Starting device services…")
                         .into()
@@ -34,6 +42,9 @@ impl Workspace {
                     )
                 });
         };
+        if self.show_overview() {
+            return self.overview(snapshot, short, cx);
+        }
         let side = if let Some(pairing) = &snapshot.pairing {
             self.pairing_prompt(panel(ui).p(px(22.)).gap(px(14.)), pairing, cx)
         } else if let Some(prompt) = &snapshot.approval {
@@ -56,7 +67,7 @@ impl Workspace {
             .flex_1()
             .gap(px(18.))
             .child(self.activity(snapshot, cx))
-            .child(side.w(px(322.)).flex_none())
+            .child(side.w(px(302.)).flex_none())
     }
 
     fn activity(&self, snapshot: &Snapshot, cx: &mut Context<Self>) -> Div {
@@ -70,7 +81,7 @@ impl Workspace {
         let mut body = panel(ui).flex_1().min_w_0().p(px(22.)).gap(px(16.)).child(
             row()
                 .gap(px(10.))
-                .child(title(ui, lang.text("接收任务", "Incoming transfers")))
+                .child(title(ui, lang.text("接收任务", "Incoming transfers")).text_size(px(18.)))
                 .child(div().flex_1())
                 .when(active == 0, |el| {
                     el.child(
@@ -95,7 +106,7 @@ impl Workspace {
             body = body.child(ui.text(error.clone()).text_color(rgb(ui.danger)));
         }
         if tasks.is_empty() {
-            return body.child(self.guidance(snapshot, false, cx));
+            return body.child(self.guidance(snapshot, true, cx));
         }
         let feed = column()
             .id("transfers")

@@ -69,7 +69,7 @@ internal fun SharedFileEntry(catalog: PluginCatalog, state: PluginState, model: 
     }
     Row {
         if (item != null && panel != null && file != null) {
-            Button({ model.sendShared(panel.token, file.id, item) }, enabled = !state.busy) {
+            SynraButton({ model.sendShared(panel.token, file.id, item) }, enabled = !state.busy) {
                 Text("发送分享的文件")
             }
         }

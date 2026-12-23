@@ -4,6 +4,7 @@ mod device_dialog;
 mod event_dialog;
 mod footer;
 mod home;
+mod navigation;
 #[cfg(windows)]
 mod opening;
 mod pairing;
@@ -52,7 +53,7 @@ fn panel(ui: &Palette) -> Div {
         .bg(rgb(ui.surface))
         .border_1()
         .border_color(rgb(ui.line))
-        .rounded(px(16.))
+        .rounded(px(14.))
 }
 
 fn title(ui: &Palette, value: impl Into<gpui::SharedString>) -> Div {
@@ -66,131 +67,6 @@ fn option(selected: bool) -> ButtonStyle {
         ButtonStyle::Selected
     } else {
         ButtonStyle::Quiet
-    }
-}
-
-impl Workspace {
-    fn header(&self, cx: &mut Context<Self>) -> Div {
-        let lang = crate::language::language(cx);
-        let ui = current(cx);
-        let live = matches!(self.source, crate::Source::Live(..));
-        let pending = self.live.snapshot.as_ref().map_or(0, |s| {
-            s.transfers
-                .iter()
-                .filter(|row| row.status == synra_host::TransferState::Pending)
-                .count()
-                + usize::from(s.approval.is_some())
-        });
-        let sample = matches!(self.source, crate::Source::Local(Catalog::Sample(_)));
-        row()
-            .h(px(78.))
-            .flex_none()
-            .gap(px(12.))
-            .child(art::logo(ui).flex_none())
-            .child(title(ui, "Synra"))
-            .when(live, |el| {
-                el.child(
-                    ui.button(
-                        "search-everywhere",
-                        if cfg!(target_os = "macos") {
-                            lang.text("搜索  ⌘K", "Find  ⌘K")
-                        } else {
-                            lang.text("搜索  Ctrl+K", "Find  Ctrl+K")
-                        },
-                        if self.can_search() && !self.plugins.busy() {
-                            ButtonStyle::Quiet
-                        } else {
-                            ButtonStyle::Disabled
-                        },
-                    )
-                    .aria_label(lang.text("全局搜索", "Global search"))
-                    .on_click(cx.listener(|this, _, w, cx| this.open_palette(w, cx))),
-                )
-            })
-            .when(live, |el| {
-                let label = if pending > 0 {
-                    crate::localized!(lang, "首页 · {pending} 待确认", "Home · {pending} pending")
-                } else {
-                    lang.text("首页", "Home").to_owned()
-                };
-                el.child(
-                    ui.button("home", label, option(self.page == Page::Home))
-                        .track_focus(&self.home_focus)
-                        .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Home, w, cx))),
-                )
-            })
-            .child(
-                ui.button(
-                    "devices",
-                    lang.text("设备", "Devices"),
-                    option(self.page == Page::Devices),
-                )
-                .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Devices, w, cx))),
-            )
-            .when(live, |el| {
-                el.child(
-                    ui.button(
-                        "plugins",
-                        lang.text("插件", "Plugins"),
-                        option(self.page == Page::Plugins),
-                    )
-                    .track_focus(&self.plugin_focus)
-                    .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Plugins, w, cx))),
-                )
-                .child(
-                    ui.button(
-                        "settings",
-                        lang.text("设置", "Settings"),
-                        option(self.page == Page::Settings),
-                    )
-                    .track_focus(&self.settings_focus)
-                    .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Settings, w, cx))),
-                )
-            })
-            .when(sample, |el| {
-                el.child(
-                    ui.button(
-                        "preview",
-                        lang.text("插件预览", "Preview"),
-                        option(self.page == Page::Preview),
-                    )
-                    .track_focus(&self.preview_focus)
-                    .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Preview, w, cx))),
-                )
-            })
-            .child(div().flex_1())
-            .when_some(self.live.snapshot.as_ref(), |el, snapshot| {
-                el.child(
-                    ui.caption(crate::localized!(
-                        lang,
-                        "本机 · {}",
-                        "This device · {}",
-                        snapshot.local_name
-                    ))
-                    .min_w_0()
-                    .max_w(px(176.))
-                    .truncate(),
-                )
-            })
-            .child(ui.status(
-                match &self.source {
-                    crate::Source::Local(Catalog::Sample(_)) => lang.text("演示数据", "Demo"),
-                    crate::Source::Local(_) => lang.text("只读快照", "Read-only snapshot"),
-                    crate::Source::Live(..) if self.live.starting => {
-                        lang.text("正在启动", "Starting")
-                    }
-                    crate::Source::Live(..) if self.live.snapshot.is_none() => {
-                        lang.text("启动失败", "Startup failed")
-                    }
-                    crate::Source::Live(config, _)
-                        if config.network == synra_host::Network::Loopback =>
-                    {
-                        lang.text("本机回环", "Loopback")
-                    }
-                    crate::Source::Live(..) => lang.text("局域网", "LAN"),
-                },
-                Tone::Accent,
-            ))
     }
 }
 
@@ -214,14 +90,54 @@ impl Render for Workspace {
         if self.palette.is_some() && !self.can_search() {
             self.close_palette(window, cx);
         }
+        let width = f32::from(window.viewport_size().width);
+        let sidebar = self.sidebar(width, cx);
         let mut root = column()
             .when(cfg!(windows), |el| el.font_family("Microsoft YaHei UI"))
-            .size_full()
-            .px(px(28.))
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .max_w(px(if self.page == Page::Home && self.show_overview() {
+                920.
+            } else {
+                1240.
+            }))
+            .px(px(if width < 1000. {
+                16.
+            } else if width < 1100. {
+                24.
+            } else {
+                36.
+            }))
             .bg(rgb(ui.screen))
             .text_color(rgb(ui.ink))
-            .on_key_down(cx.listener(Self::key))
-            .child(self.header(cx))
+            .child(
+                row()
+                    .flex_none()
+                    .h(px(if window.viewport_size().height < px(690.) {
+                        62.
+                    } else {
+                        82.
+                    }))
+                    .gap(px(12.))
+                    .child(
+                        title(ui, self.page.label(lang))
+                            .text_size(px(30.))
+                            .font_weight(FontWeight::BOLD),
+                    )
+                    .when(self.page == Page::Home && self.show_overview(), |el| {
+                        el.child(div().flex_1()).child(
+                            ui.button(
+                                "open-inbox",
+                                lang.text("收件箱", "Inbox"),
+                                ButtonStyle::Quiet,
+                            )
+                            .on_click(cx.listener(|this, _, w, cx| {
+                                this.browse_inbox(crate::live::inbox::Browse::First, w, cx)
+                            })),
+                        )
+                    }),
+            )
             .when_some(self.search_notice, |el, text| {
                 el.child(ui.caption(text).text_color(rgb(ui.warn)))
             })
@@ -231,14 +147,6 @@ impl Render for Workspace {
         }
         #[cfg(windows)]
         if matches!(self.source, crate::Source::Live(..)) {
-            root = root.on_drop(cx.listener(|this, files: &gpui::ExternalPaths, _, cx| {
-                if this.palette.is_none()
-                    && this.live.confirm.is_none()
-                    && this.settings.event.is_none()
-                {
-                    this.drop_package(files.paths(), cx);
-                }
-            }));
             root = root
                 .children(self.drop_warning(cx))
                 .children(self.open_banner(cx));
@@ -271,7 +179,32 @@ impl Render for Workspace {
                     .child(self.detail(cx)),
             );
         }
-        let root = root.child(self.footer(ui, lang));
+        let root = div()
+            .flex()
+            .size_full()
+            .bg(rgb(ui.screen))
+            .when(cfg!(windows), |el| el.font_family("Microsoft YaHei UI"))
+            .on_key_down(cx.listener(Self::key))
+            .child(sidebar)
+            .child(
+                div()
+                    .flex()
+                    .min_w_0()
+                    .flex_1()
+                    .justify_center()
+                    .child(root.child(self.footer(ui, lang))),
+            );
+        #[cfg(windows)]
+        let root = root.when(matches!(self.source, crate::Source::Live(..)), |root| {
+            root.on_drop(cx.listener(|this, files: &gpui::ExternalPaths, _, cx| {
+                if this.palette.is_none()
+                    && this.live.confirm.is_none()
+                    && this.settings.event.is_none()
+                {
+                    this.drop_package(files.paths(), cx);
+                }
+            }))
+        });
         if let Some(dialog) = &self.live.confirm {
             return root.child(self.device_dialog(dialog, cx));
         }

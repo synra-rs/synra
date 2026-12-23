@@ -22,13 +22,15 @@ impl Workspace {
             ),
             (Filter::Blocked, lang.text("已屏蔽", "Blocked")),
         ];
-        row().gap(px(4.)).children(
+        row().flex_wrap().gap(px(4.)).children(
             filters
                 .into_iter()
                 .filter(|(filter, _)| live || *filter != Filter::Nearby)
                 .map(|(filter, label)| {
                     ui.button(label, label, option(self.devices.filter == filter))
                         .px(px(8.))
+                        .text_size(px(13.))
+                        .h(px(32.))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.devices.set_filter(filter);
                             this.show_selection();
@@ -162,7 +164,7 @@ impl Workspace {
                 .child(
                     row()
                         .gap(px(10.))
-                        .child(title(ui, lang.text("设备", "Devices")))
+                        .child(title(ui, lang.text("设备列表", "Device list")).text_size(px(18.)))
                         .child(ui.caption(if count == self.devices.total() {
                             crate::localized!(lang, "{count} 台", "{count} total")
                         } else {

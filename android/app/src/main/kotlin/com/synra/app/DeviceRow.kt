@@ -2,7 +2,6 @@ package com.synra.app
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,11 +31,14 @@ fun DeviceRow(device: Device, enabled: Boolean, pair: () -> Unit, remove: (Devic
         else -> device.group.label
     }
     var confirm by remember(device.id, device.name, group, enabled) { mutableStateOf(false) }
-    Surface(shape = RoundedCornerShape(16.dp)) {
+    SynraPanel {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val mobile = device.platform.lowercase() in listOf("android", "ios", "ipados", "mobile")
+            IconTile(if (mobile) R.drawable.ic_mobile else R.drawable.ic_laptop)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(device.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -65,7 +67,7 @@ fun DeviceRow(device: Device, enabled: Boolean, pair: () -> Unit, remove: (Devic
             },
             dismissButton = { TextButton({ confirm = false }) { Text("取消") } },
             confirmButton = {
-                Button({
+                SynraButton({
                     confirm = false
                     remove(device)
                 }) { Text(label) }
@@ -135,7 +137,7 @@ fun PairDialog(prompt: PairPrompt, enabled: Boolean, send: (DeviceAction, String
         },
         confirmButton = {
             if (prompt.incoming) {
-                Button({ send(DeviceAction.ACCEPT, prompt.request) }, enabled = enabled) { Text("确认配对") }
+                SynraButton({ send(DeviceAction.ACCEPT, prompt.request) }, enabled = enabled) { Text("确认配对") }
             } else {
                 TextButton(::decline, enabled = enabled) { Text("撤回请求") }
             }

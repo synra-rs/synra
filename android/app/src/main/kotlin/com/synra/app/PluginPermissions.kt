@@ -63,7 +63,7 @@ internal fun ColumnScope.PackageReview(review: Review, ready: Boolean, decide: (
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.End) {
         TextButton({ decide(false) }, enabled = ready) { Text("放弃") }
-        Button({ decide(true) }, enabled = ready && review.current && !review.missingRequired) { Text("安装并启用") }
+        SynraButton({ decide(true) }, enabled = ready && review.current && !review.missingRequired) { Text("安装并启用") }
     }
 }
 
@@ -107,7 +107,7 @@ internal fun PermissionDialog(plugin: Extension, blocked: Boolean, close: () -> 
         },
         confirmButton = {
             if (!blocked && !plugin.enabled && !unsupported) {
-                Button({ approve(selected.toList()) }) { Text("保存并启用") }
+                SynraButton({ approve(selected.toList()) }) { Text("保存并启用") }
             }
         },
         dismissButton = { TextButton(close) { Text("关闭") } },

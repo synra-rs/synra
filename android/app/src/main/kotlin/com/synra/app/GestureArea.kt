@@ -119,7 +119,7 @@ internal fun GestureArea(request: TouchOffer, finished: () -> Unit) {
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedButton(::stop) { Text(if (active) "停止控制" else "取消") }
+            SynraOutline(::stop) { Text(if (active) "停止控制" else "取消") }
         }
         val link = connection
         if (active && link != null) {

@@ -7,7 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,6 +88,15 @@ internal fun ColumnScope.PluginScreen(
         return
     }
     var recent by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var status by rememberSaveable { mutableStateOf<ExtensionStatus?>(null) }
+    val matches = remember(catalog.installed, status, query) {
+        val term = query.trim()
+        catalog.installed.filter {
+            (status == null || it.status == status) &&
+                (it.title.contains(term, ignoreCase = true) || it.key.id.contains(term, ignoreCase = true))
+        }
+    }
     val review = catalog.review
     val inbox = home.packages.groupBy { it.active }
     val ready = state.canManage
@@ -100,9 +109,8 @@ internal fun ColumnScope.PluginScreen(
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("插件", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    Button({ picker.launch(arrayOf("*/*")) }, enabled = ready) { Text("导入插件包") }
+                PageHeader(Page.Plugins) {
+                    SynraButton({ picker.launch(arrayOf("*/*")) }, enabled = ready) { Text("导入插件包") }
                 }
             }
             if (external.entries.isNotEmpty() || external.problem != null) {
@@ -125,6 +133,16 @@ internal fun ColumnScope.PluginScreen(
                     }
                 }
             }
+            if (catalog.installed.size > 1 || query.isNotEmpty() || status != null) {
+                item(key = "plugin-search") {
+                    SearchBox(query, "搜索已安装插件") { query = it }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Choice("全部", status == null) { status = null }
+                        Choice("待授权", status == ExtensionStatus.PENDING) { status = ExtensionStatus.PENDING }
+                        Choice("运行中", status == ExtensionStatus.RUNNING) { status = ExtensionStatus.RUNNING }
+                    }
+                }
+            }
             item(key = "plugin-settings") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(model.publishers::open, enabled = ready) { Text("发布者密钥") }
@@ -135,10 +153,27 @@ internal fun ColumnScope.PluginScreen(
             }
             if (catalog.installed.isEmpty()) {
                 item {
-                    Text("选择 .synra 文件，核对来源和权限后即可安装并启用。")
+                    SynraPanel {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SectionTitle(R.drawable.ic_application, "还没有安装插件")
+                            Text(
+                                "选择 .synra 文件，核对来源和权限后即可安装并启用。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            } else if (matches.isEmpty()) {
+                item {
+                    Text("未找到匹配的插件")
+                    TextButton({
+                        query = ""
+                        status = null
+                    }) { Text("显示全部插件") }
                 }
             }
-            items(catalog.installed, key = { it.key.id }) { plugin ->
+            items(matches, key = { it.key.id }) { plugin ->
                 key(plugin.key) { PluginCard(plugin, devices, ready, plugin.controls.revoked, model) }
             }
         }
@@ -163,7 +198,7 @@ private fun PluginCard(
         ExtensionStatus.DISABLED -> "已停用"
         ExtensionStatus.PENDING -> "待授权"
     }
-    Card {
+    SynraPanel {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(plugin.title, style = MaterialTheme.typography.titleLarge)
             Text(plugin.key.id, style = MaterialTheme.typography.bodySmall)
@@ -171,22 +206,22 @@ private fun PluginCard(
             if (blocked) Text("签名密钥已吊销，无法启用。", color = MaterialTheme.colorScheme.error)
             plugin.missingComponent?.let { Text("本机不支持组件 $it，无法打开插件界面。") }
             if (plugin.controls.open) {
-                Button({ model.open(plugin) }, modifier = Modifier.fillMaxWidth(), enabled = ready) {
+                SynraButton({ model.open(plugin) }, modifier = Modifier.fillMaxWidth(), enabled = ready) {
                     Text("打开插件")
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton({ permissions = true }, enabled = ready) { Text("权限") }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SynraOutline({ permissions = true }, enabled = ready) { Text("权限") }
                 if (plugin.controls.disable) {
-                    OutlinedButton({ model.change(plugin, ExtensionAction.Disable) }, enabled = ready) { Text("停用") }
+                    SynraOutline({ model.change(plugin, ExtensionAction.Disable) }, enabled = ready) { Text("停用") }
                 } else if (plugin.controls.enable) {
-                    Button({ model.change(plugin, ExtensionAction.Enable) }, enabled = ready) { Text("启用") }
+                    SynraButton({ model.change(plugin, ExtensionAction.Enable) }, enabled = ready) { Text("启用") }
                 }
             }
             if (plugin.controls.sync) {
-                OutlinedButton({ picking = true }, enabled = ready) { Text("同步到其他设备") }
+                SynraOutline({ picking = true }, enabled = ready) { Text("同步到其他设备") }
             }
-            OutlinedButton({ model.audit.open(plugin.key) }, enabled = ready) { Text("额度与审计") }
+            SynraOutline({ model.audit.open(plugin.key) }, enabled = ready) { Text("额度与审计") }
             Row {
                 if (plugin.approved) {
                     TextButton({ confirm = ExtensionAction.Revoke }, enabled = ready) { Text("撤销授权") }

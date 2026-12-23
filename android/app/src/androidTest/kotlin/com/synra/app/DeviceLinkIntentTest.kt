@@ -96,6 +96,7 @@ class DeviceLinkIntentTest : AppUiFixture() {
     fun aWarmLinkWaitsForTheNameDraftAndCannotPairWithSelf() = withHost { host ->
         val own = host.snapshot().localId
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            click("设置")
             click("本机设置")
             node("复制设备链接")
             input("草稿保留")

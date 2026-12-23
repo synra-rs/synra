@@ -107,8 +107,9 @@ impl Workspace {
         }
         self.settings.scroll = scroll_for(window, "settings-scroll");
         let heading = row()
+            .flex_wrap()
             .gap(px(10.))
-            .child(title(ui, lang.text("本机设置", "Settings")))
+            .child(title(ui, lang.text("本机设置", "This device")).text_size(px(18.)))
             .child(ui.status(lang.text("当前资料", "Current profile"), Tone::Accent))
             .child(div().flex_1())
             .child(ui.caption(format!("Synra  {}", env!("CARGO_PKG_VERSION"))));

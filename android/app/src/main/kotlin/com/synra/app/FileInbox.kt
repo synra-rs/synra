@@ -63,12 +63,12 @@ internal fun FileInbox(home: Home, model: InboxViewModel) {
             if (!state.loading && state.saved.isEmpty()) Text(if (state.earlier) "没有更早的文件" else "暂无文件")
         }
         items(state.saved, key = { it.id }) { file ->
-            Card {
+            SynraPanel {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(file.label, style = MaterialTheme.typography.titleMedium)
                     Text("${file.size} 字节 · ${file.id.takeLast(8)}", style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button({
+                        SynraButton({
                             export = file.id
                             launchError = false
                             try {
@@ -101,7 +101,7 @@ internal fun FileInbox(home: Home, model: InboxViewModel) {
             title = { Text("删除收到的文件？") },
             text = { Text("${file.label}\n${file.size} 字节 · ${file.id.takeLast(8)}\n只删除 Synra 中的副本，无法撤销。") },
             confirmButton = {
-                Button({ remove = null; model.remove(epoch, file) }, enabled = ready) { Text("删除副本") }
+                SynraButton({ remove = null; model.remove(epoch, file) }, enabled = ready) { Text("删除副本") }
             },
             dismissButton = { TextButton({ remove = null }) { Text("取消") } },
         )

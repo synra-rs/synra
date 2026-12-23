@@ -155,7 +155,7 @@ fn empty(lang: synra_host::Language, ui: &Palette, paused: bool) -> Div {
         .gap(px(14.))
         .justify_center()
         .items_center()
-        .child(art::logo(ui))
+        .child(art::Icon::Plugins.tile(ui))
         .child(title(
             ui,
             lang.text("还没有安装插件", "No plugins installed"),

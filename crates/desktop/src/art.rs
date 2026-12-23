@@ -1,34 +1,62 @@
-//! Small vector illustrations made from GPUI geometry, with no external assets.
+//! Local brand assets and device illustrations.
 use gpui::{Div, div, prelude::*, px, rgb};
 use synra_ui::{column, palette::*, row};
 
-pub fn logo(ui: &Palette) -> Div {
-    row()
-        .relative()
-        .justify_center()
-        .size(px(34.))
-        .rounded(px(10.))
-        .bg(rgb(ui.primary_deep))
-        .child(
-            div()
-                .absolute()
-                .left(px(6.))
-                .top(px(7.))
-                .size(px(14.))
-                .rounded_full()
-                .border_3()
-                .border_color(rgb(ui.on_primary)),
-        )
-        .child(
-            div()
-                .absolute()
-                .right(px(6.))
-                .bottom(px(7.))
-                .size(px(14.))
-                .rounded_full()
-                .border_3()
-                .border_color(rgb(0xc9baff)),
-        )
+use std::sync::{Arc, LazyLock};
+
+pub fn logo(size: f32) -> Div {
+    static MARK: LazyLock<Arc<gpui::Image>> = LazyLock::new(|| {
+        Arc::new(gpui::Image::from_bytes(
+            gpui::ImageFormat::Png,
+            include_bytes!("../assets/synra.png").to_vec(),
+        ))
+    });
+    div()
+        .flex_none()
+        .size(px(size))
+        .child(gpui::img(MARK.clone()).size_full())
+}
+
+#[derive(Clone, Copy)]
+pub enum Icon {
+    Home,
+    Devices,
+    Plugins,
+    Settings,
+    Search,
+    Laptop,
+    Connect,
+    Folder,
+}
+
+impl Icon {
+    pub fn draw(self, size: f32, color: u32) -> gpui::Svg {
+        let data: &[u8] = match self {
+            Self::Home => include_bytes!("../assets/icons/home.svg"),
+            Self::Devices => include_bytes!("../assets/icons/devices.svg"),
+            Self::Plugins => include_bytes!("../assets/icons/application.svg"),
+            Self::Settings => include_bytes!("../assets/icons/settings.svg"),
+            Self::Search => include_bytes!("../assets/icons/search.svg"),
+            Self::Laptop => include_bytes!("../assets/icons/laptop.svg"),
+            Self::Connect => include_bytes!("../assets/icons/connect.svg"),
+            Self::Folder => include_bytes!("../assets/icons/folder.svg"),
+        };
+        gpui::svg()
+            .data(data)
+            .size(px(size))
+            .flex_none()
+            .text_color(rgb(color))
+    }
+
+    pub fn tile(self, ui: &Palette) -> Div {
+        row()
+            .size(px(44.))
+            .flex_none()
+            .justify_center()
+            .rounded(px(8.))
+            .bg(rgb(ui.selected))
+            .child(self.draw(23., ui.lilac))
+    }
 }
 
 fn phone(platform: &str) -> bool {
@@ -70,7 +98,7 @@ fn hardware(ui: &Palette, platform: &str, large: bool) -> Div {
                     .bg(rgb(ink)),
             )
         })
-        .when(!mobile && large, |el| el.justify_center().child(logo(ui)));
+        .when(!mobile && large, |el| el.justify_center().child(logo(34.)));
     column()
         .items_center()
         .justify_center()

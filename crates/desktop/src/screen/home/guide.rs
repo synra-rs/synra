@@ -81,37 +81,32 @@ impl Workspace {
                 .child(ui.text(heading).flex_1().min_w_0().truncate())
                 .children(button);
         }
-        column()
-            .flex_1()
-            .items_center()
-            .justify_center()
-            .gap(px(14.))
-            .pb(px(20.))
+        let icon = match guide {
+            Guide::Connect | Guide::Offline | Guide::DeviceError => art::Icon::Connect,
+            Guide::Ready | Guide::Waiting => art::Icon::Folder,
+            _ => art::Icon::Plugins,
+        };
+        row()
+            .gap(px(16.))
+            .p(px(20.))
+            .bg(rgb(ui.raised))
+            .rounded(px(14.))
+            .border_1()
+            .border_color(rgb(ui.line))
+            .child(icon.tile(ui))
             .child(
-                row()
-                    .gap(px(10.))
-                    .mb(px(12.))
-                    .child(art::thumbnail(ui, "desktop"))
-                    .child(link(ui))
-                    .child(art::logo(ui))
-                    .child(link(ui))
-                    .child(art::thumbnail(ui, "android")),
+                column()
+                    .min_w_0()
+                    .flex_1()
+                    .gap(px(6.))
+                    .child(
+                        ui.text(heading)
+                            .truncate()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(19.)),
+                    )
+                    .child(ui.caption(hint).text_size(px(14.))),
             )
-            .child(
-                ui.text(heading)
-                    .max_w_full()
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(18.)),
-            )
-            .child(ui.caption(hint).text_center())
             .children(button)
     }
-}
-
-fn link(ui: &Palette) -> Div {
-    row().gap(px(5.)).children(
-        [ui.line, ui.muted, ui.lilac, ui.primary]
-            .map(|ink| div().size(px(4.)).rounded_full().bg(rgb(ink))),
-    )
 }
