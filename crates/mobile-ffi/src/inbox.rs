@@ -30,6 +30,7 @@ pub struct InstallPrompt {
 
 #[derive(uniffi::Record)]
 pub struct IncomingTransfer {
+    pub requested_by: Option<String>,
     pub address: String,
     pub package_offer: bool,
     pub remaining_ms: u64,
@@ -50,6 +51,8 @@ pub enum TransferStatus {
     Reviewing,
     InvalidPackage,
     InstallFailed,
+    Requesting,
+    RequestFailed,
     Receiving,
     Cancelling,
     Received,
@@ -75,6 +78,7 @@ pub enum ReceiveAction {
 impl From<&Transfer> for IncomingTransfer {
     fn from(row: &Transfer) -> Self {
         Self {
+            requested_by: row.requested_by().map(ToString::to_string),
             active: row.status.active(),
             address: row.address.to_string(),
             package_offer: row.is_plugin(),
@@ -102,6 +106,8 @@ impl From<&Transfer> for IncomingTransfer {
                 TransferState::InvalidPackage => TransferStatus::InvalidPackage,
                 TransferState::InstallFailed => TransferStatus::InstallFailed,
                 TransferState::Pending => TransferStatus::Pending,
+                TransferState::RequestFailed(_) => TransferStatus::RequestFailed,
+                TransferState::Requesting => TransferStatus::Requesting,
                 TransferState::Receiving => TransferStatus::Receiving,
                 TransferState::Cancelling => TransferStatus::Cancelling,
                 TransferState::Received => TransferStatus::Received,

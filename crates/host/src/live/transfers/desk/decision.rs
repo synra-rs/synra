@@ -3,7 +3,7 @@ use crate::InstallReview;
 use anyhow::ensure;
 
 impl Desk {
-    pub(in crate::live::transfers) fn decide(&self, action: TransferAction) -> Result<()> {
+    pub(in crate::live) fn decide(&self, action: TransferAction) -> Result<()> {
         use TransferAction::*;
         use TransferState::*;
         let id = match action {
@@ -19,7 +19,7 @@ impl Desk {
         let row = &mut entry.row;
         if matches!(action, Cancel(_)) {
             ensure!(
-                row.status == Receiving && !entry.approved,
+                matches!(row.status, Requesting | Receiving) && !entry.approved,
                 "任务已结束或正在取消"
             );
             row.status = Cancelling;

@@ -119,8 +119,8 @@ impl Workspace {
                 "Compare the six digits on both screens. Confirm only if they match and you know the other device.",
             )))
             .child(ui.caption(lang.text(
-                "连接未加密，配对码无法验证设备身份。请仅在可信网络中配对。",
-                "Traffic is unencrypted. The code cannot verify identity. Only pair on a trusted network.",
+                "请当面核对两端六位码。仅在可信网络中配对，普通传输仍为明文。",
+                "Compare both codes in person. Use a trusted network. Ordinary transfers use plaintext.",
             )))
             .child(ui.caption(lang.text(
                 "配对不会自动授予插件权限。",

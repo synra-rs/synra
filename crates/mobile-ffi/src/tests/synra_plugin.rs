@@ -140,6 +140,8 @@ fn accept_file(host: &MobileHost, name: &str, data: &[u8]) {
     assert!(reader.next_chunk().unwrap().is_empty());
 }
 
+mod pull;
+
 fn run(panel: &Panel, node: u32, success: &str) {
     let tree = panel.tree().unwrap();
     let result = block_on(panel.dispatch(tree.token, node, None)).unwrap();
@@ -150,11 +152,9 @@ fn wait_status(panel: &Panel, mut tree: PanelTree, expected: &str) {
     block_on(smol::future::race(
         async {
             loop {
-                let message = tree.nodes.iter().find_map(|n| match &n.kind {
-                    ControlKind::Text { value } if n.id == 4 => Some(value.as_str()),
-                    _ => None,
-                });
-                if message == Some(expected) {
+                if tree.nodes.iter().any(|node| matches!(&node.kind,
+                    ControlKind::Text { value } if matches!(node.id, 4 | 30) && value == expected
+                )) {
                     return;
                 }
                 assert!(panel.changed().await);
@@ -165,7 +165,7 @@ fn wait_status(panel: &Panel, mut tree: PanelTree, expected: &str) {
         },
         async {
             smol::Timer::after(Duration::from_secs(8)).await;
-            panic!("no clipboard status {expected}");
+            panic!("no plugin status {expected}");
         },
     ));
 }
@@ -204,9 +204,7 @@ fn synra_exchanges_text_and_files() {
         .record_selection(Arc::new(|| Some("电脑选中\n第二行".into())))
         .unwrap();
     let path = std::env::var_os("SYNRA_PLUGIN_PACKAGE").unwrap();
-    let selected = dir.path().join("from-desktop.txt");
-    std::fs::write(&selected, b"desktop sample").unwrap();
-    b.host.record_selected_file(selected).unwrap();
+    pull::select(&dir, &b);
     let id = "@synra-plugin/synra";
     let desktop_key = install(&b, Path::new(&path), id, true);
     let key = sync_to_phone(&a, &b, desktop_key, Duration::ZERO);
@@ -265,8 +263,8 @@ fn synra_exchanges_text_and_files() {
     resume.send(()).unwrap();
     wait_status(&panel, resumed, "操作失败，请检查剪切板和连接");
     assert_eq!(*memory.writes.lock().unwrap(), ["电脑选中\n第二行"]);
-    run(&panel, 22, "请在文件收件箱接收");
-    accept_file(&a, "from-desktop.txt", b"desktop sample");
+    pull::receive(&panel, &a);
+    pull::fail_and_cancel(&panel, &a, &b, &dir);
     let token = panel.tree().unwrap().token;
     let picker = panel.begin_file(token, 23).unwrap();
     panel

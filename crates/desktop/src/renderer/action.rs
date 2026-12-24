@@ -21,6 +21,7 @@ impl ActionState {
             control,
             Component::Button { enabled: true, .. }
                 | Component::EditText { .. }
+                | Component::RequestFile { .. }
                 | Component::SelectFile { .. }
         ) {
             self.button = None;
@@ -41,6 +42,18 @@ impl ActionState {
 // matters, and an editor's submit action must follow the same draft identity.
 fn same_action(old: &Component, new: &Component) -> bool {
     match (old, new) {
+        (
+            Component::RequestFile {
+                binding: a,
+                target: x,
+                ..
+            },
+            Component::RequestFile {
+                binding: b,
+                target: y,
+                ..
+            },
+        ) => a == b && x == y,
         (Component::Button { binding: a, .. }, Component::Button { binding: b, .. }) => a == b,
         _ => old == new,
     }

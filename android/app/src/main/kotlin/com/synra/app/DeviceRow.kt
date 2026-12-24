@@ -119,7 +119,7 @@ fun PairDialog(prompt: PairPrompt, enabled: Boolean, send: (DeviceAction, String
                 Text(prompt.code, fontFamily = FontFamily.Monospace, fontSize = 32.sp, letterSpacing = 4.sp)
                 Text("请当面核对两台设备上的六位码。认识对方且数字一致时再确认。")
                 Text(
-                    "连接未加密，配对码无法验证设备身份。请仅在可信网络中配对。",
+                    "请当面核对两端六位码。仅在可信网络中配对，普通传输仍为明文。",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text("配对不会自动授予插件权限。", style = MaterialTheme.typography.bodySmall)

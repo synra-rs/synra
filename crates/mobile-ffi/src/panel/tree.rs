@@ -78,6 +78,10 @@ fn visit(view: &View, id: u32, nodes: &mut Vec<Control>) -> Result<(), MobileErr
             label: label.to_string(),
             max_bytes: *max_bytes,
         },
+        Component::RequestFile { label, .. } => ControlKind::Button {
+            label: label.to_string(),
+            enabled: true,
+        },
         Component::SelectFile { .. } => ControlKind::File,
         Component::GestureSurface { limit, .. } => ControlKind::GestureSurface { limit: *limit },
     };

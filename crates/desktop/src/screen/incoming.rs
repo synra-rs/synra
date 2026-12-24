@@ -189,7 +189,9 @@ impl Workspace {
             .filter(|task| {
                 matches!(
                     task.status,
-                    TransferState::Receiving | TransferState::Cancelling
+                    TransferState::Requesting
+                        | TransferState::Receiving
+                        | TransferState::Cancelling
                 ) || task
                     .finished
                     .is_some_and(|at| at.elapsed() < Duration::from_secs(5))
@@ -211,12 +213,18 @@ impl Workspace {
                         .min_w_0()
                         .truncate(),
                 );
-            if task.status == TransferState::Receiving && task.review.is_none() {
-                bar = bar.child(ui.caption(format!(
-                    "{} / {}",
-                    transfer::bytes(task.received),
-                    transfer::bytes(task.total)
-                )));
+            if matches!(
+                task.status,
+                TransferState::Requesting | TransferState::Receiving
+            ) && task.review.is_none()
+            {
+                if task.status == TransferState::Receiving {
+                    bar = bar.child(ui.caption(format!(
+                        "{} / {}",
+                        transfer::bytes(task.received),
+                        transfer::bytes(task.total)
+                    )));
+                }
                 if !self.command_pending() {
                     bar = bar.child(transfer::action(
                         task,

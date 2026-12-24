@@ -54,6 +54,10 @@ fn claim_cancel_and_restart_preserve_identity_but_replace_epoch() {
 }
 
 fn until(feed: &Updates, ready: impl Fn(&Home) -> bool) -> Home {
+    until_with_timeout(feed, Duration::from_secs(8), ready)
+}
+
+fn until_with_timeout(feed: &Updates, timeout: Duration, ready: impl Fn(&Home) -> bool) -> Home {
     block_on(smol::future::race(
         async {
             loop {
@@ -64,8 +68,8 @@ fn until(feed: &Updates, ready: impl Fn(&Home) -> bool) -> Home {
             }
         },
         async {
-            smol::Timer::after(Duration::from_secs(8)).await;
-            panic!("no matching snapshot")
+            smol::Timer::after(timeout).await;
+            panic!("no matching snapshot within {timeout:?}")
         },
     ))
 }

@@ -1,3 +1,5 @@
+mod pull;
+
 use std::{path::PathBuf, time::Duration};
 
 use synra_core::supervisor::Cancellation;
@@ -8,6 +10,7 @@ use super::{
 
 fn task() -> Transfer {
     Transfer {
+        pull: None,
         deferred: false,
         review: None,
         finished: None,

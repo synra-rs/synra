@@ -1,3 +1,5 @@
+mod snapshot;
+
 use std::sync::Arc;
 
 use crate::live::State;
@@ -152,10 +154,16 @@ impl Page {
             ensure!(self.revision == *revision, "按钮已过期");
             let tree = self.tree.take().context("请重新读取页面")?;
             let binding = tree.activation(*node).context("按钮不可用")?;
+            let mut request = None;
             let (approved, input) = match (
                 tree.component(*node),
                 std::mem::replace(gesture, Gesture::Press),
             ) {
+                (Some(Component::RequestFile { target, .. }), Gesture::Press) => {
+                    let handle = RequestId::new();
+                    request = Some((*target, handle));
+                    (None, ViewInput::Attachment(handle))
+                }
                 (Some(Component::Button { .. }), Gesture::Press) => (None, ViewInput::Press),
                 (Some(Component::EditText { max_bytes, .. }), Gesture::Submit(text))
                     if valid_submission(&text, *max_bytes) =>
@@ -185,7 +193,16 @@ impl Page {
                 )
             };
             let (outcome, probe) = super::sync::capture(|| {
-                if press {
+                if let Some((target, handle)) = request {
+                    super::pull::press(
+                        &self.lease,
+                        &self.key,
+                        self.generation,
+                        target,
+                        handle,
+                        call,
+                    )
+                } else if press {
                     super::input::press(
                         &self.lease,
                         &self.key,
@@ -245,38 +262,6 @@ impl Page {
         })?;
         ensure!(!outcome.is_misbehaviour(), "插件运行异常，页面已关闭");
         Ok(outcome)
-    }
-
-    fn read(&mut self, manager: &Manager, call: ViewCall) -> Result<Frame> {
-        // Detach first so an invalid read cannot leave old controls actionable.
-        let previous = self.tree.take();
-        let CallOutcome::View { root, nodes } = self.call(manager, call)? else {
-            bail!("无法读取插件页面");
-        };
-        let tree = Tree { root, nodes }
-            .validate_for(&self.bindings, self.components)
-            .inspect_err(|_| self.lease.close())
-            .context("页面校验失败")?;
-        if let Some(view) = previous.filter(|old| **old == tree) {
-            self.tree = Some(view.clone());
-            return Ok(Frame {
-                sync: None,
-                revision: self.revision,
-                view,
-            });
-        }
-        self.publish(Arc::new(tree))
-    }
-
-    fn publish(&mut self, view: Arc<View>) -> Result<Frame> {
-        ensure!(self.lease.active(), "插件页面已关闭");
-        self.revision = self.revision.checked_add(1).context("页面修订耗尽")?;
-        self.tree = Some(view.clone());
-        Ok(Frame {
-            sync: None,
-            revision: self.revision,
-            view,
-        })
     }
 
     fn close(&self, manager: &Manager) {

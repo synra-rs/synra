@@ -3,6 +3,7 @@
 mod alerts;
 pub(super) use alerts::Alerts;
 mod desk;
+mod pull;
 mod receive;
 mod saved;
 pub use saved::SavedFile;
@@ -23,6 +24,8 @@ pub(super) const MAX_INCOMING: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransferState {
+    Requesting,
+    RequestFailed(synra_core::listener::FileIssue),
     Pending,
     Reviewing,
     Receiving,
@@ -45,7 +48,7 @@ impl TransferState {
     }
 
     pub fn active(self) -> bool {
-        self.awaiting() || matches!(self, Self::Receiving | Self::Cancelling)
+        self.awaiting() || matches!(self, Self::Requesting | Self::Receiving | Self::Cancelling)
     }
 }
 
@@ -82,10 +85,16 @@ pub struct Transfer {
     pub saved_path: Option<Arc<Path>>,
     pub deadline: Instant,
     pub(super) bundle: Option<IncomingBundle>,
+    pull: Option<super::plugins::PluginKey>,
     remote: TransferId,
 }
 
 impl Transfer {
+    /// The initiating panel already shows this request's progress and outcome.
+    pub fn requested_by(&self) -> Option<&PluginId> {
+        self.pull.as_ref().map(|key| &key.id)
+    }
+
     pub fn is_plugin(&self) -> bool {
         self.bundle.is_some()
     }

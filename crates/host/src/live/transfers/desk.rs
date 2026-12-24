@@ -99,6 +99,48 @@ impl Desk {
         true
     }
 
+    /// Consume exactly one live request. No listener or ordinary Accept action
+    /// can move a request into Receiving.
+    pub(super) fn bind_response(
+        &self,
+        id: RequestId,
+        peer: DeviceId,
+        remote: synra_protocol::TransferId,
+        name: Arc<str>,
+        total: u64,
+    ) -> Result<()> {
+        let mut ledger = self.ledger.lock();
+        anyhow::ensure!(
+            !ledger
+                .active
+                .iter()
+                .any(|e| e.row.peer == peer && e.row.remote == remote)
+        );
+        let entry = ledger
+            .active
+            .iter_mut()
+            .find(|e| e.row.id == id)
+            .ok_or_else(|| anyhow::anyhow!("请求已失效"))?;
+        let row = &mut entry.row;
+        anyhow::ensure!(
+            row.status == TransferState::Requesting
+                && row.peer == peer
+                && row.pull.is_some()
+                && !entry.socket.is_cancelled()
+        );
+        if Instant::now() >= row.deadline {
+            row.status = TransferState::Expired;
+            anyhow::bail!("获取超时");
+        }
+        row.remote = remote;
+        row.file_name = name;
+        row.total = total;
+        row.status = TransferState::Receiving;
+        drop(ledger);
+        self.notify();
+        Ok(())
+    }
+
     pub(super) fn wait(
         &self,
         id: RequestId,
@@ -193,6 +235,7 @@ impl Desk {
                 Received
             }
             (Cancelling, _) => Cancelled,
+            (Requesting, _) if Instant::now() >= row.deadline => Expired,
             (InvalidPackage, _) => InvalidPackage,
             (InstallFailed, _) => InstallFailed,
             (Declined, _) => Declined,

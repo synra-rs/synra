@@ -23,6 +23,8 @@ internal fun transferSize(bytes: ULong) = when {
 internal val IncomingTransfer.summary get() = when (status) {
     TransferStatus.PENDING -> if (packageOffer) "待审核插件包" else "待接收"
     TransferStatus.REVIEWING -> "待确认安装"
+    TransferStatus.REQUEST_FAILED -> "未能获取文件，请检查电脑选区、插件和连接"
+    TransferStatus.REQUESTING -> "等待设备响应"
     TransferStatus.RECEIVING -> when {
         review != null -> "正在安装"
         received >= total -> "正在校验"
@@ -86,7 +88,7 @@ internal fun ReceiveButton(row: IncomingTransfer, ready: Boolean, receive: (Rece
 
 @Composable
 internal fun TransferProgress(row: IncomingTransfer, ready: Boolean, receive: (ReceiveAction) -> Unit) {
-    if (row.status == TransferStatus.RECEIVING && row.review == null) {
+    if (row.status == TransferStatus.REQUESTING || (row.status == TransferStatus.RECEIVING && row.review == null)) {
         TextButton({ receive(ReceiveAction.CANCEL) }, enabled = ready) { Text("取消接收") }
     }
 }
@@ -110,7 +112,9 @@ internal fun TransferRow(
                 Text(row.label, style = MaterialTheme.typography.titleMedium)
                 Text("来自 ${row.peerName} · ${row.summary}")
                 if (row.active) {
-                    LinearProgressIndicator(
+                    if (row.status == TransferStatus.REQUESTING) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    } else LinearProgressIndicator(
                         progress = { row.received.toFloat() / row.total.coerceAtLeast(1uL).toFloat() },
                         modifier = Modifier.fillMaxWidth(),
                     )

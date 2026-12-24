@@ -7,9 +7,10 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+use synra_core::listener::{FileIssue, MAX_REQUESTED_FILE};
 use synra_protocol::{PluginId, RequestId};
 
-type Read = Box<dyn FnOnce() -> Option<PathBuf> + Send>;
+type Read = Box<dyn FnOnce() -> Result<PathBuf, FileIssue> + Send>;
 pub(super) type Source = Arc<dyn Fn() -> Option<Read> + Send + Sync>;
 
 pub(super) fn source(_network: Network) -> Option<Source> {
@@ -23,6 +24,14 @@ pub(super) fn source(_network: Network) -> Option<Source> {
 #[cfg(any(test, feature = "test-peer"))]
 impl super::Host {
     pub fn record_selected_file(&self, path: PathBuf) -> anyhow::Result<()> {
+        self.record_file_provider(Arc::new(move || Some(path.clone())))
+    }
+
+    /// A delayed provider lets loopback tests cancel before a file is available.
+    pub fn record_file_provider(
+        &self,
+        provider: Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>,
+    ) -> anyhow::Result<()> {
         let running = self.running.lock();
         let state = &running
             .as_ref()
@@ -33,8 +42,8 @@ impl super::Host {
             "requires an isolated loopback profile"
         );
         *state.approval.file_source.lock() = Some(Arc::new(move || {
-            let selected = path.clone();
-            Some(Box::new(move || Some(selected)))
+            let read = provider.clone();
+            Some(Box::new(move || read().ok_or(FileIssue::NoSelection)))
         }));
         Ok(())
     }
@@ -52,10 +61,11 @@ impl State {
     ) -> Result<RequestId, CallError> {
         let denied = || CallError::new(CallError::CAPABILITY_DENIED, "file selection unavailable");
         let action = ReviewAction::SendSelection;
-        let ticket = self
+        let mut ticket = self
             .events
             .prepare_action(plugin, action)
             .map_err(|_| denied())?;
+        let link = ticket.take_file_reply().ok_or_else(denied)?;
         let key = PluginKey {
             id: plugin.clone(),
             revision: ticket.revision(),
@@ -67,12 +77,22 @@ impl State {
             .lock()
             .clone()
             .ok_or_else(denied)?;
-        let read = source().ok_or_else(|| CallError::new("missing", "no foreground file"))?;
+        let read = source();
         let state = Arc::downgrade(self);
         let sender = plugin.clone();
         let deadline = Instant::now() + Duration::from_secs(2);
         let effect = Effect::Apply(Box::new(move |_| {
-            let Some(path) = read() else { return false };
+            let selection = read
+                .ok_or(FileIssue::NoSelection)
+                .and_then(|read| read())
+                .and_then(validate);
+            let path = match selection {
+                Ok(path) => path,
+                Err(issue) => {
+                    link.decline_file(issue);
+                    return false;
+                }
+            };
             if Instant::now() >= deadline {
                 return false;
             }
@@ -80,9 +100,11 @@ impl State {
                 return false;
             };
             let Ok(file) = recipient.choose(&path).and_then(|s| s.approve()) else {
+                link.decline_file(FileIssue::Unreadable);
                 return false;
             };
-            host.send_attachment(&sender, file.handle(), limit).is_ok()
+            host.send_file_reply(&sender, file.handle(), limit, Some(link))
+                .is_ok()
         }));
         let id = ticket.id();
         self.granted
@@ -99,6 +121,17 @@ impl State {
     }
 }
 
+fn validate(path: PathBuf) -> Result<PathBuf, FileIssue> {
+    let metadata = path.symlink_metadata().map_err(|_| FileIssue::Unreadable)?;
+    if !metadata.is_file() {
+        return Err(FileIssue::NotFile);
+    }
+    if metadata.len() > MAX_REQUESTED_FILE {
+        return Err(FileIssue::TooLarge);
+    }
+    Ok(path)
+}
+
 #[cfg(windows)]
 fn explorer() -> Option<Read> {
     use super::{foreground::Window, fresh};
@@ -112,22 +145,32 @@ fn explorer() -> Option<Read> {
         return None;
     }
     Some(Box::new(move || {
-        let _com = w::CoInitializeEx(co::COINIT::MULTITHREADED).ok()?;
-        let client = UIAutomation::new_direct().ok()?;
+        let _com =
+            w::CoInitializeEx(co::COINIT::MULTITHREADED).map_err(|_| FileIssue::Unreadable)?;
+        let client = UIAutomation::new_direct().map_err(|_| FileIssue::Unreadable)?;
         let deadline = Instant::now() + Duration::from_secs(1);
         fresh::read(&client, &target, deadline, || {
             if raw::size(formats::CF_HDROP)?.get() > 65536 {
                 return None;
             }
             let mut files = Vec::new();
-            if raw::get_file_list_path(&mut files).ok()? != 1 {
-                return None;
+            match raw::get_file_list_path(&mut files).ok()? {
+                0 => return None,
+                1 => {}
+                _ => return Some(Err(FileIssue::Multiple)),
             }
             let path = files.pop()?;
             let Component::Prefix(prefix) = path.components().next()? else {
                 return None;
             };
-            (path.is_absolute() && matches!(prefix.kind(), Prefix::Disk(_))).then_some(path)
+            Some(
+                if path.is_absolute() && matches!(prefix.kind(), Prefix::Disk(_)) {
+                    Ok(path)
+                } else {
+                    Err(FileIssue::NotFile)
+                },
+            )
         })
+        .unwrap_or(Err(FileIssue::NoSelection))
     }))
 }

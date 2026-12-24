@@ -16,10 +16,32 @@ import org.junit.runner.RunWith
 @SdkSuppress(minSdkVersion = 33)
 class IncomingTest : AppUiFixture() {
     private fun offer() = IncomingTransfer(
-        address = "192.168.1.8", packageOffer = false, remainingMs = 115000uL,
+        requestedBy = null, address = "192.168.1.8", packageOffer = false, remainingMs = 115000uL,
         review = null, active = true, token = "one", peerId = "device-a", peerName = "Desk",
         label = "sample.synra", received = 0uL, total = 4096uL, status = TransferStatus.PENDING,
     )
+
+    @Test(timeout = 90000)
+    fun waitingRequestCanBeCancelledFromTheInbox() = withHost {
+        val request = offer().copy(
+            requestedBy = "@test/files", status = TransferStatus.REQUESTING, label = "获取文件", total = 0uL,
+        )
+        val choice = mutableStateOf<ReceiveAction?>(null)
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            activity.onActivity { owner ->
+                owner.setContent {
+                    SynraTheme { _, _ ->
+                        if (choice.value != null) Text("取消已提交")
+                        else TransferRow(request, 0L, true) { choice.value = it }
+                    }
+                }
+            }
+            node("来自 Desk · 等待设备响应")
+            click("取消接收")
+            node("取消已提交")
+            assertEquals(ReceiveAction.CANCEL, choice.value)
+        }
+    }
 
     @Test(timeout = 90000)
     fun fileExtensionCannotAuthorizeAPackageAndReviewNeedsItsOwnDecision() = withHost {

@@ -16,6 +16,8 @@ pub(super) fn badge(ui: &Palette, task: &Transfer, lang: synra_host::Language) -
         Reviewing => (lang.text("待授权", "Review"), Tone::Warning),
         InvalidPackage => (lang.text("校验失败", "Invalid package"), Tone::Warning),
         InstallFailed => (lang.text("安装失败", "Install failed"), Tone::Warning),
+        RequestFailed(_) => (lang.text("获取失败", "Request failed"), Tone::Warning),
+        Requesting => (lang.text("等待响应", "Waiting for reply"), Tone::Accent),
         Receiving if task.review.is_some() => (lang.text("正在安装", "Installing"), Tone::Accent),
         Pending => (lang.text("等待确认", "Pending"), Tone::Warning),
         Receiving if task.received == task.total && task.total > 0 => {
@@ -173,7 +175,7 @@ impl Workspace {
                     "Check the publisher and permissions after download before installing.",
                 )));
             }
-        } else {
+        } else if task.status != Requesting {
             card = card.child(progress(ui, task));
         }
         if self.command_pending() {
@@ -216,7 +218,7 @@ impl Workspace {
                 bar = bar.child(button);
             }
             card = card.child(bar);
-        } else if task.status == Receiving && task.review.is_none() {
+        } else if matches!(task.status, Requesting | Receiving) && task.review.is_none() {
             card = card.child(action(
                 task,
                 lang.text("取消接收", "Cancel transfer"),

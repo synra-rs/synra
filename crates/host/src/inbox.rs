@@ -64,7 +64,7 @@ impl InboxStats {
         self.active += usize::from(status.active());
         match (package, status) {
             (false, Pending) => self.pending_files += 1,
-            (false, Receiving) => self.receiving_files += 1,
+            (false, Requesting | Receiving) => self.receiving_files += 1,
             (true, Pending | Reviewing) => self.pending_packages += 1,
             (true, Received) => self.received_packages += 1,
             _ => {}
@@ -76,6 +76,7 @@ impl InboxStats {
 fn inbox_counts_separate_offers_from_active_and_completed_work() {
     use TransferState::*;
     let mut stats = InboxStats::default();
+    stats.record(false, Requesting);
     for state in [Pending, Receiving, Cancelling, Received, Cancelled] {
         stats.record(false, state);
         stats.record(true, state);
@@ -83,9 +84,9 @@ fn inbox_counts_separate_offers_from_active_and_completed_work() {
     assert_eq!(
         stats,
         InboxStats {
-            active: 6,
+            active: 7,
             pending_files: 1,
-            receiving_files: 1,
+            receiving_files: 2,
             pending_packages: 1,
             received_packages: 1
         }

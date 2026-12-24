@@ -5,6 +5,7 @@ mod file;
 mod input;
 pub(super) use input::{Delivery, request as input_request};
 pub use input::{GestureConnection, GestureOffer, GesturePad};
+pub(super) mod pull;
 mod signals;
 mod sync;
 mod worker;
@@ -130,7 +131,10 @@ impl PluginPage {
                 self.session()
                     .and_then(ViewSession::view)
                     .and_then(|v| v.component(event.node())),
-                Some(crate::view::Component::Button { .. })
+                Some(
+                    crate::view::Component::Button { .. }
+                        | crate::view::Component::RequestFile { .. }
+                )
             ),
             "此控件需要额外输入"
         );

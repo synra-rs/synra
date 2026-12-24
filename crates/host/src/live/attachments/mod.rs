@@ -24,7 +24,8 @@ use super::{
     plugins::{PluginKey, permits},
 };
 pub use selection::ApprovedFile;
-use selection::{Binding, Pick};
+pub(super) use selection::Binding;
+use selection::Pick;
 pub(super) use selection::{Recipient, Selection};
 
 const ACTIVE: usize = 4;
@@ -86,7 +87,7 @@ impl Job {
 }
 
 impl State {
-    fn attachment_owner(
+    pub(super) fn attachment_owner(
         &self,
         id: &PluginId,
         capability: &str,
@@ -125,10 +126,19 @@ impl State {
     }
 
     pub(super) fn attachment_status(&self, plugin: &PluginId, id: TransferId) -> Reply<String> {
+        if let Some(row) = self.pull_row(plugin, id, "file:transfer:read")? {
+            return Ok(row.pull_status());
+        }
         Ok(self.owned_job(plugin, id, "file:transfer:read")?.status())
     }
 
     pub(super) fn cancel_attachment(&self, plugin: &PluginId, id: TransferId) -> Reply<()> {
+        if let Some(row) = self.pull_row(plugin, id, "file:transfer:send")? {
+            return self
+                .transfers
+                .decide(crate::TransferAction::Cancel(row.id))
+                .map_err(|_| denied());
+        }
         let job = self.owned_job(plugin, id, "file:transfer:send")?;
         if !job.done() {
             job.cancel.store(true, Ordering::Release);
@@ -142,6 +152,16 @@ impl State {
         plugin: &PluginId,
         handle: RequestId,
         limit: u32,
+    ) -> Reply<TransferId> {
+        self.send_file_reply(plugin, handle, limit, None)
+    }
+
+    pub(super) fn send_file_reply(
+        self: &Arc<Self>,
+        plugin: &PluginId,
+        handle: RequestId,
+        limit: u32,
+        reply: Option<synra_core::PeerLink>,
     ) -> Reply<TransferId> {
         let (owner, _) = self.attachment_owner(plugin, "file:transfer:send")?;
         let binding = self
@@ -189,7 +209,7 @@ impl State {
         if self.stop.is_cancelled()
             || workers
                 .spawn_limited("attachment", ACTIVE, move || {
-                    job.run(&state, pick.file, &pick.name, pick.modified);
+                    job.run(&state, pick.file, &pick.name, pick.modified, reply);
                 })
                 .is_err()
         {

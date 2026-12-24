@@ -15,8 +15,15 @@ use synra_store::sqlite::now_ms;
 use super::{Job, State};
 
 impl Job {
-    pub(super) fn run(&self, state: &State, file: File, name: &str, modified: SystemTime) {
-        let outcome = match self.send(state, file, name, modified) {
+    pub(super) fn run(
+        &self,
+        state: &State,
+        file: File,
+        name: &str,
+        modified: SystemTime,
+        reply: Option<synra_core::PeerLink>,
+    ) {
+        let outcome = match self.send(state, file, name, modified, reply) {
             Ok(()) => TransferOutcome::Completed,
             Err(outcome) => outcome,
         };
@@ -30,6 +37,7 @@ impl Job {
         file: File,
         name: &str,
         modified: SystemTime,
+        reply: Option<synra_core::PeerLink>,
     ) -> Result<(), TransferOutcome> {
         use TransferFailure::*;
         use TransferOutcome::{Cancelled, Failed};
@@ -70,17 +78,24 @@ impl Job {
         let mut sender = TransferSender::from_selection(file, name, size, cancelled)
             .map_err(|_| stopped.get().unwrap_or(Failed(FileIo)))?;
         check()?;
-        let (config, mut flags) = state.kernel.lock().dialling_parts();
-        flags.timeout = Some(Duration::from_secs(2));
-        let mut link = dial_peer(
-            &config,
-            flags,
-            binding.address,
-            binding.peer,
-            reading_millis(now_ms()),
-        )
-        .map_err(|_| Failed(Connection))?
-        .into_link();
+        let mut link = if let Some(link) = reply {
+            if link.peer() != binding.peer {
+                return Err(Failed(Authorization));
+            }
+            link
+        } else {
+            let (config, mut flags) = state.kernel.lock().dialling_parts();
+            flags.timeout = Some(Duration::from_secs(2));
+            dial_peer(
+                &config,
+                flags,
+                binding.address,
+                binding.peer,
+                reading_millis(now_ms()),
+            )
+            .map_err(|_| Failed(Connection))?
+            .into_link()
+        };
         check()?;
         let mut options = SendOptions::new(
             TraceId::new(),

@@ -34,7 +34,11 @@ impl Alerts {
     }
 
     pub(super) fn finished(&mut self, row: &Transfer) {
-        if self.enabled && row.status == TransferState::Received && !row.is_plugin() {
+        if self.enabled
+            && row.status == TransferState::Received
+            && !row.is_plugin()
+            && row.pull.is_none()
+        {
             self.latest = Some(row.id);
         }
     }

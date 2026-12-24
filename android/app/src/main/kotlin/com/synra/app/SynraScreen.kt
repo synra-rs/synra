@@ -76,7 +76,7 @@ fun SynraScreen(
                         .padding(horizontal = 16.dp).padding(top = 16.dp),
                 ) {
                     if (allowed && home != null && !files) {
-                        TransferBanner(home, inbox)
+                        TransferBanner(home, inbox, pluginState.opened?.id)
                     }
                     if (files || detail) {
                         TextButton(::back) { Text(if (files) "返回" else "返回插件") }

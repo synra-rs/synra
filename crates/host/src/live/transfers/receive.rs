@@ -39,7 +39,7 @@ impl State {
         };
         let interactive = file.request().wait_for_approval.then_some(&mut file);
         let result = if self.transfers.wait(id, interactive) {
-            Some(self.store(id, file))
+            Some(self.store(id, file, None))
         } else {
             let _ = file.refuse(now_ms());
             None
@@ -85,6 +85,7 @@ impl State {
         };
         let id = RequestId::new();
         let transfer = Transfer {
+            pull: None,
             deferred: false,
             review: None,
             finished: None,
@@ -110,8 +111,16 @@ impl State {
         registered.then_some(id)
     }
 
-    fn store(&self, id: RequestId, file: IncomingTransfer) -> anyhow::Result<std::path::PathBuf> {
+    pub(super) fn store(
+        &self,
+        id: RequestId,
+        file: IncomingTransfer,
+        pull: Option<&super::pull::Request>,
+    ) -> anyhow::Result<std::path::PathBuf> {
         anyhow::ensure!(!self.stop.is_cancelled() && self.paired_name(file.peer())?.is_some());
+        if let Some(request) = pull {
+            request.check(self)?;
+        }
         let attachment = matches!(&file.request().meta, TransferMeta::Attachment { .. });
         let name = match &file.request().meta {
             TransferMeta::Attachment { file_name, .. } => format!("file-{file_name}"),
@@ -136,12 +145,23 @@ impl State {
             |received| {
                 if last.is_none_or(|at: Instant| at.elapsed() >= REPORT_INTERVAL) {
                     self.transfers.progress(id, received);
+                    if let Some(request) = pull {
+                        if request.check(self).is_err() {
+                            request.stop.cancel();
+                        }
+                        self.views.transfer(&request.route.key);
+                    }
                     last = Some(Instant::now());
                 }
             },
             |waiting| {
                 // Publish before the wire receipt. A failed rename drops only our staging area.
                 if attachment {
+                    if let Some(request) = pull {
+                        request
+                            .check(self)
+                            .map_err(|_| std::io::ErrorKind::Interrupted)?;
+                    }
                     let folder = super::saved::folder(&inbox, id);
                     std::fs::rename(area.path(), &folder)?;
                     let _ = area.keep();
@@ -170,6 +190,9 @@ impl State {
 /// Discard OS messages and paths before the transfer enters a UI snapshot.
 pub(super) fn failure(error: &anyhow::Error) -> TransferState {
     use std::io::{Error, ErrorKind};
+    if let Some(issue) = error.downcast_ref::<super::pull::FileFailure>() {
+        return TransferState::RequestFailed(issue.0);
+    }
     let kind = match error.downcast_ref::<SessionError>() {
         Some(SessionError::Transfer(TransferError::Write { kind, .. })) => *kind,
         Some(SessionError::Transfer(TransferError::Read { .. })) => {

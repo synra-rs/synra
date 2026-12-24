@@ -64,7 +64,7 @@ impl Host {
 
 impl State {
     pub(super) fn queue_event(
-        &self,
+        self: &std::sync::Arc<Self>,
         id: &PluginId,
         target: &str,
         event: &str,
@@ -87,6 +87,9 @@ impl State {
                 ErrorCode::DeviceOffline.as_str(),
                 "设备暂时不可达",
             ));
+        }
+        if let Some((key, handle)) = super::views::pull::claim(id, target)? {
+            return self.start_pull(key, handle, send);
         }
         #[cfg(test)]
         if let Some(sim) = &self.simulation

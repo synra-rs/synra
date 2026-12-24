@@ -86,15 +86,16 @@ internal fun ReceiveDialog(
 }
 
 @Composable
-internal fun TransferBanner(home: Home, inbox: InboxViewModel) {
+internal fun TransferBanner(home: Home, inbox: InboxViewModel, panel: String?) {
     val screen by inbox.screen.collectAsStateWithLifecycle()
-    val active = home.incoming.filter { it.active && !it.awaiting }
+    fun shownInPanel(row: IncomingTransfer) = panel != null && row.requestedBy == panel
+    val active = home.incoming.filter { it.active && !it.awaiting && !shownInPanel(it) }
     val results = home.incoming.filterNot { it.active }
     val tokens = results.map { it.token }
     var seen by rememberSaveable(home.epoch) { mutableStateOf(ArrayList(tokens)) }
     var notice by remember { mutableStateOf<List<IncomingTransfer>>(emptyList()) }
     LaunchedEffect(tokens) {
-        val added = results.filterNot { it.token in seen }
+        val added = results.filterNot { it.token in seen || shownInPanel(it) }
         seen = ArrayList(tokens)
         if (added.isNotEmpty()) {
             notice = added
@@ -102,7 +103,7 @@ internal fun TransferBanner(home: Home, inbox: InboxViewModel) {
         }
         notice = emptyList()
     }
-    val visible = (active + notice).take(3)
+    val visible = (active + notice.filterNot(::shownInPanel)).take(3)
     if (visible.isEmpty()) return
     SynraPanel(Modifier.fillMaxWidth().padding(bottom = 8.dp), raised = true) {
         for (row in visible) {

@@ -104,12 +104,15 @@ pub(super) fn hosts(root: &tempfile::TempDir) -> (Arc<MobileHost>, Arc<MobileHos
 }
 
 pub(super) fn approve_install(host: &MobileHost, token: &str) {
-    let ready = until(&host.subscribe(), |s| {
+    // Admission includes Wasm compilation on a fresh profile. Fail immediately
+    // on a terminal outcome, even when the compiler is busy on a CI worker.
+    let ready = until_with_timeout(&host.subscribe(), Duration::from_secs(45), |s| {
         s.packages
             .iter()
-            .any(|p| p.token == token && p.status == TransferStatus::Reviewing)
+            .any(|p| p.token == token && (p.status == TransferStatus::Reviewing || !p.active))
     });
     let row = ready.packages.iter().find(|p| p.token == token).unwrap();
+    assert_eq!(row.status, TransferStatus::Reviewing);
     assert!(row.review.is_some());
     assert!(host.library().installed.is_empty());
     assert!(

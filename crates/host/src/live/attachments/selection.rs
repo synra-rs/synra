@@ -37,7 +37,7 @@ impl Drop for ApprovedFile {
 }
 
 #[derive(Clone)]
-pub(super) struct Binding {
+pub(in crate::live) struct Binding {
     pub key: PluginKey,
     pub peer: DeviceId,
     pub address: SocketAddr,
@@ -141,6 +141,10 @@ impl Recipient {
             name: paired.display_name,
             expires: Instant::now() + Duration::from_secs(120),
         })
+    }
+
+    pub fn into_route(self) -> (Binding, String) {
+        (self.binding, self.name)
     }
 
     pub fn remaining(&self) -> Duration {

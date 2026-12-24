@@ -136,8 +136,12 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
                 }
                 form.into_any_element()
             }
-            control @ (Component::Button { .. } | Component::SelectFile { .. }) => {
-                let label = if let Component::Button { label, .. } = control {
+            control @ (Component::Button { .. }
+            | Component::RequestFile { .. }
+            | Component::SelectFile { .. }) => {
+                let label = if let Component::Button { label, .. }
+                | Component::RequestFile { label, .. } = control
+                {
                     label.clone()
                 } else {
                     lang.text("选择文件…", "Choose file…").into()
