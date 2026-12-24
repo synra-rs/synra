@@ -1,5 +1,7 @@
 //! Disposable peer for a local Android Emulator. All approvals come from stdin.
 //! No test routes or simulated input are built into the mobile app.
+#[path = "android_peer/pull.rs"]
+mod pull;
 #[path = "android_peer/touch.rs"]
 mod touch;
 
@@ -166,9 +168,16 @@ fn main() -> Result<()> {
     let expected = args.next().context("expected fixture path")?;
     let expected = Path::new(&expected);
     ensure!(expected.is_file(), "missing fixture");
+    let mut selected = None;
     let touchpad = match args.next().as_deref() {
         None => false,
         Some("--touchpad") => true,
+        Some("--synra") => {
+            let path = fs::canonicalize(args.next().context("expected local file fixture")?)?;
+            ensure!(path.is_file(), "expected regular fixture file");
+            selected = Some(path);
+            false
+        }
         _ => anyhow::bail!("unknown option"),
     };
     let dir = tempfile::tempdir()?;
@@ -178,6 +187,10 @@ fn main() -> Result<()> {
         display_name: Some("Synra Lab".into()),
     })?);
     host.record_simulated_keys()?;
+    let file_test = selected.is_some();
+    if let Some(path) = selected {
+        host.record_selected_file(path)?;
+    }
     let events = touchpad.then(|| touch::Recorder::new(&host)).transpose()?;
     let weak = Arc::downgrade(&host);
     let probe = std::thread::spawn(move || {
@@ -198,6 +211,7 @@ fn main() -> Result<()> {
         let words = line.split_whitespace().collect::<Vec<_>>();
         let outcome = match (&events, words.as_slice()) {
             (Some(log), ["touch", rest @ ..]) => touch::handle(&host, rest, log),
+            (_, ["synra", rest @ ..]) if file_test => pull::handle(&host, rest),
             _ => handle(&host, &words, expected),
         };
         if let Err(error) = outcome {

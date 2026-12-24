@@ -1,6 +1,6 @@
 # Android 模拟器与 Windows 测试宿主
 
-本流程只连接本机一次性模拟器和临时资料。Windows 端运行共享宿主的 `android_peer` 示例，按键只进入内存记录器。不要在真实收件人或生产桌面上做连续点击实验。测试网络没有加密。
+本流程只连接本机一次性模拟器和临时资料。Windows 端运行共享宿主的 `android_peer` 示例，按键只进入内存记录器。不要在真实收件人或生产桌面上做连续点击实验。普通附件和插件同步使用明文。主动获取文件使用经过配对验证的加密连接。
 
 ## 准备调试包和优化包
 
@@ -48,6 +48,22 @@ adb -s $serial forward --no-rebind "tcp:$port" "tcp:$port"
 - Windows 发送。输入 `local-review` 进入本地审核。完成下方安装和授权后，输入 `send 手机完整设备ID`。手机确认来源后点「接收并审核」，核对发布者和权限后选择「接收并启用」，核对插件直接进入可用状态。等待接收时示例暂停读取命令。
 - Windows 安装及授权。核对身份、指纹和版本后输入 `install 审核编号`。用 `grant` 排除模拟按键后再 `enable`，在手机点「复制」，核对拒绝回执和空记录。依次执行 `revoke`、`grant-keys` 和 `enable`。再次点击，检查回执与 `status` 的记录器仅新增一次 `Ctrl+C`。撤权并重新排除模拟按键后复测。
 - 收尾。示例输入 `quit`，第二终端执行 `adb -s $serial forward --remove "tcp:$port"` 和 `adb -s $serial emu redir del udp:45821`。销毁本轮专用 AVD。无需在真实手机上安装该测试副本。
+
+## 验证获取电脑选中文件
+
+准备独立的手机测试资料和同版本的 Synra 插件。将配对步骤中的 Windows 命令替换为以下命令。
+`--synra` 接受一个明确指定的测试文件，用它模拟前台选中的单个文件。测试宿主不会读取资源管理器或剪贴板。
+
+```powershell
+$selected = 'android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk'
+Get-FileHash $selected
+cargo run --locked -p synra-host --features test-peer --example android_peer -- 45821 ../synra-plugin-synra/dist/synra.synra --synra $selected
+```
+
+1. 建立 UDP 和 TCP 转发，核对六位码并配对。Windows 端输入 `local-review`，再通过 `status` 查看插件 ID、版本和审核编号。
+2. 仅对本次构建的测试包执行 `synra install 审核编号`。确认插件运行后输入 `synra send 手机完整设备ID`。在手机审核插件包、核对权限并启用。
+3. 在手机点「传文字和文件」和「获取电脑选中文件」。确认直接保存，未出现普通接收弹窗或 APK 安装界面。从「文件收件箱」查看记录，核对字节数与另存副本的 SHA-256 摘要。
+4. 使用 `synra revoke` 撤销授权，检查再次获取不会写入文件。输入 `quit` 并移除转发。
 
 ## 可选的界面计时
 
