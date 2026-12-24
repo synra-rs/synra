@@ -91,7 +91,7 @@ class DeviceTest : AppUiFixture() {
             }
             node(peer)
             node("012345")
-            node("请当面核对两端六位码。仅在可信网络中配对，普通传输仍为明文。")
+            node("请使用可信网络。普通附件、文字和插件同步仍为明文。")
             node("配对不会自动授予插件权限。")
             for (label in listOf("拒绝并屏蔽", "拒绝", "确认配对")) {
                 val bounds = android.graphics.Rect()
