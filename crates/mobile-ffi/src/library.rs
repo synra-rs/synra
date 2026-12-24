@@ -64,6 +64,37 @@ impl From<synra_host::PluginControls> for ExtensionControls {
     }
 }
 
+#[derive(uniffi::Enum)]
+pub enum ShortcutIcon {
+    Application,
+    ArrowLeftRight,
+    Inbox,
+    Keyboard,
+}
+
+#[derive(uniffi::Record)]
+pub struct Shortcut {
+    pub id: String,
+    pub title: String,
+    pub icon: ShortcutIcon,
+}
+
+impl From<&synra_host::Shortcut> for Shortcut {
+    fn from(entry: &synra_host::Shortcut) -> Self {
+        use synra_host::ActionIcon;
+        Self {
+            id: entry.id.clone(),
+            title: entry.title.clone(),
+            icon: match entry.icon {
+                ActionIcon::Application => ShortcutIcon::Application,
+                ActionIcon::ArrowLeftRight => ShortcutIcon::ArrowLeftRight,
+                ActionIcon::Inbox => ShortcutIcon::Inbox,
+                ActionIcon::Keyboard => ShortcutIcon::Keyboard,
+            },
+        }
+    }
+}
+
 #[derive(uniffi::Record)]
 pub struct Extension {
     pub key: ExtensionKey,
@@ -76,6 +107,9 @@ pub struct Extension {
     pub active: bool,
     pub has_view: bool,
     pub shares_files: bool,
+    pub home_action: Option<Shortcut>,
+    pub inbox_action: Option<Shortcut>,
+    pub home_position: Option<u32>,
     pub status: ExtensionStatus,
     pub controls: ExtensionControls,
     pub missing_component: Option<String>,
@@ -125,6 +159,8 @@ fn permissions(caps: &[Capability]) -> Vec<Permission> {
 
 #[derive(uniffi::Enum)]
 pub enum ExtensionAction {
+    Favorite { selected: bool },
+    MoveFavorite { earlier: bool },
     Consent { grants: Vec<String> },
     Enable,
     Disable,
@@ -175,6 +211,9 @@ impl From<&synra_host::Snapshot> for PluginCatalog {
                     active: p.active,
                     has_view: p.has_view,
                     shares_files: p.shares_files,
+                    home_action: p.navigation.home.as_ref().map(Shortcut::from),
+                    inbox_action: p.navigation.inbox.as_ref().map(Shortcut::from),
+                    home_position: p.navigation.position,
                     status: p.status().into(),
                     controls: lib.controls(p).into(),
                     missing_component: p.missing_view_component.map(str::to_owned),
@@ -219,6 +258,10 @@ impl MobileHost {
     pub fn manage(&self, key: ExtensionKey, action: ExtensionAction) -> Result<(), MobileError> {
         let key = self.resolve(&key)?;
         let command = match action {
+            ExtensionAction::Favorite { selected } => PluginAction::Favorite(key, selected),
+            ExtensionAction::MoveFavorite { earlier } => {
+                PluginAction::MoveFavorite { key, earlier }
+            }
             ExtensionAction::Consent { grants } => PluginAction::ConsentAndEnable(key, grants),
             ExtensionAction::Enable => PluginAction::Enable(key),
             ExtensionAction::Disable => PluginAction::Disable(key),

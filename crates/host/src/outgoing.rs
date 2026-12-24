@@ -122,6 +122,7 @@ fn review_checks_original_device_and_plugin() {
         shares_files: false,
         missing_view_component: None,
         favorite: false,
+        navigation: Default::default(),
         capabilities: vec![],
         failure: None,
     }];

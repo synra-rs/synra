@@ -58,6 +58,21 @@ fn synra_sync_accepts_after_user_review() {
     let package = std::env::var_os("SYNRA_PLUGIN_PACKAGE").unwrap();
     let key = install(&computer, Path::new(&package), "@synra-plugin/synra", true);
     sync_to_phone(&phone, &computer, key, Duration::from_secs(4));
+    let mobile = card(&phone, |p| p.active);
+    assert_eq!(mobile.home_position, Some(0));
+    assert_eq!(mobile.home_action.unwrap().id, "transfer");
+    assert_eq!(mobile.inbox_action.unwrap().id, "inbox");
+    let desktop = card(&computer, |p| p.active);
+    assert!(desktop.home_action.is_none() && desktop.inbox_action.is_none());
+    assert!(desktop.home_position.is_none());
+
+    for selected in [false, true] {
+        phone
+            .manage(mobile.key.clone(), ExtensionAction::Favorite { selected })
+            .unwrap();
+        let current = card(&phone, |p| p.home_position.is_some() == selected);
+        assert!(current.active && current.shares_files && current.inbox_action.is_some());
+    }
     phone.shutdown().unwrap();
     computer.shutdown().unwrap();
 }

@@ -46,8 +46,8 @@ try {
         $meta = cargo metadata --locked --no-deps --format-version 1
         Assert-PluginStep 'Read SDK version'
         $sdk = (($meta | ConvertFrom-Json).packages.dependencies | Where-Object name -eq 'synra-plugin-sdk').source
-        if ($sdk -ne "git+https://github.com/synra-rs/synra-core.git?rev=$hostRevision") {
-            throw "Expected plugin SDK revision $hostRevision, got $sdk"
+        if ($sdk -ne "git+https://github.com/synra-rs/synra-core.git?rev=$($pins.sdk)") {
+            throw "Expected plugin SDK revision $($pins.sdk), got $sdk"
         }
     } finally {
         Pop-Location

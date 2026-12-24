@@ -118,11 +118,7 @@ impl Manager {
             }
             if card.previous.is_none() {
                 // A crash after uninstall must not give a fresh install a home shortcut.
-                super::favorites::Favorites::load(&self.db)?.set(
-                    &self.db,
-                    card.id.as_str(),
-                    false,
-                )?;
+                super::favorites::Favorites::load(&self.db)?.forget(&self.db, card.id.as_str())?;
             }
             package
                 .install(&mut self.db, &self.root, now_ms())
@@ -140,7 +136,7 @@ impl Manager {
             ))?;
         self.retire(id, false);
         let cleanup = super::favorites::Favorites::load(&self.db)
-            .and_then(|list| list.set(&self.db, id.as_str(), false));
+            .and_then(|list| list.forget(&self.db, id.as_str()));
         if let Some(error) = removed.cleanup_error {
             return Err(error).context(lang.text(
                 "已卸载。下次启动时会重试清理旧文件。",

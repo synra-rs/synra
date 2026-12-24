@@ -33,6 +33,7 @@ impl Manager {
             Refresh => Ok(()),
             AuditRetention { baseline, days } => self.change_retention(baseline, days),
             Favorite(key, selected) => self.favorite(state, key, selected),
+            MoveFavorite { key, earlier } => self.move_favorite(state, key, earlier),
             Sources(baseline, next) => self.sources(&baseline, &next),
             Policy(value) => self.policy(value),
             Publisher(request, signer, decision) => {

@@ -28,6 +28,8 @@ mod invoke;
 pub(super) use gestures::Gestures;
 mod maintenance;
 mod management;
+mod navigation;
+pub use navigation::{ActionIcon, Navigation, Shortcut};
 mod packages;
 mod publishers;
 mod renderer;
@@ -85,6 +87,10 @@ pub enum PluginAction {
     Disable(PluginKey),
     Remove(PluginKey),
     Favorite(PluginKey, bool),
+    MoveFavorite {
+        key: PluginKey,
+        earlier: bool,
+    },
     AuditRetention {
         baseline: Option<u32>,
         days: u32,

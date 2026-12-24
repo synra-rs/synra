@@ -93,6 +93,7 @@ pub struct PluginCard {
     pub shares_files: bool,
     pub missing_view_component: Option<&'static str>,
     pub favorite: bool,
+    pub navigation: super::Navigation,
     pub capabilities: Vec<Capability>,
     pub failure: Option<String>,
 }
@@ -220,6 +221,7 @@ impl Manager {
                 shares_files: false,
                 missing_view_component: None,
                 favorite: false,
+                navigation: Default::default(),
                 active: false,
                 capabilities: Vec::new(),
                 failure: self.failures.get(&id).cloned(),
@@ -243,7 +245,9 @@ impl Manager {
                     let view = manifest.runtime.view.as_ref();
                     card.missing_view_component = renderer.missing(view);
                     card.has_view = view.is_some() && card.missing_view_component.is_none();
-                    card.favorite = card.has_view && favorites.contains(id.as_str());
+                    if card.has_view {
+                        card.navigation = super::Navigation::resolve(manifest, renderer);
+                    }
                     for cap in &mut card.capabilities {
                         cap.granted = entry.grants.iter().any(|g| {
                             g.granted
@@ -269,6 +273,7 @@ impl Manager {
                 card.active = set.contains(&card.key.id);
             }
         }
+        favorites.apply(&mut installed);
         Ok(PluginLibrary {
             revision: 0,
             ready: true,

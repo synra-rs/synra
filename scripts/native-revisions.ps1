@@ -2,10 +2,11 @@
 param([switch]$GitHubOutput)
 
 $ErrorActionPreference = 'Stop'
-# Core pins the runtime, SDK and packaging CLI for every plugin.
+# The runtime and CLI parse navigation slots. The guest SDK and WIT are unchanged.
 $revisions = [ordered]@{
-    core = 'e86f147a20225e4e4e62aeb8ae24b884de35a7f0'
-    synra = '6b5ea780a3343c74506dba3ae6c82ae2373f6bea'
+    core = '39b2120598bc9c9aee91d9719aafc11d4ad05b51'
+    sdk = 'e86f147a20225e4e4e62aeb8ae24b884de35a7f0'
+    synra = '68a8e1a8eae29fcab765681b729a3b3004d525bb'
     starter = 'c34f1908bdb3813724e50bce38b909ad77ed59e0'
     hotkey = '68b6a48086901bebc399a7770983279bafc9f0c4'
     touchpad = 'df57e2cf17c7bb2a7c9cc2ebc6d3b8982167eb04'
