@@ -45,7 +45,7 @@ adb -s $serial forward --no-rebind "tcp:$port" "tcp:$port"
 每个方向使用独立的空白接收方。下列命令中的编号均取自当前 `status`，不要重用旧编号。示例只审核签名 Hotkey，正常应用无需指定插件 ID。
 
 - 手机发送。在手机上导入、授权并启用签名样例。在插件卡片选择「同步到其他设备」，先取消并确认 Windows 无接收任务。再次发送，在 Windows 输入 `decline 接收编号`。重新发送后输入 `accept 接收编号`，完成后输入 `review 接收编号`。审核前示例会逐字节比对收到的文件和命令行指定的包。
-- Windows 发送。输入 `local-review` 进入本地审核。完成下方安装和授权后，输入 `send 手机完整设备ID`。手机点「插件 · 待接收」，确认来源后选择「接收并启用」，核对插件直接进入可用状态。等待接收时示例暂停读取命令。
+- Windows 发送。输入 `local-review` 进入本地审核。完成下方安装和授权后，输入 `send 手机完整设备ID`。手机确认来源后点「接收并审核」，核对发布者和权限后选择「接收并启用」，核对插件直接进入可用状态。等待接收时示例暂停读取命令。
 - Windows 安装及授权。核对身份、指纹和版本后输入 `install 审核编号`。用 `grant` 排除模拟按键后再 `enable`，在手机点「复制」，核对拒绝回执和空记录。依次执行 `revoke`、`grant-keys` 和 `enable`。再次点击，检查回执与 `status` 的记录器仅新增一次 `Ctrl+C`。撤权并重新排除模拟按键后复测。
 - 收尾。示例输入 `quit`，第二终端执行 `adb -s $serial forward --remove "tcp:$port"` 和 `adb -s $serial emu redir del udp:45821`。销毁本轮专用 AVD。无需在真实手机上安装该测试副本。
 
@@ -72,7 +72,7 @@ adb -s $serial push $package /sdcard/Download/sample.bin
 ```
 
 1. 在手机导入 Roundtrip，核对 `@acme/roundtrip` 和权限后安装、授权、启用。进入插件，向 Synra Lab 选择 sample.bin。取消确认，检查 Windows 的 `status` 没有新增传输。再次选择并确认，在 Windows 输入 `accept-file 请求编号`，收到后用 `verify-file 请求编号` 比对全部字节。核对手机回执。
-2. 手机先进入文件收件箱。Windows 输入 `send-file 手机设备ID`，在测试发送器的 12 秒期限内确认接收。该命令把原始 hotkey.synra 按普通附件发送。检查只出现保存选项。重启手机应用，从已保存列表另存到空白下载目录，核对摘要。再删除应用内副本，核对导出的文件仍在。
+2. 手机停留在任一页面。Windows 输入 `send-file 手机设备ID`，在测试发送器的 12 秒期限内确认接收。该命令把原始 hotkey.synra 按普通附件发送。检查只出现保存选项。重启手机应用，从已保存列表另存到空白下载目录，核对摘要。再删除应用内副本，核对导出的文件仍在。
 3. 文件与包的接收命令分开。拒收普通附件用 `decline-file 请求编号`。Windows 测试资料随 `quit` 清理，在退出前完成比对。
 
 ```powershell
