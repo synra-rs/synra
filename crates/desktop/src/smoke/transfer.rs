@@ -1,3 +1,4 @@
+use crate::workspace::Page;
 use std::{path::Path, sync::Arc};
 
 use anyhow::{Result, ensure};
@@ -5,7 +6,6 @@ use gpui::{AsyncApp, WindowHandle};
 use synra_host::{Host, TransferState};
 
 use super::{Workspace, pairing::until};
-use crate::workspace::Page;
 
 pub(super) async fn run(
     view: WindowHandle<Workspace>,
@@ -36,11 +36,7 @@ pub(super) async fn run(
         })
         .await?;
         draw(cx, "attention.png")?;
-        key(cx, "ctrl-1")?;
-        ensure!(
-            view.read_with(cx, |v, _| v.page == Page::Home)?,
-            "home shortcut"
-        );
+        let original = view.read_with(cx, |v, _| v.page)?;
         let id = view.read_with(cx, |v, _| v.live.snapshot.as_ref().unwrap().transfers[0].id)?;
         key(cx, "enter")?;
         ensure!(
@@ -51,7 +47,8 @@ pub(super) async fn run(
         if accept {
             draw(cx, "attachment.png")?;
         }
-        super::activate(view, cx, &key, if accept { 2 } else { 1 })?;
+        super::activate(view, cx, &key, if accept { 3 } else { 2 })?;
+        ensure!(view.read_with(cx, |v, _| v.page == original)?);
         let expected = if accept {
             TransferState::Received
         } else {
@@ -73,6 +70,7 @@ pub(super) async fn run(
             key(cx, "ctrl-2")?;
         }
     }
+    key(cx, "ctrl-1")?;
     let path = view.read_with(cx, |v, _| {
         v.live.snapshot.as_ref().unwrap().transfers[0]
             .saved_path

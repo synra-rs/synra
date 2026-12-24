@@ -100,8 +100,9 @@ fn sync_to_phone(
         .unwrap();
     std::thread::sleep(delay);
     phone
-        .incoming_package(snapshot.epoch, row.token, ReceiveAction::Accept)
+        .incoming_package(snapshot.epoch, row.token.clone(), ReceiveAction::Accept)
         .unwrap();
+    approve_install(phone, &row.token);
     send.join().unwrap().unwrap();
     let installed = card(phone, |p| p.active);
     assert_eq!(installed.key.id, key.id);

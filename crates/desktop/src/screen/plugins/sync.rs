@@ -75,8 +75,8 @@ impl Workspace {
                 .child(ui.text(key.id.to_string()))
                 .child(ui.caption(crate::localized!(lang, "版本 · {}", "Version · {}", plan.version())))
                 .child(ui.caption(lang.text(
-                    "对方接收后自动安装并启用，授予对方设备支持的权限。不会同步设置。",
-                    "Accepting installs and enables the plugin with available permissions. Settings stay here.",
+                    "对方接收并核对权限后决定是否安装和启用。不会同步设置。",
+                    "The recipient reviews permissions before installing and enabling. Settings stay here.",
                 )));
             return outgoing::Outgoing {
                 heading: lang.text("同步插件", "Sync plugin"),

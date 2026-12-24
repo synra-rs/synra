@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::home::Guide;
 
 impl Workspace {
     pub(super) fn overview(&self, snapshot: &Snapshot, short: bool, cx: &mut Context<Self>) -> Div {
@@ -54,31 +55,22 @@ impl Workspace {
         page = page
             .when(step, |el| el.child(self.guidance(snapshot, false, cx)))
             .child(stats);
-        if self.home_model.favorite_count() > 0 {
-            page.child(self.favorites(&snapshot.plugins, short, cx))
-        } else {
-            page.child(
-                panel(ui)
-                    .p(px(20.))
-                    .gap(px(10.))
-                    .child(
-                        row()
-                            .gap(px(10.))
-                            .child(art::Icon::Folder.draw(22., ui.lilac))
-                            .child(
-                                ui.text(lang.text("接收任务", "Incoming transfers"))
-                                    .text_size(px(18.))
-                                    .font_weight(FontWeight::SEMIBOLD),
-                            ),
-                    )
-                    .child(
-                        ui.caption(lang.text(
-                            "收到的文件和插件同步请求会显示在这里。",
-                            "Incoming files and plugin sync requests will appear here.",
-                        ))
-                        .text_size(px(14.)),
-                    ),
-            )
+        let count = snapshot.inbox_stats().active;
+        if count > 0 {
+            page = page.child(
+                ui.button(
+                    "home-tasks",
+                    crate::localized!(lang, "接收任务 · {count}", "Incoming · {count}"),
+                    ButtonStyle::Quiet,
+                )
+                .on_click(cx.listener(|this, _, w, cx| {
+                    this.browse_inbox(crate::live::inbox::Browse::First, w, cx)
+                })),
+            );
         }
+        if self.home_model.favorite_count() > 0 {
+            page = page.child(self.favorites(&snapshot.plugins, short, cx));
+        }
+        page
     }
 }

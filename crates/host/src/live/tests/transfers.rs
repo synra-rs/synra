@@ -244,3 +244,35 @@ fn shutdown_interrupts_a_pending_decision_and_a_stalled_file() -> Result<()> {
     assert!(files(&dir.path().join("receiver/inbox")).is_empty());
     Ok(())
 }
+
+#[test]
+fn deferral_moves_to_the_next_offer_without_losing_the_first() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (sender, receiver) = hosts(&dir)?;
+    let path = dir.path().join("same.txt");
+    fs::write(&path, "payload")?;
+    let peer = receiver.snapshot().local_id;
+    thread::scope(|scope| -> Result<()> {
+        let first = scope.spawn(|| sender.send_loopback_fixture(peer, &path));
+        let a = pending(&receiver).id;
+        let second = scope.spawn(|| sender.send_loopback_fixture(peer, &path));
+        let both = wait(&receiver, |s| s.transfers.len() == 2);
+        let b = both.transfers[1].id;
+        assert_eq!(both.prompt(), Some(a));
+        assert!(receiver.transfer(Act::Inspect(a)).is_err());
+        assert!(receiver.transfer(Act::AcceptAndInstall(a)).is_err());
+        receiver.transfer(Act::Later(a))?;
+        let next = wait(&receiver, |s| s.prompt() == Some(b));
+        assert_eq!(next.inbox_stats().pending_files, 2);
+        receiver.transfer(Act::Decline(b))?;
+        assert!(second.join().unwrap().is_err());
+        let remaining = until(&receiver, b, Declined);
+        assert!(remaining.prompt().is_none());
+        assert_eq!(remaining.inbox_stats().pending_files, 1);
+        assert!(receiver.transfer(Act::Accept(b)).is_err());
+        receiver.transfer(Act::Accept(a))?;
+        first.join().unwrap()?;
+        until(&receiver, a, Received);
+        Ok(())
+    })
+}

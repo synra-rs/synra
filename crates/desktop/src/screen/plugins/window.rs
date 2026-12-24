@@ -21,6 +21,7 @@ impl Workspace {
                 ui.caption(lang.text("返回此窗口以继续", "Return to this window to resume")),
             );
         }
+        let root = self.transfer_banner(root, cx);
         if let Some(inbox) = &self.live.inbox {
             return root.child(self.inbox_panel(inbox, cx));
         }

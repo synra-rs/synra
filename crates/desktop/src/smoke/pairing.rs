@@ -171,12 +171,10 @@ pub(super) async fn run(
         ))?,
         "codes differ"
     );
-    view.update(cx, |v, w, cx| v.list_focus.focus(w, cx))?;
     draw(cx, "incoming.png")?;
     key(cx, "ctrl-k")?;
     ensure!(view.read_with(cx, |v, _| v.palette.is_none())?);
     println!("OK: global search reveals a filtered device and yields to incoming pairing");
-    view.update(cx, |v, w, cx| v.list_focus.focus(w, cx))?;
     key(cx, "tab")?;
     key(cx, "enter")?;
     until(view, cx, "keyboard acceptance and durable pairing", |v| {

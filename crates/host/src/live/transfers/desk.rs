@@ -1,10 +1,12 @@
+mod decision;
+
 use std::collections::VecDeque;
 
 use parking_lot::{Condvar, Mutex};
 use synra_core::supervisor::Cancellation;
 
 use super::{Alerts, DeviceId, RequestId, Transfer, TransferAction, TransferState};
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use std::{sync::Arc, time::Instant};
 
 const RECENT: usize = 32;
@@ -13,7 +15,8 @@ use super::MAX_INCOMING;
 struct Entry {
     row: Transfer,
     socket: Cancellation,
-    install: bool,
+    inspect: bool,
+    approved: bool,
 }
 
 struct Ledger {
@@ -88,7 +91,8 @@ impl Desk {
         ledger.active.push(Entry {
             row,
             socket,
-            install: false,
+            inspect: false,
+            approved: false,
         });
         drop(ledger);
         self.notify();
@@ -131,44 +135,6 @@ impl Desk {
         false
     }
 
-    pub(super) fn decide(&self, action: TransferAction) -> Result<()> {
-        use TransferAction::*;
-        use TransferState::*;
-        let id = match action {
-            Accept(id) | AcceptAndInstall(id) | Decline(id) | Cancel(id) => id,
-        };
-        let mut ledger = self.ledger.lock();
-        let entry = ledger
-            .active
-            .iter_mut()
-            .find(|e| e.row.id == id)
-            .ok_or_else(|| anyhow::anyhow!("接收请求已失效"))?;
-        let row = &mut entry.row;
-        if matches!(action, Cancel(_)) {
-            ensure!(row.status == Receiving, "任务已结束或正在取消");
-            row.status = Cancelling;
-            entry.socket.cancel();
-        } else {
-            ensure!(
-                row.status == Pending && Instant::now() < row.deadline,
-                "请求已处理或过期"
-            );
-            if matches!(action, AcceptAndInstall(_)) {
-                ensure!(row.is_plugin(), "普通附件不能安装");
-                entry.install = true;
-            }
-            row.status = if matches!(action, Accept(_) | AcceptAndInstall(_)) {
-                Receiving
-            } else {
-                Declined
-            };
-        }
-        drop(ledger);
-        self.changed.notify_all();
-        self.notify();
-        Ok(())
-    }
-
     pub(in crate::live) fn interrupt(&self, peer: Option<DeviceId>) {
         for entry in &mut self.ledger.lock().active {
             if peer.is_none_or(|peer| entry.row.peer == peer) && entry.row.status.active() {
@@ -190,7 +156,7 @@ impl Desk {
             .iter()
             .find(|e| e.row.id == id && e.row.status == TransferState::Receiving)
             .ok_or_else(|| anyhow::anyhow!("接收已取消"))?;
-        if !entry.install {
+        if !entry.inspect {
             return Ok(None);
         }
         let offer = entry
@@ -227,11 +193,15 @@ impl Desk {
                 Received
             }
             (Cancelling, _) => Cancelled,
+            (InvalidPackage, _) => InvalidPackage,
+            (InstallFailed, _) => InstallFailed,
             (Declined, _) => Declined,
             (Expired, _) => Expired,
             (_, Some(Err(error))) => super::receive::failure(&error),
             (_, None) => Failed,
         };
+        row.finished = Some(Instant::now());
+        row.review = None;
         let status = row.status;
         ledger.alerts.finished(&row);
         ledger.recent.push_front(row);

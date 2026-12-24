@@ -16,7 +16,7 @@ import com.synra.app.bindings.SavedFile
 import com.synra.app.bindings.TransferStatus
 
 @Composable
-internal fun FileInbox(home: Home, model: InboxViewModel) {
+internal fun FileInbox(home: Home, deliveredAt: Long, model: InboxViewModel, plugins: () -> Unit) {
     val state by model.screen.collectAsStateWithLifecycle()
     val epoch = home.epoch
     val latest = home.files.firstOrNull { it.status == TransferStatus.RECEIVED }?.token
@@ -31,8 +31,9 @@ internal fun FileInbox(home: Home, model: InboxViewModel) {
         if (id != null && uri != null) model.save(epoch, id, uri)
     }
     val ready = !state.busy && export == null
-    val (active, history) = home.files.partition { it.active }
-    var recent by rememberSaveable { mutableStateOf(false) }
+    val pending = home.incoming.filter { it.awaiting }
+    val receiving = home.incoming.filter { it.active && !it.awaiting }
+    val history = home.incoming.filter { !it.active && (it.packageOffer || it.status != TransferStatus.RECEIVED) }
     LazyColumn(
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -43,17 +44,24 @@ internal fun FileInbox(home: Home, model: InboxViewModel) {
             if (state.loading || state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (launchError) Text("找不到系统文件选择器。", color = MaterialTheme.colorScheme.error)
             state.message?.let { Text(it) }
+            if (home.incoming.any { it.active && it.token == state.failedRequest }) {
+                Text("操作未完成，请核对请求后重试。", color = MaterialTheme.colorScheme.error)
+            }
         }
-        items(active, key = { "active-" + it.token }) { transfer ->
-            TransferRow(transfer, ready, packageOffer = false) { model.decide(epoch, transfer, it) }
+        if (pending.isNotEmpty()) {
+            item { Text("待处理", style = MaterialTheme.typography.titleMedium) }
+            items(pending, key = { it.token }) { row ->
+                TransferRow(row, deliveredAt, !state.deciding) { model.decide(epoch, row, it) }
+            }
         }
-        if (history.isNotEmpty()) {
-            item { TextButton({ recent = !recent }) { Text(if (recent) "收起记录" else "本次接收记录") } }
-            if (recent) items(history, key = { "past-" + it.token }) { row ->
-                TransferRow(row, false, packageOffer = false) {}
+        if (receiving.isNotEmpty()) {
+            item { Text("传输中", style = MaterialTheme.typography.titleMedium) }
+            items(receiving, key = { it.token }) { row ->
+                TransferRow(row, deliveredAt, !state.deciding) { model.decide(epoch, row, it) }
             }
         }
         item {
+            Text("已完成", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("已保存", style = MaterialTheme.typography.titleMedium)
                 TextButton({ model.load(epoch) }, enabled = ready && !state.loading) {
@@ -62,7 +70,7 @@ internal fun FileInbox(home: Home, model: InboxViewModel) {
             }
             if (!state.loading && state.saved.isEmpty()) Text(if (state.earlier) "没有更早的文件" else "暂无文件")
         }
-        items(state.saved, key = { it.id }) { file ->
+        items(state.saved, key = { "saved-" + it.id }) { file ->
             SynraPanel {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(file.label, style = MaterialTheme.typography.titleMedium)
@@ -92,6 +100,15 @@ internal fun FileInbox(home: Home, model: InboxViewModel) {
                     TextButton({ model.next(epoch) }, enabled = ready && !state.loading) { Text("查看更早的文件") }
                 }
             }
+        }
+        if (history.isNotEmpty() && !state.earlier) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("本次接收记录", style = MaterialTheme.typography.titleMedium)
+                    if (history.any { it.packageOffer }) TextButton(plugins) { Text("管理插件") }
+                }
+            }
+            items(history.asReversed(), key = { it.token }) { row -> TransferRow(row, deliveredAt, false) {} }
         }
     }
 

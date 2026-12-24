@@ -48,7 +48,7 @@ impl Workspace {
             .is_some_and(|old| snapshot.only_progress_since(old))
         {
             self.live.snapshot = Some(snapshot);
-            if !self.live.hidden && self.page == crate::workspace::Page::Home {
+            if !self.live.hidden {
                 cx.notify();
             }
             return;
@@ -68,9 +68,6 @@ impl Workspace {
             && new_prompt(self.live.snapshot.as_deref(), &snapshot)
         {
             controls.signals.prompt();
-        }
-        if snapshot.transfers.iter().any(|t| t.status.active()) {
-            self.live.inbox = None;
         }
         self.live.approval.reconcile(&snapshot, cx);
         self.follow_devices(&snapshot);
@@ -114,7 +111,7 @@ impl Workspace {
 
 #[cfg(windows)]
 fn new_prompt(previous: Option<&Snapshot>, next: &Snapshot) -> bool {
-    use synra_host::{Pairing, TransferState};
+    use synra_host::Pairing;
     if let Some(Pairing::Incoming(ask)) = &next.pairing
         && previous
             .and_then(|s| s.pairing.as_ref())
@@ -130,7 +127,12 @@ fn new_prompt(previous: Option<&Snapshot>, next: &Snapshot) -> bool {
         return true;
     }
     next.transfers.iter().any(|row| {
-        row.status == TransferState::Pending
-            && previous.is_none_or(|s| !s.transfers.iter().any(|old| old.id == row.id))
+        row.status.awaiting()
+            && !row.deferred
+            && previous.is_none_or(|s| {
+                !s.transfers
+                    .iter()
+                    .any(|old| old.id == row.id && old.status == row.status)
+            })
     })
 }

@@ -22,7 +22,18 @@ impl From<synra_host::InboxStats> for InboxCounts {
 }
 
 #[derive(uniffi::Record)]
+pub struct InstallPrompt {
+    pub publisher: String,
+    pub fingerprint: Option<String>,
+    pub grants: Vec<String>,
+}
+
+#[derive(uniffi::Record)]
 pub struct IncomingTransfer {
+    pub address: String,
+    pub package_offer: bool,
+    pub remaining_ms: u64,
+    pub review: Option<InstallPrompt>,
     pub active: bool,
     pub token: String,
     pub peer_id: String,
@@ -36,6 +47,9 @@ pub struct IncomingTransfer {
 #[derive(uniffi::Enum, PartialEq, Eq, Debug)]
 pub enum TransferStatus {
     Pending,
+    Reviewing,
+    InvalidPackage,
+    InstallFailed,
     Receiving,
     Cancelling,
     Received,
@@ -50,7 +64,9 @@ pub enum TransferStatus {
 
 #[derive(uniffi::Enum)]
 pub enum ReceiveAction {
+    Later,
     Accept,
+    Install,
     Decline,
     Cancel,
     Review,
@@ -60,6 +76,17 @@ impl From<&Transfer> for IncomingTransfer {
     fn from(row: &Transfer) -> Self {
         Self {
             active: row.status.active(),
+            address: row.address.to_string(),
+            package_offer: row.is_plugin(),
+            remaining_ms: row
+                .deadline
+                .saturating_duration_since(std::time::Instant::now())
+                .as_millis() as u64,
+            review: row.review.as_ref().map(|info| InstallPrompt {
+                publisher: info.publisher.clone(),
+                fingerprint: info.fingerprint.clone(),
+                grants: info.grants.clone(),
+            }),
             token: row.id.to_string(),
             peer_id: row.peer.to_string(),
             peer_name: row.peer_name.to_string(),
@@ -71,6 +98,9 @@ impl From<&Transfer> for IncomingTransfer {
             received: row.received,
             total: row.total,
             status: match row.status {
+                TransferState::Reviewing => TransferStatus::Reviewing,
+                TransferState::InvalidPackage => TransferStatus::InvalidPackage,
+                TransferState::InstallFailed => TransferStatus::InstallFailed,
                 TransferState::Pending => TransferStatus::Pending,
                 TransferState::Receiving => TransferStatus::Receiving,
                 TransferState::Cancelling => TransferStatus::Cancelling,
@@ -127,7 +157,12 @@ impl MobileHost {
             .find(|t| t.is_plugin() == package && t.id == id)
             .ok_or(MobileError::Stale)?;
         let decision = match action {
-            ReceiveAction::Accept => row.acceptance(),
+            ReceiveAction::Later => TransferAction::Later(id),
+            ReceiveAction::Accept if row.status == TransferState::Pending => row.acceptance(),
+            ReceiveAction::Install if package && row.status == TransferState::Reviewing => {
+                row.acceptance()
+            }
+            ReceiveAction::Accept | ReceiveAction::Install => return Err(MobileError::Stale),
             ReceiveAction::Decline => TransferAction::Decline(id),
             ReceiveAction::Cancel => TransferAction::Cancel(id),
             ReceiveAction::Review if !package => return Err(MobileError::Unavailable),

@@ -80,10 +80,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        model.showing(true)
         refreshPermission()
     }
 
     override fun onStop() {
+        model.showing(isChangingConfigurations)
         plugins.hide()
         multicast?.release()
         multicast = null

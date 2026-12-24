@@ -89,7 +89,6 @@ internal fun ColumnScope.PluginScreen(
         }
         return
     }
-    var recent by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf<ExtensionStatus?>(null) }
     val matches = remember(catalog.installed, status, query) {
@@ -100,7 +99,6 @@ internal fun ColumnScope.PluginScreen(
         }
     }
     val review = catalog.review
-    val inbox = home.packages.groupBy { it.active }
     val ready = state.canManage
     when {
         catalog.failed -> Text("无法读取插件目录。")
@@ -117,23 +115,6 @@ internal fun ColumnScope.PluginScreen(
             }
             if (external.entries.isNotEmpty() || external.problem != null) {
                 item(key = "external-packages") { ExternalPackageCard(external, model, ready) }
-            }
-            items(inbox[true].orEmpty(), key = { it.token }) { row ->
-                TransferRow(row, ready, packageOffer = true) { model.receive(home.epoch, row, it) }
-            }
-            val history = inbox[false].orEmpty()
-            if (history.isNotEmpty()) {
-                item {
-                    TextButton({ recent = !recent }) {
-                        val received = home.inbox.receivedPackages
-                        Text(if (recent) "收起接收记录" else "接收记录 · 已接收 $received 个插件包")
-                    }
-                }
-                if (recent) {
-                    items(history, key = { it.token }) { row ->
-                        TransferRow(row, ready, packageOffer = true) { model.receive(home.epoch, row, it) }
-                    }
-                }
             }
             if (catalog.installed.size > 1 || query.isNotEmpty() || status != null) {
                 item(key = "plugin-search") {

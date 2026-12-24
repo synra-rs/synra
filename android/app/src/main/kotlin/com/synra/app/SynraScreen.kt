@@ -33,7 +33,6 @@ fun SynraScreen(
     val notice = when {
         external.entries.isNotEmpty() -> "待导入"
         external.problem != null -> "导入提示"
-        home != null && home.inbox.pendingPackages > 0u -> "待接收"
         else -> null
     }
     fun navigate(next: Page) {
@@ -54,7 +53,7 @@ fun SynraScreen(
         if (share.entries.isNotEmpty() || share.problem != null) navigate(Page.Plugins)
     }
     // Keep an incoming link queued while a user is editing or working inside a plugin.
-    val blocked = detail || files || state.nameEdit != null || state.home?.pairing != null ||
+    val blocked = detail || files || state.nameEdit != null || home?.prompt != null ||
         state.catalog?.review != null || !pluginState.canManage
     LaunchedEffect(link, blocked) {
         if (link != null && !blocked) navigate(Page.Devices)
@@ -76,6 +75,9 @@ fun SynraScreen(
                         .then(if (tabs) Modifier else Modifier.navigationBarsPadding().imePadding())
                         .padding(horizontal = 16.dp).padding(top = 16.dp),
                 ) {
+                    if (allowed && home != null && !files) {
+                        TransferBanner(home, inbox)
+                    }
                     if (files || detail) {
                         TextButton(::back) { Text(if (files) "返回" else "返回插件") }
                     } else if (page != Page.Plugins && notice != null && allowed && home != null) {
@@ -92,7 +94,7 @@ fun SynraScreen(
                             if (state.error != null) ActionMessage("无法连接", state.error, "重试", model::connect)
                             else LinearProgressIndicator(Modifier.fillMaxWidth())
                         }
-                        files -> FileInbox(home, inbox)
+                        files -> FileInbox(home, state.deliveredAt, inbox) { navigate(Page.Plugins) }
                         else -> pages.SaveableStateProvider(page.name) {
                             when (page) {
                                 Page.Home -> {
@@ -116,18 +118,11 @@ fun SynraScreen(
                     }
                 }
                 if (tabs) {
-                    NavigationBar(page, notice, home.inbox.pendingFiles > 0u, ::navigate)
+                    NavigationBar(page, notice, home.incoming.any { it.awaiting }, ::navigate)
                 }
             }
             if (allowed && home != null) {
-                val pairing = home.pairing
-                if (pairing != null) {
-                    key(pairing.request) {
-                        PairDialog(pairing, !state.sending) { action, id -> model.send(home.epoch, action, id) }
-                    }
-                } else {
-                    state.nameEdit?.let { DeviceNameDialog(home, it, model) }
-                }
+                IncomingDialogs(home, state, pluginState, inbox, model)
             }
         }
     }

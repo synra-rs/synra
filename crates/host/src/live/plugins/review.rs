@@ -106,7 +106,12 @@ pub(super) fn local(
 }
 
 impl State {
-    pub(in crate::live) fn install_incoming(&self, id: RequestId, path: &Path) -> Result<()> {
+    pub(in crate::live) fn install_incoming(
+        &self,
+        id: RequestId,
+        path: &Path,
+        waiting: &mut dyn FnMut() -> bool,
+    ) -> Result<()> {
         let Some(received) = self.transfers.installation(id)? else {
             return Ok(());
         };
@@ -119,6 +124,35 @@ impl State {
             received.0.validate(&db)?;
             local(self, &db, &self.compiler()?, path, Some(received))?
         };
+        let review = match &candidate {
+            Candidate::Local(local) => {
+                let package = &local.package;
+                let manifest = package.manifest();
+                let offer = local.incoming.as_ref().context("缺少同步信息")?;
+                ensure!(
+                    manifest.id == offer.id
+                        && manifest.version == offer.version
+                        && package.previous_version().is_none(),
+                    "插件包身份或版本不符"
+                );
+                let mut grants = Vec::new();
+                for cap in super::capabilities::requested(manifest) {
+                    if self.supports_plugin_capability(&cap.name) {
+                        grants.push(cap.name);
+                    } else {
+                        ensure!(cap.optional, "缺少必需权限");
+                    }
+                }
+                crate::InstallReview {
+                    publisher: manifest.publisher.id.clone(),
+                    fingerprint: package.fingerprint().map(str::to_owned),
+                    grants,
+                }
+            }
+            #[cfg(feature = "registry")]
+            Candidate::Registry(_) => anyhow::bail!("同步来源无效"),
+        };
+        self.transfers.review_install(id, review, waiting)?;
         let (reply, wait) = async_channel::bounded(1);
         let commands = self.plugin_commands.upgrade().context("插件服务已停止")?;
         commands
@@ -147,10 +181,12 @@ impl Manager {
             !state.plugins_paused && !state.stop.is_cancelled(),
             "插件服务不可用"
         );
-        ensure!(state.transfers.installation(id)?.is_some(), "接收已取消");
+        let confirmed = state
+            .transfers
+            .confirmed_grants(id)
+            .context("安装未获确认")?;
         self.engine(state)?;
         self.present_candidate(candidate, state.renderer())?;
-        // The review belongs to this transfer only and is never published to the UI.
         let result = (|| {
             let (review, _) = self.pending.as_ref().context("插件包未通过审核")?;
             ensure!(
@@ -159,7 +195,7 @@ impl Manager {
             );
             let mut review = review.clone();
             for cap in &mut review.capabilities {
-                if !state.supports_plugin_capability(&cap.name) {
+                if !confirmed.grants.contains(&cap.name) {
                     cap.kind = super::CapabilityKind::Unavailable;
                 }
             }

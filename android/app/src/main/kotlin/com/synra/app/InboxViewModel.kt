@@ -15,6 +15,8 @@ data class InboxState(
     val saved: List<SavedFile> = emptyList(),
     val loading: Boolean = false,
     val busy: Boolean = false,
+    val deciding: Boolean = false,
+    val failedRequest: String? = null,
     val message: String? = null,
     val earlier: Boolean = false,
     val more: Boolean = false,
@@ -60,9 +62,24 @@ class InboxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun decide(epoch: String, row: IncomingTransfer, action: ReceiveAction) = command {
-        incomingFile(epoch, row.token, action)
-        null
+    fun decide(epoch: String, row: IncomingTransfer, action: ReceiveAction) {
+        if (state.value.deciding) return
+        state.update { it.copy(deciding = true, failedRequest = null) }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val host = owner.host()
+                    if (row.packageOffer) host.incomingPackage(epoch, row.token, action)
+                    else host.incomingFile(epoch, row.token, action)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state.update { it.copy(failedRequest = row.token) }
+            } finally {
+                state.update { it.copy(deciding = false) }
+            }
+        }
     }
 
     fun remove(epoch: String, file: SavedFile) = command {

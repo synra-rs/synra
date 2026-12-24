@@ -64,6 +64,11 @@ pub(super) async fn run(
     until(view, cx, "guest plugin offer", |_| offer().is_some()).await?;
     let pending = offer().unwrap();
     ensure!(pending.status == TransferState::Pending && pending.received == 0);
+    peer.transfer(TransferAction::Inspect(pending.id))?;
+    until(view, cx, "guest package permissions", |_| {
+        offer().is_some_and(|row| row.id == pending.id && row.status == TransferState::Reviewing)
+    })
+    .await?;
     peer.transfer(TransferAction::AcceptAndInstall(pending.id))?;
     ready(view, cx, "guest sync completion", |_| true).await?;
     until(view, cx, "guest bundle receipt", |_| {

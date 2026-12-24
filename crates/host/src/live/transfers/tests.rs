@@ -8,6 +8,9 @@ use super::{
 
 fn task() -> Transfer {
     Transfer {
+        deferred: false,
+        review: None,
+        finished: None,
         id: RequestId::new(),
         peer: DeviceId::new(),
         remote: TransferId::new(),

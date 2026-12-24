@@ -30,6 +30,8 @@ pub(super) struct Live {
     pub confirm: Option<crate::workspace::device::DeviceDialog>,
     pub approval: approval::Review,
     pub inbox: Option<inbox::Inbox>,
+    pub incoming: Option<crate::screen::Incoming>,
+    pub tick: Option<Task<()>>,
     subscription: Option<Task<()>>,
     command: Option<Task<()>>,
 }

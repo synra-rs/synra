@@ -32,9 +32,9 @@ pub use live::plugins::{Discovery, DownloadTicket, Listing};
 pub use live::plugins::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
 pub use live::{ActionPrompt, ActionReview, AppName, ApprovedFile, MAX_APPLICATIONS};
 pub use live::{
-    DeviceChange, Host, HostConfig, Language, Locale, Network, PairingAction, PluginSyncPlan,
-    Profile, Recovery, SavedFile, Snapshot, StartupPreferences, Subscription, SyncFailure, Theme,
-    Transfer, TransferAction, TransferState,
+    DeviceChange, Host, HostConfig, InstallReview, Language, Locale, Network, PairingAction,
+    PluginSyncPlan, Profile, Recovery, SavedFile, Snapshot, StartupPreferences, Subscription,
+    SyncFailure, Theme, Transfer, TransferAction, TransferState,
 };
 #[cfg(any(test, feature = "test-peer"))]
 pub use live::{PointerEvent, PointerProbe};

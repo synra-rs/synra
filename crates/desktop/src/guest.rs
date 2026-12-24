@@ -143,7 +143,14 @@ impl Workspace {
         }
         let devices_changed = old.devices_revision != snapshot.devices_revision;
         let catalog_changed = !Arc::ptr_eq(&old.plugins, &snapshot.plugins);
+        let refresh_incoming = catalog_changed
+            || snapshot.prompt() != old.prompt()
+            || !snapshot.transfers.is_empty()
+            || !old.transfers.is_empty();
         self.live.snapshot = Some(snapshot);
+        if refresh_incoming {
+            cx.notify();
+        }
         if catalog_changed && self.guest_binding().is_none() {
             return false;
         }

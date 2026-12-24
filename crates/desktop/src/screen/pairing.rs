@@ -19,23 +19,35 @@ impl Workspace {
         } else {
             ButtonStyle::Quiet
         };
-        ui.button(label, label, style)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                if this.live.confirm.is_some()
-                    || this.palette.is_some()
-                    || this.command_pending()
-                    || matches!(action, Start(id) if !this.devices.is_selected(id))
-                {
-                    return;
-                }
+        let mut button = ui.button(label, label, style);
+        if let Some(dialog) = &self.live.incoming
+            && !matches!(action, Start(_))
+        {
+            let index = match action {
+                Accept(_) | Cancel(_) => 0,
+                Decline(_) => 1,
+                _ => 2,
+            };
+            button = button.track_focus(&dialog.buttons[index]);
+        }
+        button.on_click(cx.listener(move |this, _, window, cx| {
+            if this.live.confirm.is_some()
+                || this.palette.is_some()
+                || this.command_pending()
+                || matches!(action, Start(id) if !this.devices.is_selected(id))
+            {
+                return;
+            }
+            if this.live.incoming.is_none() {
                 this.focus_page(window, cx);
-                let send = move |host: &synra_host::Host| host.pairing(action);
-                if let Start(id) = action {
-                    this.device_command(id, send, cx);
-                } else {
-                    this.host_command(send, cx);
-                }
-            }))
+            }
+            let send = move |host: &synra_host::Host| host.pairing(action);
+            if let Start(id) = action {
+                this.device_command(id, send, cx);
+            } else {
+                this.host_command(send, cx);
+            }
+        }))
     }
 
     pub(super) fn device_action(

@@ -60,10 +60,6 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
         command(message) { manage(plugin.key, action) }
     }
 
-    fun receive(epoch: String, row: IncomingTransfer, action: ReceiveAction) = command {
-        incomingPackage(epoch, row.token, action)
-    }
-
     fun prepare(key: ExtensionKey, device: Device) {
         if (foreground && page == null && state.value.canManage) sync.prepare(key, device.id)
     }

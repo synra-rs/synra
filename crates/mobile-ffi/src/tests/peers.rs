@@ -102,3 +102,20 @@ pub(super) fn hosts(root: &tempfile::TempDir) -> (Arc<MobileHost>, Arc<MobileHos
     pair(&a, &b);
     (a, b)
 }
+
+pub(super) fn approve_install(host: &MobileHost, token: &str) {
+    let ready = until(&host.subscribe(), |s| {
+        s.packages
+            .iter()
+            .any(|p| p.token == token && p.status == TransferStatus::Reviewing)
+    });
+    let row = ready.packages.iter().find(|p| p.token == token).unwrap();
+    assert!(row.review.is_some());
+    assert!(host.library().installed.is_empty());
+    assert!(
+        host.incoming_package(ready.epoch.clone(), token.into(), ReceiveAction::Accept)
+            .is_err()
+    );
+    host.incoming_package(ready.epoch, token.into(), ReceiveAction::Install)
+        .unwrap();
+}

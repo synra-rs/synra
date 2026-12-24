@@ -1,6 +1,7 @@
 package com.synra.app
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.synra.app.bindings.Applied
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 
 data class ScreenState(
     val home: Home? = null,
+    val deliveredAt: Long = SystemClock.elapsedRealtime(),
     val catalog: PluginCatalog? = null,
     val error: String? = null,
     val sending: Boolean = false,
@@ -30,6 +32,20 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val state = MutableStateFlow(ScreenState())
     val screen = state.asStateFlow()
     internal val links = DeviceLinks()
+    private val alerts = ReceiveAlerts(app)
+    private var foreground = true
+
+    @Synchronized
+    fun showing(visible: Boolean) {
+        foreground = visible
+        updateAlert()
+    }
+
+    @Synchronized
+    private fun updateAlert() {
+        alerts.update(if (foreground) null else state.value.home?.prompt)
+    }
+
     private var watch: Job? = null
 
     fun connect() {
@@ -57,13 +73,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                             if (last == null || last.epoch != next.epoch || last.revision < next.revision) {
                                 old.copy(
                                     home = next,
+                                    deliveredAt = SystemClock.elapsedRealtime(),
                                     catalog = catalog,
                                     nameEdit = old.nameEdit?.onSnapshot(next),
                                 )
                             } else old
                         }
+                        updateAlert()
                     }
                 } finally {
+                    alerts.update(null)
                     feed.cancel()
                     feed.close()
                 }

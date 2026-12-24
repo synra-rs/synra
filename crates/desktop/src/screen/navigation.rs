@@ -61,7 +61,7 @@ impl Workspace {
         let pending = self.live.snapshot.as_ref().map_or(0, |s| {
             s.transfers
                 .iter()
-                .filter(|row| row.status == synra_host::TransferState::Pending)
+                .filter(|row| row.status.awaiting())
                 .count()
                 + usize::from(s.approval.is_some())
         });

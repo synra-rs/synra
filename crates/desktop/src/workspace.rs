@@ -95,9 +95,10 @@ impl Workspace {
         let mut view = Self::shell(source, page, cx);
         view.observe_appearance(window, cx);
         cx.observe_window_activation(window, |view, w, cx| {
-            if !w.is_window_active() && view.live.approval.clear() {
-                cx.notify();
+            if !w.is_window_active() {
+                view.live.approval.clear();
             }
+            cx.notify();
         })
         .detach();
         view.focus_page(window, cx);

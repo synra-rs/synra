@@ -24,6 +24,7 @@ pub(super) const MAX_INCOMING: usize = 3;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransferState {
     Pending,
+    Reviewing,
     Receiving,
     Cancelling,
     Received,
@@ -33,12 +34,18 @@ pub enum TransferState {
     StorageFull,
     WriteDenied,
     StorageFailed,
+    InvalidPackage,
+    InstallFailed,
     Failed,
 }
 
 impl TransferState {
+    pub fn awaiting(self) -> bool {
+        matches!(self, Self::Pending | Self::Reviewing)
+    }
+
     pub fn active(self) -> bool {
-        matches!(self, Self::Pending | Self::Receiving | Self::Cancelling)
+        self.awaiting() || matches!(self, Self::Receiving | Self::Cancelling)
     }
 }
 
@@ -52,7 +59,17 @@ pub(super) struct IncomingBundle {
 }
 
 #[derive(Clone, Debug)]
+pub struct InstallReview {
+    pub publisher: String,
+    pub fingerprint: Option<String>,
+    pub grants: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Transfer {
+    pub deferred: bool,
+    pub review: Option<Arc<InstallReview>>,
+    pub finished: Option<Instant>,
     pub id: RequestId,
     pub peer: DeviceId,
     pub peer_name: Arc<str>,
@@ -76,6 +93,8 @@ impl Transfer {
 
 #[derive(Clone, Copy, Debug)]
 pub enum TransferAction {
+    Later(RequestId),
+    Inspect(RequestId),
     Accept(RequestId),
     /// Approve this paired plugin offer, including installation and local grants.
     AcceptAndInstall(RequestId),
@@ -89,7 +108,10 @@ impl Host {
         let live = self.running.lock();
         let state = &live.as_ref().context("宿主已停止")?.state;
         ensure!(!state.stop.is_cancelled(), "宿主正在停止");
-        if let TransferAction::Accept(id) | TransferAction::AcceptAndInstall(id) = action {
+        if let TransferAction::Accept(id)
+        | TransferAction::Inspect(id)
+        | TransferAction::AcceptAndInstall(id) = action
+        {
             let peer = state.transfers.peer(id).context("接收请求已失效")?;
             ensure!(state.paired_name(peer)?.is_some(), "设备关系已变化");
         }

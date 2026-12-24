@@ -29,7 +29,7 @@ impl Workspace {
                     if self.guest.is_some() {
                         lang.text("返回插件", "Back to plugin")
                     } else {
-                        lang.text("返回任务", "Back to tasks")
+                        lang.text("返回首页", "Back home")
                     },
                     ButtonStyle::Quiet,
                 )
@@ -42,7 +42,7 @@ impl Workspace {
             .gap(px(16.))
             .child(header);
         if inbox.busy() {
-            return body.child(ui.caption(lang.text("正在读取…", "Loading…")));
+            body = body.child(ui.caption(lang.text("正在读取…", "Loading…")));
         }
         if let Some(error) = inbox.error {
             let message = match error {
@@ -57,40 +57,82 @@ impl Workspace {
             };
             body = body.child(ui.text(message).text_color(rgb(ui.danger)));
         }
-        if inbox.files.is_empty() && inbox.error.is_none() {
-            body = body.child(ui.caption(lang.text("没有已保存的附件。", "No saved attachments.")));
-        }
-        let files = column()
+        let tasks = self
+            .live
+            .snapshot
+            .as_ref()
+            .map(|s| &*s.transfers)
+            .unwrap_or_default();
+        let mut files = column()
             .id(("inbox-page", page))
             .min_h_0()
             .flex_1()
             .overflow_y_scroll()
-            .gap(px(10.))
-            .children(inbox.files.iter().map(|file| {
-                let id = file.id;
-                let label = lang.text("在文件夹中显示", "Show in folder");
-                row()
-                    .flex_none()
-                    .gap(px(10.))
-                    .pb(px(10.))
-                    .border_b_1()
-                    .border_color(rgb(ui.line))
-                    .child(
-                        column()
-                            .min_w_0()
-                            .flex_1()
-                            .gap(px(4.))
-                            .child(ui.text(file.name.to_string()).truncate())
-                            .child(ui.caption(bytes(file.size))),
+            .gap(px(10.));
+        for (pending, heading) in [
+            (true, lang.text("待处理", "Pending")),
+            (false, lang.text("传输中", "In progress")),
+        ] {
+            let rows = tasks
+                .iter()
+                .filter(|t| t.status.active() && t.status.awaiting() == pending);
+            if rows.clone().next().is_some() {
+                files = files
+                    .child(ui.text(heading).font_weight(FontWeight::SEMIBOLD))
+                    .children(rows.map(|t| self.transfer_card(t, false, cx)));
+            }
+        }
+        files = files.child(
+            ui.text(lang.text("已完成", "Completed"))
+                .font_weight(FontWeight::SEMIBOLD),
+        );
+        if inbox.files.is_empty() && !inbox.busy() && inbox.error.is_none() {
+            files =
+                files.child(ui.caption(lang.text("没有已保存的附件。", "No saved attachments.")));
+        }
+        let files = files.children(inbox.files.iter().map(|file| {
+            let id = file.id;
+            let label = lang.text("在文件夹中显示", "Show in folder");
+            row()
+                .flex_none()
+                .gap(px(10.))
+                .pb(px(10.))
+                .border_b_1()
+                .border_color(rgb(ui.line))
+                .child(
+                    column()
+                        .min_w_0()
+                        .flex_1()
+                        .gap(px(4.))
+                        .child(ui.text(file.name.to_string()).truncate())
+                        .child(ui.caption(bytes(file.size))),
+                )
+                .child(
+                    ui.button(format!("locate-{id}"), label, ButtonStyle::Quiet)
+                        .aria_label(format!("{label} · {}", file.name))
+                        .on_click(cx.listener(move |this, _, w, cx| this.reveal_saved(id, w, cx))),
+                )
+        }));
+        let history = tasks.iter().filter(|t| {
+            !t.status.active() && (t.is_plugin() || t.status != synra_host::TransferState::Received)
+        });
+        let files = files.when(page == 1 && history.clone().next().is_some(), |el| {
+            let mut heading = row()
+                .justify_between()
+                .child(ui.caption(lang.text("本次接收记录", "This session")));
+            if self.guest.is_none() && history.clone().any(|t| t.is_plugin()) {
+                heading = heading.child(
+                    ui.button(
+                        "inbox-plugins",
+                        lang.text("管理插件", "Manage plugins"),
+                        ButtonStyle::Quiet,
                     )
-                    .child(
-                        ui.button(format!("locate-{id}"), label, ButtonStyle::Quiet)
-                            .aria_label(format!("{label} · {}", file.name))
-                            .on_click(
-                                cx.listener(move |this, _, w, cx| this.reveal_saved(id, w, cx)),
-                            ),
-                    )
-            }));
+                    .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Plugins, w, cx))),
+                );
+            }
+            el.child(heading)
+                .children(history.map(|task| crate::screen::transfer::history(task, cx)))
+        });
         let footer = row()
             .gap(px(10.))
             .justify_end()

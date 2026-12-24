@@ -11,8 +11,12 @@ pub(super) fn bytes(value: u64) -> String {
     }
 }
 
-fn badge(ui: &Palette, task: &Transfer, lang: synra_host::Language) -> Div {
+pub(super) fn badge(ui: &Palette, task: &Transfer, lang: synra_host::Language) -> Div {
     let (label, tone) = match task.status {
+        Reviewing => (lang.text("待授权", "Review"), Tone::Warning),
+        InvalidPackage => (lang.text("校验失败", "Invalid package"), Tone::Warning),
+        InstallFailed => (lang.text("安装失败", "Install failed"), Tone::Warning),
+        Receiving if task.review.is_some() => (lang.text("正在安装", "Installing"), Tone::Accent),
         Pending => (lang.text("等待确认", "Pending"), Tone::Warning),
         Receiving if task.received == task.total && task.total > 0 => {
             (lang.text("正在校验", "Verifying"), Tone::Accent)
@@ -63,7 +67,7 @@ fn title_for(task: &Transfer, lang: synra_host::Language) -> String {
     }
 }
 
-fn action(
+pub(super) fn action(
     task: &Transfer,
     label: &'static str,
     command: Action,
@@ -77,13 +81,20 @@ fn action(
             title_for(task, crate::language::language(cx))
         ))
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.focus_page(window, cx);
+            if this.live.incoming.is_none() {
+                this.focus_page(window, cx);
+            }
             this.host_command(move |host| host.transfer(command), cx)
         }))
 }
 
 impl Workspace {
-    pub(super) fn transfer_card(&self, task: &Transfer, cx: &mut Context<Self>) -> Div {
+    pub(super) fn transfer_card(
+        &self,
+        task: &Transfer,
+        modal: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let mut card = column()
@@ -113,56 +124,108 @@ impl Workspace {
                 "Device ID · {}",
                 task.peer
             )));
-        if task.status == Pending {
+        if task.status.awaiting() {
+            let seconds = task
+                .deadline
+                .saturating_duration_since(std::time::Instant::now())
+                .as_secs();
             card = card
                 .child(ui.caption(format!(
                     "{} · {}",
                     bytes(task.total),
-                    if task.is_plugin() {
-                        lang.text("接收后自动安装，授予本机可用权限并启用。仅接收你信任的插件。", "Accept to install, grant available permissions and enable. Only accept trusted plugins.")
-                    } else {
-                        lang.text("仅接收本次附件，超时自动拒绝", "Approval is for this file only. The request expires automatically.")
-                    }
+                    crate::localized!(lang, "剩余 {seconds} 秒", "{seconds} seconds left")
                 )))
-                .child(ui.caption(lang.text("请先向对方核实来源。当前连接未加密，文件将保存到本机收件箱。", "Verify the sender. This connection is unencrypted. Files go to the local inbox.")));
+                .child(ui.caption(lang.text(
+                    "当前连接未加密，请先核对设备和来源。",
+                    "Unencrypted connection. Check the device and source.",
+                )));
+            if let Some(review) = &task.review {
+                card = card
+                    .child(ui.text(format!(
+                        "{} · {}",
+                        lang.text("声明的发布者", "Declared publisher"),
+                        review.publisher
+                    )))
+                    .child(
+                        ui.caption(match &review.fingerprint {
+                            Some(key) => {
+                                format!("{} · {key}", lang.text("签名已校验", "Signature verified"))
+                            }
+                            None => lang
+                                .text(
+                                    "未签名，无法验证发布者身份",
+                                    "Unsigned, publisher unverified",
+                                )
+                                .into(),
+                        }),
+                    )
+                    .child(ui.text(lang.text(
+                        "安装并启用后将授予以下权限",
+                        "Permissions granted on installation",
+                    )))
+                    .children(review.grants.iter().map(|g| ui.caption(g.clone())));
+                if review.grants.is_empty() {
+                    card = card.child(ui.caption(lang.text("无需授权", "None")));
+                }
+            } else if task.is_plugin() {
+                card = card.child(ui.text(lang.text(
+                    "接收并校验插件包后，请核对发布者和权限再决定是否安装。",
+                    "Check the publisher and permissions after download before installing.",
+                )));
+            }
         } else {
             card = card.child(progress(ui, task));
         }
         if self.command_pending() {
             return card.child(ui.caption(lang.text("正在处理…", "Working…")));
         }
-        let actions = row().gap(px(10.)).justify_end();
-        match task.status {
-            Pending => card.child(
-                actions
-                    .child(action(
-                        task,
-                        lang.text("拒绝", "Decline"),
-                        Action::Decline(task.id),
-                        ButtonStyle::Quiet,
-                        cx,
-                    ))
-                    .child(action(
-                        task,
-                        if task.is_plugin() {
-                            lang.text("接收并启用", "Receive and enable")
-                        } else {
-                            lang.text("接收附件", "Receive file")
-                        },
-                        task.acceptance(),
-                        ButtonStyle::Primary,
-                        cx,
-                    )),
-            ),
-            Receiving => card.child(actions.child(action(
+        if task.status.awaiting() {
+            let choices = [
+                (
+                    lang.text("拒绝", "Decline"),
+                    Action::Decline(task.id),
+                    ButtonStyle::Quiet,
+                ),
+                (
+                    if task.status == Reviewing {
+                        lang.text("接收并启用", "Receive and enable")
+                    } else if task.is_plugin() {
+                        lang.text("接收并审核", "Receive and review")
+                    } else {
+                        lang.text("接收", "Accept")
+                    },
+                    task.acceptance(),
+                    ButtonStyle::Primary,
+                ),
+                (
+                    lang.text("稍后处理", "Later"),
+                    Action::Later(task.id),
+                    ButtonStyle::Quiet,
+                ),
+            ];
+            let mut bar = row().gap(px(8.)).justify_end().flex_wrap();
+            for i in [2, 0, 1] {
+                if !modal && i == 2 {
+                    continue;
+                }
+                let (label, command, style) = choices[i];
+                let mut button = action(task, label, command, style, cx);
+                if modal && let Some(dialog) = &self.live.incoming {
+                    button = button.track_focus(&dialog.buttons[i]);
+                }
+                bar = bar.child(button);
+            }
+            card = card.child(bar);
+        } else if task.status == Receiving && task.review.is_none() {
+            card = card.child(action(
                 task,
                 lang.text("取消接收", "Cancel transfer"),
                 Action::Cancel(task.id),
                 ButtonStyle::Quiet,
                 cx,
-            ))),
-            _ => card,
+            ));
         }
+        card
     }
 }
 
@@ -170,6 +233,14 @@ pub(super) fn history(task: &Transfer, cx: &mut Context<Workspace>) -> Div {
     let lang = crate::language::language(cx);
     let ui = current(cx);
     let hint = match task.status {
+        InvalidPackage => Some(lang.text(
+            "请核对版本、签名及必需权限。",
+            "Check version, signature and required permissions.",
+        )),
+        InstallFailed => Some(lang.text(
+            "请在插件页核对安装状态及权限。",
+            "Check installation and permissions in Plugins.",
+        )),
         StorageFull => Some(lang.text(
             "本机未保存文件。请释放存储空间后让对方重发。",
             "File not saved. Free some storage, then ask the sender to resend.",
@@ -210,15 +281,6 @@ pub(super) fn history(task: &Transfer, cx: &mut Context<Workspace>) -> Div {
         .when(task.is_plugin() && task.status == Received, |card| {
             card.child(
                 ui.caption(lang.text("同步时已安装并启用", "Installed and enabled during sync")),
-            )
-        })
-        .when_some(task.saved_path.as_ref(), |card, path| {
-            card.child(
-                ui.caption(
-                    path.to_string_lossy()
-                        .replace('\\', "\\\u{200b}")
-                        .replace('/', "/\u{200b}"),
-                ),
             )
         })
 }

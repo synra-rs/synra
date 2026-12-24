@@ -61,18 +61,18 @@ internal fun Overview(
         }
         shortcuts()
         val pending = home.inbox.pendingFiles
-        val receiving = home.inbox.receivingFiles
+        val receiving = home.incoming.count { it.active && !it.awaiting }
         val packages = home.inbox.pendingPackages
-        if (pending > 0u || receiving > 0u || packages > 0u) SynraPanel {
+        if (pending > 0u || receiving > 0 || packages > 0u) SynraPanel {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionTitle(R.drawable.ic_folder, "接收任务")
-                if (pending > 0u || receiving > 0u) {
+                if (pending > 0u || receiving > 0) {
                     SynraOutline(openFiles) {
-                        Text(if (pending > 0u) "$pending 个文件待接收" else "正在接收 $receiving 个文件")
+                        Text(if (pending > 0u) "$pending 个文件待接收" else "正在接收 $receiving 项")
                     }
                 }
                 if (packages > 0u) {
-                    SynraOutline({ navigate(Page.Plugins) }) { Text("$packages 个插件包待接收") }
+                    SynraOutline(openFiles) { Text("$packages 个插件包待处理") }
                 }
             }
         }

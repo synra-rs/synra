@@ -4,7 +4,6 @@ mod favorites;
 mod guide;
 mod inbox;
 mod overview;
-use crate::model::home::Guide;
 use synra_host::Snapshot;
 
 use super::*;
@@ -12,9 +11,11 @@ use super::*;
 impl Workspace {
     pub(super) fn show_overview(&self) -> bool {
         self.live.inbox.is_none()
-            && self.live.snapshot.as_ref().is_some_and(|s| {
-                s.transfers.is_empty() && s.pairing.is_none() && s.approval.is_none()
-            })
+            && self
+                .live
+                .snapshot
+                .as_ref()
+                .is_some_and(|s| s.approval.is_none())
     }
 
     pub(super) fn home(&self, short: bool, cx: &mut Context<Self>) -> Div {
@@ -42,107 +43,18 @@ impl Workspace {
                     )
                 });
         };
-        if self.show_overview() {
-            return self.overview(snapshot, short, cx);
-        }
-        let side = if let Some(pairing) = &snapshot.pairing {
-            self.pairing_prompt(panel(ui).p(px(22.)).gap(px(14.)), pairing, cx)
-        } else if let Some(prompt) = &snapshot.approval {
-            self.approval_panel(prompt, snapshot, cx)
-        } else {
-            let pinned = self.home_model.favorite_count() > 0;
-            if pinned {
-                column()
-                    .min_h_0()
-                    .gap(px(14.))
-                    .child(devices(snapshot, true, cx))
-                    .child(self.favorites(&snapshot.plugins, short, cx))
-            } else {
-                devices(snapshot, false, cx)
-            }
-        };
-        div()
-            .flex()
-            .min_h_0()
-            .flex_1()
-            .gap(px(18.))
-            .child(self.activity(snapshot, cx))
-            .child(side.w(px(302.)).flex_none())
-    }
-
-    fn activity(&self, snapshot: &Snapshot, cx: &mut Context<Self>) -> Div {
-        let lang = crate::language::language(cx);
-        let ui = current(cx);
         if let Some(inbox) = &self.live.inbox {
             return self.inbox_panel(inbox, cx);
         }
-        let tasks = &snapshot.transfers;
-        let active = snapshot.inbox_stats().active;
-        let mut body = panel(ui).flex_1().min_w_0().p(px(22.)).gap(px(16.)).child(
-            row()
-                .gap(px(10.))
-                .child(title(ui, lang.text("接收任务", "Incoming transfers")).text_size(px(18.)))
-                .child(div().flex_1())
-                .when(active == 0, |el| {
-                    el.child(
-                        ui.button(
-                            "open-inbox",
-                            lang.text("收件箱", "Inbox"),
-                            ButtonStyle::Quiet,
-                        )
-                        .on_click(cx.listener(|this, _, w, cx| {
-                            this.browse_inbox(crate::live::inbox::Browse::First, w, cx)
-                        })),
-                    )
-                })
-                .when(active > 0, |el| {
-                    el.child(ui.status(
-                        crate::localized!(lang, "{active} 项处理中", "In progress · {active}"),
-                        Tone::Accent,
-                    ))
-                }),
-        );
-        if let Some(error) = &self.error {
-            body = body.child(ui.text(error.clone()).text_color(rgb(ui.danger)));
+        if let Some(prompt) = &snapshot.approval {
+            return row()
+                .flex_1()
+                .min_h_0()
+                .gap(px(18.))
+                .child(self.approval_panel(prompt, snapshot, cx))
+                .child(devices(snapshot, false, cx).w(px(302.)).flex_none());
         }
-        if tasks.is_empty() {
-            return body.child(self.guidance(snapshot, true, cx));
-        }
-        let feed = column()
-            .id("transfers")
-            .min_h_0()
-            .flex_1()
-            .overflow_y_scroll()
-            .gap(px(12.))
-            .children(
-                tasks
-                    .iter()
-                    .filter(|task| task.status.active())
-                    .map(|task| self.transfer_card(task, cx)),
-            )
-            .when(active < tasks.len(), |feed| {
-                feed.child(
-                    row()
-                        .gap(px(10.))
-                        .py(px(5.))
-                        .child(
-                            ui.text(lang.text("最近活动", "Recent activity"))
-                                .font_weight(FontWeight::SEMIBOLD),
-                        )
-                        .child(ui.caption(lang.text("本次运行", "This session"))),
-                )
-            })
-            .children(
-                tasks
-                    .iter()
-                    .filter(|task| !task.status.active())
-                    .map(|task| super::transfer::history(task, cx)),
-            );
-        let show_guide = active == 0
-            && snapshot.pairing.is_none()
-            && !matches!(self.home_model.guide, Guide::Ready | Guide::Waiting);
-        body.child(feed)
-            .when(show_guide, |it| it.child(self.guidance(snapshot, true, cx)))
+        self.overview(snapshot, short, cx)
     }
 }
 

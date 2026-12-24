@@ -12,6 +12,7 @@ mod tests;
 pub(crate) struct Inbox {
     pub files: Vec<SavedFile>,
     pub more: bool,
+    pub latest: Option<RequestId>,
     pub cursors: Vec<RequestId>,
     pub error: Option<Failure>,
     task: Option<Task<()>>,
@@ -37,6 +38,16 @@ impl Inbox {
 }
 
 impl Workspace {
+    pub(crate) fn latest_saved(&self) -> Option<RequestId> {
+        self.live
+            .snapshot
+            .as_ref()?
+            .transfers
+            .iter()
+            .find(|t| !t.is_plugin() && t.status == synra_host::TransferState::Received)
+            .map(|t| t.id)
+    }
+
     pub(crate) fn close_inbox(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.live.inbox = None;
         self.focus_page(window, cx);
@@ -66,11 +77,6 @@ impl Workspace {
                 })
         } else {
             self.page == Page::Home
-                && self
-                    .live
-                    .snapshot
-                    .as_ref()
-                    .is_some_and(|s| !s.transfers.iter().any(|t| t.status.active()))
         };
         if !allowed || self.live.hidden || self.live.inbox.as_ref().is_some_and(Inbox::busy) {
             return;
@@ -96,12 +102,16 @@ impl Workspace {
                 inbox.cursors.iter().rev().nth(1).copied()
             }
         };
-        self.focus_page(window, cx);
+        if self.live.incoming.is_none() {
+            self.focus_page(window, cx);
+        }
+        let latest = self.latest_saved();
         let slot = slot.clone();
         let read = cx
             .background_executor()
             .spawn(async move { slot.get()?.saved_file_page(before).ok() });
         let inbox = self.live.inbox.get_or_insert_default();
+        inbox.latest = latest;
         inbox.error = None;
         inbox.task = Some(cx.spawn(async move |weak, cx| {
             let page = read.await;

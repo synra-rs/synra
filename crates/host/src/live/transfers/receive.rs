@@ -85,6 +85,9 @@ impl State {
         };
         let id = RequestId::new();
         let transfer = Transfer {
+            deferred: false,
+            review: None,
+            finished: None,
             id,
             bundle,
             remote: file.request().transfer_id,
@@ -136,7 +139,7 @@ impl State {
                     last = Some(Instant::now());
                 }
             },
-            || {
+            |waiting| {
                 // Publish before the wire receipt. A failed rename drops only our staging area.
                 if attachment {
                     let folder = super::saved::folder(&inbox, id);
@@ -146,9 +149,14 @@ impl State {
                 } else {
                     // Only a typed plugin offer accepted for installation can run.
                     // Complete verification and activation before the success receipt.
-                    if let Err(error) = self.install_incoming(id, &destination) {
+                    if let Err(error) = self.install_incoming(id, &destination, waiting) {
+                        self.transfers.installation_error(id);
                         install_failed = true;
-                        return Err(std::io::Error::other(error));
+                        return Err(if self.transfers.declined(id) {
+                            std::io::ErrorKind::Interrupted.into()
+                        } else {
+                            std::io::Error::other(error)
+                        });
                     }
                     Ok(area.keep().join(name))
                 }

@@ -39,6 +39,12 @@ internal fun Settings(home: Home, appearance: Appearance, changeTheme: (Appearan
                 }
             }
         }
+        SynraPanel {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionTitle(R.drawable.ic_folder, "接收提醒")
+                NotificationSettings()
+            }
+        }
     }
 }
 

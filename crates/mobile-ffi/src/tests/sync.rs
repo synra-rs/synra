@@ -31,7 +31,7 @@ fn accepting_sync_installs_and_activates_with_local_permissions() {
     );
     assert!(b.snapshot().packages.is_empty());
 
-    for accept in [false, true] {
+    for (inspect, install) in [(false, false), (true, false), (true, true)] {
         let offer = prepare().unwrap();
         let sender = a.clone();
         let join = thread::spawn(move || sender.decide_sync(offer.token, true));
@@ -49,13 +49,35 @@ fn accepting_sync_installs_and_activates_with_local_permissions() {
             b.incoming_file(b.snapshot().epoch, row.token.clone(), ReceiveAction::Accept),
             Err(MobileError::Stale)
         );
-        if accept {
+        assert!(act(ReceiveAction::Install).is_err());
+        if inspect {
             act(ReceiveAction::Accept).unwrap();
+            let candidate = incoming(&b, TransferStatus::Reviewing);
+            assert_eq!(candidate.token, row.token);
+            let review = candidate.review.unwrap();
+            assert_eq!(review.fingerprint, card(&a, |_| true).fingerprint);
+            assert!(!review.grants.is_empty());
+            assert_eq!(
+                b.incoming_file(
+                    b.snapshot().epoch,
+                    row.token.clone(),
+                    ReceiveAction::Install
+                ),
+                Err(MobileError::Stale)
+            );
+        }
+        if install {
+            approve_install(&b, &row.token);
             join.join().unwrap().unwrap();
         } else {
             act(ReceiveAction::Decline).unwrap();
             assert_eq!(join.join().unwrap(), Err(MobileError::SyncDeclined));
-            incoming(&b, TransferStatus::Declined);
+            until(&b.subscribe(), |s| {
+                s.packages
+                    .iter()
+                    .any(|p| p.token == row.token && p.status == TransferStatus::Declined)
+            });
+            assert!(b.library().installed.is_empty());
         }
         assert!(act(ReceiveAction::Accept).is_err());
     }
@@ -140,8 +162,13 @@ fn guest_prompt_belongs_to_the_current_page() {
     let sender = panel.clone();
     let join = thread::spawn(move || sender.decide_sync(offer.token, true));
     let task = incoming(&b, TransferStatus::Pending);
-    b.incoming_package(b.snapshot().epoch, task.token, ReceiveAction::Accept)
-        .unwrap();
+    b.incoming_package(
+        b.snapshot().epoch,
+        task.token.clone(),
+        ReceiveAction::Accept,
+    )
+    .unwrap();
+    approve_install(&b, &task.token);
     join.join().unwrap().unwrap();
     incoming(&b, TransferStatus::Received);
     panel.dismiss();

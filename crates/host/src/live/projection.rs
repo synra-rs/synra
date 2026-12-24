@@ -28,6 +28,7 @@ pub struct Snapshot {
     pub scan: Option<RequestId>,
     /// A recent endpoint is a dial hint, not proof of a connection or trust.
     pub nearby: Arc<HashSet<DeviceId>>,
+    pub(crate) questions: Vec<RequestId>,
     pub transfers: Arc<[Transfer]>,
     pub(super) alerts: super::transfers::Alerts,
     pub plugins: Arc<super::plugins::PluginLibrary>,
@@ -39,7 +40,6 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    /// Other pages show counts and prompts but never the transferred byte count.
     /// Compare against the actual subscriber baseline because deliveries may be coalesced.
     pub fn only_progress_since(&self, old: &Self) -> bool {
         self.epoch == old.epoch
@@ -55,7 +55,11 @@ impl Snapshot {
                 .transfers
                 .iter()
                 .zip(old.transfers.iter())
-                .all(|(next, prev)| next.id == prev.id && next.status == prev.status)
+                .all(|(next, prev)| {
+                    next.id == prev.id
+                        && next.status == prev.status
+                        && next.deferred == prev.deferred
+                })
     }
 
     pub fn devices_unavailable(&self) -> bool {
@@ -133,6 +137,7 @@ impl Snapshot {
             devices: devices.into(),
             scan: state.scan.current(),
             nearby: Arc::new(nearby),
+            questions: Vec::new(),
             transfers,
             alerts,
             applications: state.approval.names(),
@@ -211,6 +216,7 @@ impl Hub {
         } else {
             next.revision
         };
+        next.queue_questions(&self.current.questions);
         let next = Arc::new(next);
         // Full snapshots already include the authoritative state of every
         // prompt and permission. Never put recovery markers in this same slot.

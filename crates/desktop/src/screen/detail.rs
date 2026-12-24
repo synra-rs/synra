@@ -8,9 +8,6 @@ impl Workspace {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let detail = panel(ui).w(px(352.)).flex_none().p(px(22.)).gap(px(14.));
-        if let Some(pairing) = self.live.snapshot.as_ref().and_then(|s| s.pairing.as_ref()) {
-            return self.pairing_prompt(detail, pairing, cx);
-        }
         let Some(card) = self.devices.current() else {
             return detail.items_center().justify_center().child(
                 ui.caption(lang.text("选择设备查看详情", "Select a device to see details")),

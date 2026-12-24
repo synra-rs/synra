@@ -4,6 +4,8 @@ mod device_dialog;
 mod event_dialog;
 mod footer;
 mod home;
+mod incoming;
+pub(crate) use incoming::Incoming;
 mod navigation;
 #[cfg(windows)]
 mod opening;
@@ -84,9 +86,12 @@ impl Render for Workspace {
                 .child(ui.caption(lang.text("正在关闭设备服务…", "Stopping device services…")));
         }
         if self.guest.is_some() {
-            return self.guest_window(window, cx);
+            let root = self.guest_window(window, cx);
+            return self.incoming_layer(root, window, cx);
         }
-        self.follow_device_focus(window, cx);
+        if self.live.incoming.is_none() {
+            self.follow_device_focus(window, cx);
+        }
         if self.palette.is_some() && !self.can_search() {
             self.close_palette(window, cx);
         }
@@ -125,7 +130,7 @@ impl Render for Workspace {
                             .text_size(px(30.))
                             .font_weight(FontWeight::BOLD),
                     )
-                    .when(self.page == Page::Home && self.show_overview(), |el| {
+                    .when(self.page == Page::Home && self.live.inbox.is_none(), |el| {
                         el.child(div().flex_1()).child(
                             ui.button(
                                 "open-inbox",
@@ -151,6 +156,7 @@ impl Render for Workspace {
                 .children(self.drop_warning(cx))
                 .children(self.open_banner(cx));
         }
+        root = self.transfer_banner(root, cx);
         if self.page == Page::Home {
             root = root.child(self.home(window.viewport_size().height < px(706.), cx));
             if !self.home_model.marked_ready
@@ -197,7 +203,8 @@ impl Render for Workspace {
         #[cfg(windows)]
         let root = root.when(matches!(self.source, crate::Source::Live(..)), |root| {
             root.on_drop(cx.listener(|this, files: &gpui::ExternalPaths, _, cx| {
-                if this.palette.is_none()
+                if this.live.incoming.is_none()
+                    && this.palette.is_none()
                     && this.live.confirm.is_none()
                     && this.settings.event.is_none()
                 {
@@ -215,7 +222,7 @@ impl Render for Workspace {
             palette.painted = true;
             root.child(self.search_overlay(cx))
         } else {
-            root
+            self.incoming_layer(root, window, cx)
         }
     }
 }

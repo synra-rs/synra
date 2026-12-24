@@ -71,6 +71,14 @@ pub(super) async fn run(
         .find(|t| t.is_plugin())
         .map(|t| t.id)
         .ok_or_else(|| anyhow::anyhow!("missing plugin transfer"))?;
+    peer.transfer(TransferAction::Inspect(offer))?;
+    until(view, cx, "verified permissions", |_| {
+        peer.snapshot()
+            .transfers
+            .iter()
+            .any(|t| t.id == offer && t.status == TransferState::Reviewing)
+    })
+    .await?;
     peer.transfer(TransferAction::AcceptAndInstall(offer))?;
     ready(view, cx, "send confirmed", |_| true).await?;
     until(view, cx, "verified plugin receipt", |_| {
