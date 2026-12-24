@@ -107,3 +107,46 @@ pub(super) fn fail_and_cancel(
             .any(|r| r.status == TransferStatus::Pending)
     );
 }
+
+#[test]
+#[ignore = "requires the Synra plugin build directory from native-plugin.ps1"]
+fn a_different_plugin_version_cannot_read_the_desktop_selection() {
+    use std::fs;
+
+    let package = std::path::PathBuf::from(std::env::var_os("SYNRA_PLUGIN_PACKAGE").unwrap());
+    let source = package.parent().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let alternate = dir.path().join("different.synra");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(source.join("manifest.json")).unwrap()).unwrap();
+    let version = manifest["version"].as_str().unwrap();
+    manifest["version"] = format!("{version}-different").into();
+    fs::write(dir.path().join("manifest.json"), manifest.to_string()).unwrap();
+    fs::copy(source.join("plugin.wasm"), dir.path().join("plugin.wasm")).unwrap();
+    synra_core::install::package_directory(dir.path(), &alternate).unwrap();
+
+    let (phone, desktop) = hosts(&dir);
+    phone.host.emulate_controller(true).unwrap();
+    let reads = Arc::new(AtomicUsize::new(0));
+    let calls = reads.clone();
+    desktop
+        .host
+        .record_file_provider(Arc::new(move || {
+            calls.fetch_add(1, Ordering::SeqCst);
+            None
+        }))
+        .unwrap();
+    let id = "@synra-plugin/synra";
+    install(&desktop, &alternate, id, true);
+    let key = install(&phone, &package, id, true);
+    phone.host.discover_local(&desktop.host).unwrap();
+    let panel = block_on(phone.open_panel(key)).unwrap();
+    run(&panel, 22, "未收到文件，请检查连接、两端插件版本及文件权限");
+    let home = until(&phone.subscribe(), |s| !s.files.is_empty());
+    assert_eq!(home.files.len(), 1);
+    assert_eq!(home.files[0].status, TransferStatus::RequestFailed);
+    assert_eq!(reads.load(Ordering::SeqCst), 0);
+    panel.dismiss();
+    phone.shutdown().unwrap();
+    desktop.shutdown().unwrap();
+}

@@ -6497,7 +6497,9 @@ name = "synra-mobile"
 version = "0.1.0"
 dependencies = [
  "parking_lot",
+ "serde_json",
  "smol",
+ "synra-core",
  "synra-host",
  "tempfile",
  "thiserror 2.0.21",
