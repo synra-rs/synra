@@ -3,7 +3,7 @@ use crate::live::inbox::{Browse, Failure, Inbox};
 use crate::screen::transfer::bytes;
 
 impl Workspace {
-    pub(super) fn inbox_panel(&self, inbox: &Inbox, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn inbox_panel(&self, inbox: &Inbox, cx: &mut Context<Self>) -> Div {
         let ui = current(cx);
         let lang = crate::language::language(cx);
         let nav = |id: &'static str, label: &'static str, action, cx: &mut Context<Self>| {
@@ -26,7 +26,11 @@ impl Workspace {
             .child(
                 ui.button(
                     "inbox-back",
-                    lang.text("返回任务", "Back to tasks"),
+                    if self.guest.is_some() {
+                        lang.text("返回插件", "Back to plugin")
+                    } else {
+                        lang.text("返回任务", "Back to tasks")
+                    },
                     ButtonStyle::Quiet,
                 )
                 .on_click(cx.listener(|this, _, w, cx| this.close_inbox(w, cx))),

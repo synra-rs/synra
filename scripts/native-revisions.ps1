@@ -2,11 +2,11 @@
 param([switch]$GitHubOutput)
 
 $ErrorActionPreference = 'Stop'
-# The runtime and CLI parse navigation slots. The guest SDK and WIT are unchanged.
+# Host, CLI and Synra share core. Starter, Hotkey and Touchpad use demoSdk.
 $revisions = [ordered]@{
     core = '39b2120598bc9c9aee91d9719aafc11d4ad05b51'
-    sdk = 'e86f147a20225e4e4e62aeb8ae24b884de35a7f0'
-    synra = '68a8e1a8eae29fcab765681b729a3b3004d525bb'
+    demoSdk = 'e86f147a20225e4e4e62aeb8ae24b884de35a7f0'
+    synra = 'f17b78c1fe9040246bb370ec41a922c96f87f68d'
     starter = 'c34f1908bdb3813724e50bce38b909ad77ed59e0'
     hotkey = '68b6a48086901bebc399a7770983279bafc9f0c4'
     touchpad = 'df57e2cf17c7bb2a7c9cc2ebc6d3b8982167eb04'

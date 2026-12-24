@@ -16,7 +16,7 @@ internal fun Overview(
     state: ScreenState,
     navigate: (Page) -> Unit,
     openFiles: () -> Unit,
-    openSynra: (() -> Unit)?,
+    shortcuts: @Composable () -> Unit,
 ) {
     val palette = MaterialTheme.colorScheme
     val nearby = home.devices.count { it.nearby }
@@ -57,17 +57,13 @@ internal fun Overview(
                     Metric(if (home.devicesUnavailable) "—" else home.pairedCount.toString(), "已配对")
                     Metric(home.installedPlugins.toString(), "已安装插件")
                 }
-                if (openSynra != null) {
-                    SynraButton(openSynra, Modifier.fillMaxWidth(), enabled = !state.sending) {
-                        Text("传文字和文件")
-                    }
-                }
             }
         }
+        shortcuts()
         val pending = home.inbox.pendingFiles
         val receiving = home.inbox.receivingFiles
         val packages = home.inbox.pendingPackages
-        SynraPanel {
+        if (pending > 0u || receiving > 0u || packages > 0u) SynraPanel {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionTitle(R.drawable.ic_folder, "接收任务")
                 if (pending > 0u || receiving > 0u) {
@@ -77,12 +73,6 @@ internal fun Overview(
                 }
                 if (packages > 0u) {
                     SynraOutline({ navigate(Page.Plugins) }) { Text("$packages 个插件包待接收") }
-                }
-                if (pending == 0u && receiving == 0u && packages == 0u) {
-                    Text(
-                        "收到的文件和插件同步请求会显示在这里。",
-                        color = palette.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
-                    )
                 }
             }
         }

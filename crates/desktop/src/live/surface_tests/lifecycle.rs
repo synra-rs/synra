@@ -162,3 +162,43 @@ fn closing_fifty_windows_preserves_an_independent_guest_and_releases_every_lease
     assert!(cx.read(|app| crate::guest::only_guest(app).is_none()));
     session.close(cx);
 }
+
+#[gpui::test]
+#[ignore = "requires the SDK component from scripts/roundtrip.ps1 -GuestOnly"]
+fn desktop_navigation_returns_to_the_same_guest(cx: &mut TestAppContext) {
+    use crate::live::inbox::Browse;
+    let session = Session::open(cx, Page::Plugins);
+    let wasm = PathBuf::from(std::env::var_os("SYNRA_ROUNDTRIP_WASM").expect("fixture path"));
+    let package = synra_host::navigation_fixture(session.temp.path(), &wasm).unwrap();
+    let key = install(&session, package, cx);
+    cx.update(crate::guest::track_closures);
+    let window = open(&session, &key, cx);
+    let activation = window
+        .update(cx, |v, w, cx| {
+            let (_, card, surface) = v.guest_binding().unwrap();
+            assert_eq!(card.navigation.home.as_ref().unwrap().title, "Counter");
+            assert_eq!(card.navigation.position, Some(0));
+            assert_eq!(card.navigation.inbox.as_ref().unwrap().title, "Files");
+            let activation = surface.activation(4).unwrap();
+            v.browse_inbox(Browse::First, w, cx);
+            activation
+        })
+        .unwrap();
+    draw(window, cx);
+    window
+        .update(cx, |v, w, cx| {
+            assert!(v.live.inbox.is_some());
+            v.close_inbox(w, cx);
+        })
+        .unwrap();
+    draw(window, cx);
+    window
+        .update(cx, |v, w, cx| {
+            assert!(v.live.inbox.is_none());
+            assert!(v.guest_binding().unwrap().2.accepts(&activation));
+            v.close_guest(w, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    session.close(cx);
+}

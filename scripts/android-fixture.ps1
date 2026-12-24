@@ -1,4 +1,6 @@
 # Run scripts/hotkey.ps1 -HostOnly first. Never sign or overwrite the author's dist.
+param([string]$SynraPackage)
+
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $plugin = Join-Path $root '../synra-plugin-hotkey/dist'
@@ -7,6 +9,9 @@ if ($LASTEXITCODE) { throw 'Cannot locate the Core build directory' }
 $cli = Join-Path ($metadata | ConvertFrom-Json).target_directory 'debug/synra-plugin.exe'
 if (!(Test-Path -LiteralPath $cli -PathType Leaf)) { throw 'Build the Core plugin CLI first' }
 $assets = New-Item -Force -ItemType Directory "$root/android/app/build/generated/synra/fixtures"
+if ($SynraPackage) {
+    Copy-Item -LiteralPath $SynraPackage -Destination (Join-Path $assets 'synra.synra')
+}
 $out = Join-Path $assets 'hotkey.synra'
 $work = New-Item -ItemType Directory "$root/target/fixture-$([guid]::NewGuid())"
 $key = Join-Path $work 'test.key'

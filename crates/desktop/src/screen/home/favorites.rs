@@ -46,7 +46,7 @@ impl Workspace {
             row()
                 .justify_between()
                 .child(
-                    ui.text(lang.text("收藏的插件", "Favorite plugins"))
+                    ui.text(lang.text("快捷操作", "Quick actions"))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(px(18.))
                         .min_w_0()
@@ -100,6 +100,36 @@ impl Workspace {
             }));
         } else {
             if !self.live.recovery.plugins_paused() {
+                let pos = card.navigation.position.unwrap_or_default() as usize;
+                for (earlier, arrow, hint) in [
+                    (true, "↑", lang.text("上移", "Move up")),
+                    (false, "↓", lang.text("下移", "Move down")),
+                ] {
+                    if (earlier && pos == 0)
+                        || (!earlier && pos + 1 >= self.home_model.favorite_count())
+                    {
+                        continue;
+                    }
+                    let target = key.clone();
+                    actions = actions.child(
+                        ui.button(
+                            format!("move-{earlier}-{}", key.id),
+                            arrow,
+                            ButtonStyle::Quiet,
+                        )
+                        .aria_label(format!("{hint} · {}", card.title))
+                        .on_click(cx.listener(move |this, _, w, cx| {
+                            this.focus_page(w, cx);
+                            this.plugin_command(
+                                synra_host::PluginAction::MoveFavorite {
+                                    key: target.clone(),
+                                    earlier,
+                                },
+                                cx,
+                            );
+                        })),
+                    );
+                }
                 let target = key.clone();
                 let remove = lang.text("取消收藏", "Unpin");
                 actions = actions.child(
@@ -122,6 +152,13 @@ impl Workspace {
                 ),
             );
         }
+        let (title, source) = match &card.navigation.home {
+            Some(entry) => (
+                crate::screen::shortcut_label(entry),
+                format!("{} · {}", card.title, card.key.id),
+            ),
+            None => (card.title.clone(), card.key.id.to_string()),
+        };
         column()
             .gap(px(8.))
             .p(px(12.))
@@ -132,7 +169,7 @@ impl Workspace {
                 row()
                     .gap(px(8.))
                     .child(
-                        ui.text(card.title.clone())
+                        ui.text(title)
                             .font_weight(FontWeight::SEMIBOLD)
                             .min_w_0()
                             .flex_1()
@@ -140,7 +177,7 @@ impl Workspace {
                     )
                     .child(plugins::state(lang, ui, card).flex_none()),
             )
-            .child(ui.caption(card.key.id.to_string()).truncate())
+            .child(ui.caption(source).truncate())
             .child(actions)
     }
 }

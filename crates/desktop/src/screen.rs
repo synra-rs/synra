@@ -219,3 +219,14 @@ impl Render for Workspace {
         }
     }
 }
+
+fn shortcut_label(entry: &synra_host::Shortcut) -> String {
+    use synra_host::ActionIcon;
+    let glyph = match entry.icon {
+        ActionIcon::Application => "▣",
+        ActionIcon::ArrowLeftRight => "⇄",
+        ActionIcon::Inbox => "⇩",
+        ActionIcon::Keyboard => "⌨",
+    };
+    format!("{glyph}  {}", entry.title)
+}

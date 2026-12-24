@@ -17,7 +17,8 @@ pub use live::PointerAction;
 pub use live::diagnostics;
 #[cfg(any(test, feature = "test-peer"))]
 pub use live::fixture::{
-    plugin_fixture, published_fixture, signed_fixture, storage_fixture, view_fixture,
+    navigation_fixture, plugin_fixture, published_fixture, signed_fixture, storage_fixture,
+    view_fixture,
 };
 pub use live::plugins::{ActionIcon, Navigation, Shortcut};
 pub use live::plugins::{

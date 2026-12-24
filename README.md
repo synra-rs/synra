@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。[联调版本](./scripts/native-revisions.ps1)统一记录 Windows 与 Android 工作流使用的 Core、SDK 和插件提交。将版本表指定的 [Core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。四个官方插件的 SDK、打包 CLI 和宿主使用同一 Core 提交。Starter、Hotkey、Touchpad 均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板的 SDK 版本记录在生成的 Cargo.toml 中。此前的 Wasm 组件需要重新构建。新工程无需旧 App、Node.js 或前端构建产物。
+仓库根目录是 Cargo workspace。[联调版本](./scripts/native-revisions.ps1)统一记录 Windows 与 Android 工作流使用的 Core、SDK 和插件提交。将版本表指定的 [Core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。宿主、打包 CLI 和 Synra 插件 SDK 使用 `core`，三个示例插件的 SDK 使用 `demoSdk`。Starter、Hotkey、Touchpad 均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板的 SDK 版本记录在生成的 Cargo.toml 中。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 

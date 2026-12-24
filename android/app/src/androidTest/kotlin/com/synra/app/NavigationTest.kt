@@ -26,7 +26,7 @@ class NavigationTest : AppUiFixture() {
             activity.recreate()
             node("本机设置")
             click("首页")
-            node("接收任务")
+            node("设备概况")
         }
     }
 }

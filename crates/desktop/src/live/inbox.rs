@@ -52,15 +52,27 @@ impl Workspace {
         let Source::Live(_, slot) = &self.source else {
             return;
         };
-        if self.page != Page::Home
-            || self.live.hidden
-            || self
-                .live
-                .snapshot
-                .as_ref()
-                .is_none_or(|s| s.transfers.iter().any(|t| t.status.active()))
-            || self.live.inbox.as_ref().is_some_and(Inbox::busy)
-        {
+        let allowed = if let Some(guest) = &self.guest {
+            guest.active
+                && !guest.picking
+                && self.plugins.choosing.is_none()
+                && self.plugins.file.is_none()
+                && self.guest_binding().is_some_and(|(snapshot, card, _)| {
+                    let Some(host) = slot.get() else { return false };
+                    let current = host.snapshot();
+                    card.navigation.inbox.is_some()
+                        && current.epoch == snapshot.epoch
+                        && current.plugins.revision == snapshot.plugins.revision
+                })
+        } else {
+            self.page == Page::Home
+                && self
+                    .live
+                    .snapshot
+                    .as_ref()
+                    .is_some_and(|s| !s.transfers.iter().any(|t| t.status.active()))
+        };
+        if !allowed || self.live.hidden || self.live.inbox.as_ref().is_some_and(Inbox::busy) {
             return;
         }
         let before = match action {

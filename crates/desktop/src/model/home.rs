@@ -54,6 +54,8 @@ impl Home {
                     .filter(|(_, p)| p.has_view && p.favorite)
                     .map(|(i, _)| i),
             );
+            self.favorites
+                .sort_by_key(|&i| library.installed[i].navigation.position);
         }
         self.show_favorites(self.favorite_offset);
         self.guide = if snapshot.devices_unavailable() {

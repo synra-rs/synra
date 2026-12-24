@@ -49,12 +49,29 @@ pub(crate) fn watched_manifest(entry: &str) -> Result<String> {
 
 /// Package the SDK fixture with explicit device notifications in an isolated profile.
 pub fn view_fixture(root: &Path, component: &Path, id: &str) -> Result<std::path::PathBuf> {
+    // The manifest scopes event names to its plugin ID as well.
+    let manifest = watched_manifest("counter")?.replace("@acme/roundtrip", id);
+    package_view(root, component, &manifest)
+}
+
+pub fn navigation_fixture(root: &Path, component: &Path) -> Result<std::path::PathBuf> {
+    let mut manifest: serde_json::Value = serde_json::from_str(&watched_manifest("counter")?)?;
+    manifest["contributes"] = serde_json::json!({
+        "home.actions": [{
+            "id": "count", "title": "Counter", "platforms": ["desktop"],
+            "icon": "application", "command": "open", "defaultVisible": true
+        }],
+        "plugin.actions": [{
+            "id": "files", "title": "Files", "platforms": ["desktop"],
+            "icon": "inbox", "command": "host.openInbox"
+        }]
+    });
+    package_view(root, component, &manifest.to_string())
+}
+
+fn package_view(root: &Path, component: &Path, manifest: &str) -> Result<std::path::PathBuf> {
     let source = tempfile::tempdir_in(root)?;
-    std::fs::write(
-        source.path().join("manifest.json"),
-        // The manifest scopes event names to its plugin ID as well.
-        watched_manifest("counter")?.replace("@acme/roundtrip", id),
-    )?;
+    std::fs::write(source.path().join("manifest.json"), manifest)?;
     std::fs::copy(component, source.path().join("plugin.wasm"))?;
     let package = root.join("view.synra");
     synra_core::install::package_directory(source.path(), &package)

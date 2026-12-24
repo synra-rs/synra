@@ -186,6 +186,7 @@ impl Workspace {
         let key = &event.keystroke;
         match key.key.as_str() {
             "escape" if event.is_held => (),
+            "escape" if self.live.inbox.is_some() => self.close_inbox(window, cx),
             "escape" if self.plugins.choosing.is_some() => {
                 self.focus_page(window, cx);
                 self.cancel_sync(cx);

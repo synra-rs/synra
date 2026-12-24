@@ -28,7 +28,7 @@ try {
         & "$PSScriptRoot/native-plugin.ps1" -Name $plugin -Plugin "../synra-plugin-$plugin" `
             -HostOnly -PackageOnly:(!$WithHostTests)
     }
-    & "$PSScriptRoot/android-fixture.ps1"
+    & "$PSScriptRoot/android-fixture.ps1" -SynraPackage $packages.SYNRA_PLUGIN_PACKAGE
     foreach ($entry in $packages.GetEnumerator()) {
         $file = Get-Item -LiteralPath $entry.Value
         if (!$file.Length) { throw "Empty fixture: $($entry.Value)" }

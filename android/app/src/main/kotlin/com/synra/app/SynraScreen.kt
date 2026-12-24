@@ -96,13 +96,12 @@ fun SynraScreen(
                         else -> pages.SaveableStateProvider(page.name) {
                             when (page) {
                                 Page.Home -> {
-                                    val basic = state.catalog?.fileHandlers()?.singleOrNull()
-                                    Overview(home, state, ::navigate, { files = true }, basic?.let { plugin ->
-                                        {
+                                    Overview(home, state, ::navigate, { files = true }) {
+                                        HomeActions(state.catalog, pluginState, plugins::change) { plugin ->
                                             navigate(Page.Plugins)
                                             plugins.open(plugin)
                                         }
-                                    })
+                                    }
                                 }
                                 Page.Devices -> Devices(home, state, model)
                                 Page.Plugins -> {

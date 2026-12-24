@@ -73,10 +73,12 @@ internal fun ColumnScope.PluginScreen(
         val plugin = catalog.installed.find { it.key == state.opened && it.active }
         if (plugin != null) {
             Text(plugin.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (plugin.handlesFiles()) {
+            val action = plugin.inboxAction
+            if (action != null && state.tree != null && plugin.hasView && catalog.ready && !catalog.failed) {
                 val count = home.inbox.pendingFiles
-                TextButton(openInbox, enabled = !state.busy) {
-                    Text(if (count == 0u) "文件收件箱" else "文件收件箱 · $count 个待接收")
+                TextButton(openInbox, enabled = !state.busy && state.offer == null) {
+                    ShortcutIconView(action.icon)
+                    Text(if (count == 0u) action.title else "${action.title} · $count 个待接收")
                 }
             } else {
                 Text(plugin.key.id, color = MaterialTheme.colorScheme.onSurfaceVariant)
