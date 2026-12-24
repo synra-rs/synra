@@ -6,7 +6,8 @@ pub(super) struct Window {
     pub(super) window: HWND,
     pub(super) focus: HWND,
     pub(super) owner: (u32, u32),
-    pub(super) executable: String,
+    focus_owner: (u32, u32),
+    image: String,
     started: u64,
     title: String,
 }
@@ -33,13 +34,24 @@ impl Window {
     }
 
     pub(super) fn capture() -> Option<(Self, String)> {
+        let target = Self::bind()?;
+        let label = review_label(&target.title, &target.image)?;
+        Some((target, label))
+    }
+
+    pub(super) fn executable(&self) -> Option<&str> {
+        std::path::Path::new(&self.image).file_name()?.to_str()
+    }
+
+    pub(super) fn bind() -> Option<Self> {
         let window = HWND::GetForegroundWindow()?;
         let owner @ (thread, pid) = window.GetWindowThreadProcessId();
         if thread == 0 || pid == 0 || pid == std::process::id() {
             return None;
         }
         let focus = focused(&window, thread)?;
-        if focus.GetWindowThreadProcessId() != owner {
+        let focus_owner = focus.GetWindowThreadProcessId();
+        if focus_owner.0 == 0 || focus_owner.1 != pid {
             return None;
         }
         let process =
@@ -48,42 +60,27 @@ impl Window {
         let image = process
             .QueryFullProcessImageName(co::PROCESS_NAME::WIN32)
             .ok()?;
-        if window.GetWindowTextLength().ok()? > 256 {
+        if window.GetWindowTextLength().ok()? > 4096 {
             return None;
         }
         let title = window.GetWindowText().ok()?;
-        if title.trim().is_empty()
-            || title.len() > 1024
-            || image.is_empty()
-            || title
-                .chars()
-                .chain(image.chars())
-                .any(super::content::hidden)
-            || HWND::GetForegroundWindow().as_ref() != Some(&window)
-        {
+        if HWND::GetForegroundWindow().as_ref() != Some(&window) {
             return None;
         }
-        let label = format!("{title}\n{image}");
-        let executable = std::path::Path::new(&image)
-            .file_name()?
-            .to_str()?
-            .to_ascii_lowercase();
-        Some((
-            Self {
-                window,
-                focus,
-                owner,
-                executable,
-                started,
-                title,
-            },
-            label,
-        ))
+        Some(Self {
+            window,
+            focus,
+            owner,
+            focus_owner,
+            image,
+            started,
+            title,
+        })
     }
 
     pub(super) fn unchanged(&self) -> bool {
         self.window.GetWindowThreadProcessId() == self.owner
-            && self.focus.GetWindowThreadProcessId() == self.owner
+            && self.focus.GetWindowThreadProcessId() == self.focus_owner
             && (self.focus == self.window || self.window.IsChild(&self.focus))
             && self.focus.IsWindowEnabled()
             && self.window.IsWindowVisible()
@@ -95,7 +92,21 @@ impl Window {
             && self
                 .window
                 .GetWindowTextLength()
-                .is_ok_and(|len| len <= 256)
+                .is_ok_and(|len| len <= 4096)
             && self.window.GetWindowText().is_ok_and(|t| t == self.title)
     }
+}
+
+fn review_label(title: &str, image: &str) -> Option<String> {
+    if title.trim().is_empty()
+        || title.encode_utf16().count() > 256
+        || image.is_empty()
+        || title
+            .chars()
+            .chain(image.chars())
+            .any(super::content::hidden)
+    {
+        return None;
+    }
+    Some(format!("{title}\n{image}"))
 }

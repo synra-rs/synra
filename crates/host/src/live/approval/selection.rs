@@ -15,8 +15,13 @@ mod focus;
 mod tests;
 
 pub(super) fn bind(origin: &mut Option<Arc<str>>, direct: bool, copy: bool) -> Option<Effect> {
-    let (target, label) = Window::capture()?;
-    *origin = Some(label.into());
+    let target = if direct {
+        Window::bind()?
+    } else {
+        let (target, label) = Window::capture()?;
+        *origin = Some(label.into());
+        target
+    };
     Some(Effect::Preview(Box::new(move || {
         read(target, direct, copy)
     })))

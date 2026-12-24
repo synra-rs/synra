@@ -153,6 +153,7 @@ impl Event {
                 "Selection approved",
                 "Check the receipt on the requesting device.",
             ),
+            Self::SelectionFailed(issue) => return issue.describe(language),
             Self::ShortcutSent => ("Shortcut sent", "Check the result in the target window."),
             Self::ApplicationStarted => (
                 "Application started",

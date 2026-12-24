@@ -1,12 +1,8 @@
-//! Resolve only the active UIA branch. A virtual editor need not have an HWND.
-use super::{Instant, Selection, UIAutomation, Window, safe_element, selected_range};
+//! Read the active UIA branch only. A selection need not have a native editor.
+use super::{Duration, Instant, Selection, UIAutomation, Window, safe_element, selected_range};
 use crate::live::approval::fresh;
 use clipboard_win::{formats, raw};
-use uiautomation::{
-    UIElement,
-    patterns::UIValuePattern,
-    types::{ControlType, UIProperty},
-};
+use uiautomation::{UIElement, types::ControlType};
 
 pub(super) fn selected(
     client: &UIAutomation,
@@ -14,50 +10,91 @@ pub(super) fn selected(
     copy: bool,
     deadline: Instant,
 ) -> Option<String> {
-    let focus = client.get_focused_element().ok()?;
-    let pid = target.owner.1;
-    if !safe_element(&focus, pid) || !target.current() {
-        return None;
-    }
+    let focus = active(client, target, deadline)?;
     let same = || {
-        let Some(current) = client.get_focused_element().ok() else {
+        let Ok(current) = client.get_focused_element() else {
             return false;
         };
-        safe_element(&current, pid)
+        safe_element(&current, target.owner.1)
             && client.compare_elements(&focus, &current).unwrap_or(false)
             && target.current()
             && Instant::now() < deadline
     };
-    let focused_type = focus.get_control_type().ok()?;
-    if focused_type == ControlType::Window {
-        // Some providers only identify the outer window. A bound native
-        // editor is still safe to query. Never send keys to an opaque window.
-        let text = super::editor(client, target)?;
-        return same().then_some(text);
+    let node = if focus.get_control_type().ok()? == ControlType::Window {
+        // Some providers expose the focused native child only by its handle.
+        let hwnd = target.focus.ptr() as isize;
+        let native = client.element_from_handle(hwnd.into()).ok()?;
+        let handle: isize = native.get_native_window_handle().ok()?.into();
+        if handle != hwnd {
+            return None;
+        }
+        native
+    } else {
+        focus.clone()
+    };
+    let step = inspect(client, target, node, deadline)?;
+    let text = match step {
+        Step::Return(text) => text,
+        Step::Copy if copy && same() => fresh_copy(client, target, deadline)?,
+        _ => return None,
+    };
+    same().then_some(text)
+}
+
+// Virtual accessibility providers can publish the outer frame first. Only
+// retry that incomplete response while the original native focus is stable.
+fn active(client: &UIAutomation, target: &Window, deadline: Instant) -> Option<UIElement> {
+    let until = deadline.min(Instant::now() + Duration::from_millis(300));
+    loop {
+        let element = client.get_focused_element().ok()?;
+        if !target.current() || !safe_element(&element, target.owner.1) {
+            return None;
+        }
+        let kind = element.get_control_type().ok()?;
+        let frame = pending_frame(kind, target.focus == target.window, || {
+            element.get_pattern::<super::UITextPattern>().is_ok()
+        });
+        if !frame || Instant::now() >= until {
+            return Some(element);
+        }
+        std::thread::sleep(Duration::from_millis(30));
     }
+}
+
+fn pending_frame(kind: ControlType, top_level: bool, has_text: impl FnOnce() -> bool) -> bool {
+    match kind {
+        ControlType::Window => top_level,
+        ControlType::Pane => !has_text(),
+        _ => false,
+    }
+}
+
+fn inspect(
+    client: &UIAutomation,
+    target: &Window,
+    mut node: UIElement,
+    deadline: Instant,
+) -> Option<Step> {
     let walker = client.get_raw_view_walker().ok()?;
-    let mut node = focus.clone();
-    for _ in 0..24 {
-        if Instant::now() >= deadline || !safe_element(&node, pid) {
+    let mut content = false;
+    for _ in 0..64 {
+        if Instant::now() >= deadline || !safe_element(&node, target.owner.1) {
             return None;
         }
         let kind = node.get_control_type().ok()?;
         if kind == ControlType::Window {
-            return None;
+            let hwnd: isize = node.get_native_window_handle().ok()?.into();
+            return (content && hwnd == target.window.ptr() as isize).then_some(Step::Copy);
         }
-        let selection = selected_range(&node)?;
-        match resolve(kind, selection, copy, || {
-            matches!(focused_type, ControlType::Document | ControlType::Text)
-                && virtual_document(&node)
-        }) {
-            Step::Return(text) => return same().then_some(text),
-            Step::Parent => node = walker.get_parent(&node).ok()?,
-            Step::Copy if same() => {
-                let text = fresh_copy(client, target, deadline)?;
-                return same().then_some(text);
-            }
-            _ => return None,
+        let step = resolve(kind, selected_range(&node)?);
+        if step != Step::Parent {
+            return Some(step);
         }
+        content |= matches!(
+            kind,
+            ControlType::Text | ControlType::Custom | ControlType::Hyperlink | ControlType::Pane
+        );
+        node = walker.get_parent(&node).ok()?;
     }
     None
 }
@@ -70,57 +107,24 @@ enum Step {
     Stop,
 }
 
-fn resolve(
-    kind: ControlType,
-    selection: Selection,
-    copy: bool,
-    can_copy: impl FnOnce() -> bool,
-) -> Step {
-    if let Selection::Text(text) = selection {
-        return Step::Return(text);
-    }
-    match kind {
-        // An empty editor may copy a whole line. Never escape it into the
-        // surrounding document or send a shortcut to an unknown control.
-        ControlType::Edit => Step::Stop,
-        ControlType::Document if selection == Selection::Unavailable && copy && can_copy() => {
-            Step::Copy
-        }
-        ControlType::Text
-        | ControlType::Group
-        | ControlType::Pane
-        | ControlType::Custom
-        | ControlType::Hyperlink => Step::Parent,
-        _ => Step::Stop,
-    }
-}
-
-// A document role alone can also describe a terminal. Require a virtual
-// document with explicit accessibility evidence before simulating input.
-fn virtual_document(node: &UIElement) -> bool {
-    let Ok(handle) = node.get_native_window_handle() else {
-        return false;
-    };
-    let native: isize = handle.into();
-    if native != 0 {
-        return false;
-    }
-    let role = node
-        .get_property_value(UIProperty::AriaRole)
-        .and_then(|value| value.get_string())
-        .ok();
-    let readonly = match node.get_pattern::<UIValuePattern>() {
-        Ok(pattern) => Some(pattern.is_readonly().unwrap_or(false)),
-        Err(_) => None,
-    };
-    copy_surface(role.as_deref(), readonly)
-}
-
-fn copy_surface(role: Option<&str>, readonly: Option<bool>) -> bool {
-    match role {
-        Some("document") => readonly != Some(false),
-        Some("") | None => readonly == Some(true),
-        _ => false,
+fn resolve(kind: ControlType, selection: Selection) -> Step {
+    match selection {
+        Selection::Text(text) => Step::Return(text),
+        // No shortcut at a caret. Some editors would copy a whole line.
+        Selection::Empty => Step::Stop,
+        Selection::Unavailable => match kind {
+            ControlType::Document => Step::Copy,
+            ControlType::Text
+            | ControlType::Group
+            | ControlType::Pane
+            | ControlType::Custom
+            | ControlType::Hyperlink
+            | ControlType::List
+            | ControlType::ListItem
+            | ControlType::DataItem
+            | ControlType::DataGrid => Step::Parent,
+            _ => Step::Stop,
+        },
     }
 }
 
@@ -130,7 +134,9 @@ pub(super) fn fresh_copy(
     deadline: Instant,
 ) -> Option<String> {
     fresh::read(client, target, deadline, || {
-        if raw::size(formats::CF_UNICODETEXT)?.get() > 4096 {
+        if raw::is_format_avail(formats::CF_HDROP)
+            || raw::size(formats::CF_UNICODETEXT)?.get() > 4096
+        {
             return None;
         }
         clipboard_win::get(formats::Unicode).ok()
@@ -142,6 +148,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_retry_a_frame_that_has_no_editor_yet() {
+        assert!(pending_frame(ControlType::Pane, false, || false));
+        assert!(pending_frame(ControlType::Window, true, || false));
+        assert!(!pending_frame(ControlType::Window, false, || false));
+        assert!(!pending_frame(ControlType::Pane, true, || true));
+        for kind in [ControlType::Edit, ControlType::Document, ControlType::Text] {
+            assert!(!pending_frame(kind, true, || false));
+        }
+    }
+
+    #[test]
     fn any_provider_with_a_selection_can_return_text_without_a_shortcut() {
         for kind in [
             ControlType::Edit,
@@ -149,54 +166,39 @@ mod tests {
             ControlType::Custom,
         ] {
             let selected = Selection::Text("选区".into());
-            assert_eq!(
-                resolve(kind, selected, true, || panic!("unexpected copy probe")),
-                Step::Return("选区".into())
-            );
+            assert_eq!(resolve(kind, selected), Step::Return("选区".into()));
         }
     }
 
     #[test]
-    fn virtual_text_can_reach_a_parent_but_an_editor_is_a_boundary() {
-        for kind in [ControlType::Text, ControlType::Group, ControlType::Pane] {
-            assert_eq!(
-                resolve(kind, Selection::Unavailable, true, || true),
-                Step::Parent
-            );
+    fn nested_content_can_reach_a_document_but_an_editor_is_a_boundary() {
+        for kind in [
+            ControlType::Text,
+            ControlType::Group,
+            ControlType::Pane,
+            ControlType::ListItem,
+            ControlType::DataGrid,
+            ControlType::Custom,
+        ] {
+            assert_eq!(resolve(kind, Selection::Unavailable), Step::Parent);
         }
         for kind in [ControlType::Edit, ControlType::Window, ControlType::Button] {
-            assert_eq!(
-                resolve(kind, Selection::Unavailable, true, || true),
-                Step::Stop
-            );
+            assert_eq!(resolve(kind, Selection::Unavailable), Step::Stop);
         }
     }
 
     #[test]
-    fn a_caret_or_missing_permission_never_triggers_copy() {
-        let doc = ControlType::Document;
-        assert_eq!(resolve(doc, Selection::Empty, true, || true), Step::Stop);
+    fn only_missing_document_support_can_request_copy() {
+        for kind in [
+            ControlType::Edit,
+            ControlType::Document,
+            ControlType::Custom,
+        ] {
+            assert_eq!(resolve(kind, Selection::Empty), Step::Stop);
+        }
         assert_eq!(
-            resolve(doc, Selection::Unavailable, false, || true),
-            Step::Stop
-        );
-        assert_eq!(
-            resolve(doc, Selection::Unavailable, true, || false),
-            Step::Stop
-        );
-        assert_eq!(
-            resolve(doc, Selection::Unavailable, true, || true),
+            resolve(ControlType::Document, Selection::Unavailable),
             Step::Copy
         );
-    }
-
-    #[test]
-    fn opaque_and_editable_surfaces_do_not_allow_shortcuts() {
-        assert!(!copy_surface(None, None));
-        assert!(!copy_surface(Some("application"), Some(true)));
-        assert!(!copy_surface(Some("textbox"), Some(true)));
-        assert!(!copy_surface(Some("document"), Some(false)));
-        assert!(copy_surface(Some("document"), None));
-        assert!(copy_surface(Some(""), Some(true)));
     }
 }

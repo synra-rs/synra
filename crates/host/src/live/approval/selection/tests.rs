@@ -9,6 +9,7 @@ use std::{
 struct Editor(Child);
 
 mod chrome;
+mod probe;
 
 impl Drop for Editor {
     fn drop(&mut self) {

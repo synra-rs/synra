@@ -140,7 +140,8 @@ fn explorer() -> Option<Read> {
     use uiautomation::UIAutomation;
     use winsafe::{self as w, co};
     let (target, _) = Window::capture()?;
-    if target.executable != "explorer.exe" || target.window.GetClassName().ok()? != "CabinetWClass"
+    if !target.executable()?.eq_ignore_ascii_case("explorer.exe")
+        || target.window.GetClassName().ok()? != "CabinetWClass"
     {
         return None;
     }

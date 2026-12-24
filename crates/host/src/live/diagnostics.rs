@@ -1,6 +1,8 @@
 //! A per-profile, in-memory stream. There is deliberately no free-form
 //! logging API here. Neither OS errors nor peer or guest strings cross it.
 mod english;
+mod selection;
+pub use selection::SelectionIssue;
 use std::{collections::VecDeque, sync::Arc, time::Instant};
 
 use async_channel::{Receiver, Sender};
@@ -64,6 +66,7 @@ pub enum Event {
     ShortcutSent,
     SelectionApproved,
     SelectionUnavailable,
+    SelectionFailed(SelectionIssue),
     DeviceEvent,
     Received,
     TransferStopped,
@@ -188,6 +191,7 @@ impl Event {
                 "请在受支持的窗口中选择单行文本，最多 500 个字符和 1024 字节。",
             ),
             Self::SelectionApproved => (Info, "已批准共享选区", "请在请求端核对回执。"),
+            Self::SelectionFailed(issue) => return issue.describe(crate::Language::Chinese),
             Self::ShortcutSent => (Info, "按键已发送", "请在目标窗口核实效果。"),
             Self::ApplicationStarted => (Info, "已启动本机应用", "每次启动请求都需要单独确认。"),
             Self::UrlDispatched => (

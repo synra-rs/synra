@@ -16,6 +16,9 @@ pub(super) fn read<T>(
     }
     let until = deadline.min(Instant::now() + Duration::from_millis(900));
     while Instant::now() < until {
+        if !target.current() {
+            return None;
+        }
         if raw::seq_num()? != before
             && let Ok(_lock) = Clipboard::new()
         {

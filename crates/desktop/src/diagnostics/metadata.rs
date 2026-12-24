@@ -36,6 +36,7 @@ fn category(event: Event, lang: Language) -> &'static str {
         | ApplicationStarted
         | ShortcutSent
         | SelectionApproved
+        | SelectionFailed(_)
         | SelectionUnavailable
         | DeviceEvent => lang.text("插件", "Plugins"),
         Received | TransferStopped | TransferExpired | TransferFailed => {

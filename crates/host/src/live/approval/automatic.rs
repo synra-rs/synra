@@ -1,7 +1,7 @@
 //! A guest can still be executing when it requests a system action. Resolve
 //! on a separate worker so Core can recheck the live instance and grants.
 use super::{ActionApproval, CallError, Effect, ReviewAction, State, content};
-use crate::live::Event;
+use crate::live::{Event, diagnostics::SelectionIssue};
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -62,7 +62,12 @@ impl State {
                     .and_then(|adapter| adapter.bind_direct(&text, &mut origin, copy))
             }
         };
-        let effect = effect.ok_or_else(|| CallError::new("unavailable", "no current target"))?;
+        let effect = effect.ok_or_else(|| {
+            if action == ReviewAction::ReadSelection {
+                self.report(Event::SelectionFailed(SelectionIssue::Focus));
+            }
+            CallError::new("unavailable", "no current target")
+        })?;
         let id = ticket.id();
         // Never replay an old keystroke after an unrelated system call stalls.
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -88,22 +93,35 @@ pub(in crate::live) fn run(state: &State, jobs: async_channel::Receiver<Granted>
         let apply = match job.effect {
             Effect::Preview(read) if job.action == ReviewAction::ReadSelection => {
                 let authorized = || state.direct_selection(&job.plugin, job.ticket.revision());
-                let value = (Instant::now() < job.deadline
-                    && job.ticket.check_selection().is_ok()
-                    && authorized())
-                .then(read)
-                .flatten()
-                .filter(|text| {
-                    content::clipboard_text(text) && !state.stop.is_cancelled() && authorized()
-                });
-                if let Some(value) = value {
+                if Instant::now() >= job.deadline
+                    || job.ticket.check_selection().is_err()
+                    || !authorized()
+                {
+                    let _ = job.ticket.resolve(false, |_| false);
+                    continue;
+                }
+                let value = read();
+                if state.stop.is_cancelled() || !authorized() {
+                    let _ = job.ticket.resolve(false, |_| false);
+                    continue;
+                }
+                if let Some(value) = value
+                    .as_deref()
+                    .filter(|text| content::clipboard_text(text))
+                {
                     if matches!(
-                        job.ticket.share_selection(&value),
+                        job.ticket.share_selection(value),
                         Ok(ActionOutcome::Completed)
                     ) {
                         state.report(Event::SelectionApproved);
                     }
                 } else {
+                    let issue = match value {
+                        Some(text) if text.len() > 1024 => SelectionIssue::TooLong,
+                        Some(text) if !text.trim().is_empty() => SelectionIssue::Invalid,
+                        _ => SelectionIssue::Unreadable,
+                    };
+                    state.report(Event::SelectionFailed(issue));
                     let _ = job.ticket.resolve(true, |_| false);
                 }
                 continue;
