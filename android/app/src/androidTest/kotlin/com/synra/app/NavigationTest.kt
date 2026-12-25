@@ -13,10 +13,8 @@ class NavigationTest : AppUiFixture() {
     fun homeShortcutsAndTabsSurviveRecreation() = withHost {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             node("设备概况")
-            click("收件箱")
-            node("文件收件箱")
             activity.recreate()
-            click("返回")
+            node("设备概况")
             click("发现设备")
             node("扫描设备")
             click("插件")

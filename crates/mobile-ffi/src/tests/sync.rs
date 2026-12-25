@@ -82,15 +82,13 @@ fn accepting_sync_installs_and_activates_with_local_permissions() {
         assert!(act(ReceiveAction::Accept).is_err());
     }
     let receipt = incoming(&b, TransferStatus::Received);
+    assert!(b.snapshot().requests.is_empty());
     assert!(
-        b.saved_files(b.snapshot().epoch, None)
-            .unwrap()
-            .files
-            .is_empty()
-    );
-    assert!(
-        b.open_saved_file(b.snapshot().epoch, receipt.token.clone())
-            .is_err()
+        b.host
+            .snapshot()
+            .transfers
+            .iter()
+            .all(|row| row.recipient().is_none())
     );
     assert_eq!(receipt.received, receipt.total);
     assert!(b.library().review.is_none());

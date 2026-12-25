@@ -8,6 +8,7 @@ mod peer;
 
 thread_local! {
     static STATE: Cell<Option<(u64, u32)>> = const { Cell::new(None) };
+    static NAVIGATION: Cell<Option<bool>> = const { Cell::new(None) };
     static TRAP: Cell<bool> = const { Cell::new(false) };
     static TRANSFER: RefCell<Option<String>> = const { RefCell::new(None) };
 }
@@ -28,9 +29,12 @@ fn count(id: u64) -> Result<u32, ViewError> {
 
 impl Guest for super::Guest {
     fn open(context: ViewContext) -> Result<ViewTree, ViewError> {
-        if !matches!(context.entry.as_str(), "counter" | "trap") || STATE.get().is_some() {
+        if !matches!(context.entry.as_str(), "counter" | "trap" | "navigation")
+            || STATE.get().is_some()
+        {
             return Err(ViewError::Unavailable);
         }
+        NAVIGATION.set((context.entry == "navigation").then_some(false));
         TRAP.set(context.entry == "trap");
         STATE.set(Some((context.id, 0)));
         Self::read(context.id)
@@ -43,6 +47,16 @@ impl Guest for super::Guest {
             ViewNode::status(3, format!("已点击 {n} 次")),
             ViewNode::button(4, "增加一次", "increment", true),
         ];
+        match NAVIGATION.get() {
+            Some(false) => nodes.push(ViewNode::header_action(60, "Files", "increment", true)),
+            Some(true) => {
+                nodes = vec![
+                    ViewNode::back(61, "Back", "increment"),
+                    ViewNode::text(62, "Example"),
+                ];
+            }
+            None => {}
+        }
         peer::append(&mut nodes);
         if let Some(status) = transfer_status() {
             nodes.push(ViewNode::status(50, status));
@@ -68,6 +82,14 @@ impl Guest for super::Guest {
                 return Err(ViewError::Rejected);
             };
             TRANSFER.replace(Some(id));
+            return Ok(ViewEffect::Refresh);
+        }
+        if let Some(nested) = NAVIGATION.get()
+            && event.node == if nested { 61 } else { 60 }
+            && event.binding == "increment"
+            && matches!(event.input, synra_plugin_sdk::views::ViewInput::Press)
+        {
+            NAVIGATION.set(Some(!nested));
             return Ok(ViewEffect::Refresh);
         }
         if event.node != 4
@@ -100,7 +122,7 @@ fn transfer_status() -> Option<String> {
         let label = match value["state"].as_str()? {
             "completed" => "已送达",
             "failed" => "发送失败",
-            "unconfirmed" => "未确认送达，请先核对收件箱",
+            "unconfirmed" => "未确认送达，请与对方核对",
             "cancelled" => "已取消",
             _ => "等待接收或传输中",
         };

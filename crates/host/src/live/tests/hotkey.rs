@@ -43,7 +43,7 @@ fn real_panel_persists_layout_but_never_a_target() -> Result<()> {
     discover(&a, &b)?;
     let receiver = block_on(b.open_plugin_page(second))?;
     assert!(
-        text(&receiver, 3).contains("已允许执行"),
+        text(&receiver, 3).contains("已开启快捷键"),
         "{}",
         text(&receiver, 3)
     );

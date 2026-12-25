@@ -12,17 +12,20 @@ impl Workspace {
     ) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
+        let back = session.view().and_then(|view| view.navigation(true));
+        let action = session.view().and_then(|view| view.navigation(false));
         let weak = cx.weak_entity();
         let Some(guest_window) = &self.guest else {
             return column();
         };
+        let scroll = guest_window.scroll(back.map(|(id, ..)| id));
         let guest = crate::renderer::content(
             lang,
             ui,
             crate::renderer::Surface {
                 session,
                 editors: &self.plugins.editors,
-                scroll: &guest_window.scroll,
+                scroll: &scroll,
             },
             window,
             cx,
@@ -48,14 +51,49 @@ impl Workspace {
             .child(
                 row()
                     .gap(px(10.))
+                    .when_some(
+                        back.and_then(|(id, _, _, _)| session.activation(id)),
+                        |line, event| {
+                            line.child(
+                                ui.button(
+                                    "plugin-back",
+                                    lang.text("← 返回", "← Back"),
+                                    ButtonStyle::Quiet,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| this.activate_surface(&event, cx),
+                                )),
+                            )
+                        },
+                    )
                     .child(
                         column()
                             .flex_1()
                             .min_w_0()
                             .overflow_hidden()
-                            .child(title(ui, card.title.clone()).truncate())
+                            .child(
+                                title(
+                                    ui,
+                                    back.map_or_else(
+                                        || card.title.clone(),
+                                        |(_, title, _, _)| title.to_owned(),
+                                    ),
+                                )
+                                .truncate(),
+                            )
                             .child(ui.caption(card.key.id.to_string()).truncate()),
                     )
+                    .when_some(action, |line, (id, label, _, _)| {
+                        let button =
+                            ui.button("toolbar-action", label.to_owned(), ButtonStyle::Quiet);
+                        line.child(button.when_some(session.activation(id), |button, event| {
+                            button.on_click(
+                                cx.listener(move |this, _, _, cx| {
+                                    this.activate_surface(&event, cx)
+                                }),
+                            )
+                        }))
+                    })
                     .when(!self.plugins.busy(), |el| {
                         el.child(
                             ui.button(
@@ -87,7 +125,7 @@ impl Workspace {
                     .id(format!("surface-{}-{}", card.key.id, card.key.revision))
                     .flex_1()
                     .min_h_0()
-                    .track_scroll(&guest_window.scroll)
+                    .track_scroll(&scroll)
                     .overflow_y_scroll()
                     .rounded(px(12.))
                     .bg(rgb(ui.screen))

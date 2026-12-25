@@ -15,6 +15,7 @@ impl PluginPage {
                     .and_then(|v| v.component(event.node())),
                 Some(
                     crate::view::Component::Button { .. }
+                        | crate::view::Component::Navigation { .. }
                         | crate::view::Component::RequestFile { .. }
                 )
             ),

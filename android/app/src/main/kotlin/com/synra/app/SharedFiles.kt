@@ -6,7 +6,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import com.synra.app.bindings.ControlKind
 import com.synra.app.bindings.Extension
 import com.synra.app.bindings.PluginCatalog
 
@@ -30,7 +29,7 @@ internal class SharedFiles {
         batch = try {
             ExternalBatch(sharedUris(intent).map { ExternalPackage(it, false) })
         } catch (_: RuntimeException) {
-            ExternalBatch(problem = "无法读取分享的文件，请从 Synra 插件中选择文件。")
+            ExternalBatch(problem = "无法读取分享的文件，请从插件中选择文件。")
         }
         return true
     }
@@ -51,7 +50,7 @@ internal fun SharedFileEntry(catalog: PluginCatalog, state: PluginState, model: 
     val plugin = candidates.singleOrNull() ?: candidates.find { it.key == state.opened }
     val ready = catalog.ready && !catalog.failed && catalog.review == null
     val panel = state.tree?.takeIf { ready && plugin != null && state.opened == plugin.key }
-    val file = panel?.nodes?.singleOrNull { it.kind == ControlKind.File }
+    val file = panel?.sharedFileNode
     LaunchedEffect(item, ready, plugin?.key) {
         if (ready && candidates.size == 1 && state.canManage && plugin != null && item != null) model.open(plugin)
     }
@@ -73,7 +72,7 @@ internal fun SharedFileEntry(catalog: PluginCatalog, state: PluginState, model: 
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (item != null && panel != null && file != null) {
-                    SynraButton({ model.sendShared(panel.token, file.id, item) }, enabled = !state.busy) {
+                    SynraButton({ model.sendShared(panel.token, file, item) }, enabled = !state.busy) {
                         Text("发送分享的文件")
                     }
                 }

@@ -51,23 +51,28 @@ impl Workspace {
                 )
             },
         );
-        // The inbox shortcut precedes guidance in keyboard order on every home layout.
-        page = page
-            .when(step, |el| el.child(self.guidance(snapshot, false, cx)))
-            .child(stats);
-        let count = snapshot.inbox_stats().active;
-        if count > 0 {
-            page = page.child(
-                ui.button(
-                    "home-tasks",
-                    crate::localized!(lang, "接收任务 · {count}", "Incoming · {count}"),
-                    ButtonStyle::Quiet,
-                )
-                .on_click(cx.listener(|this, _, w, cx| {
-                    this.browse_inbox(crate::live::inbox::Browse::First, w, cx)
-                })),
+        page = page.when(step, |el| el.child(self.guidance(snapshot, false, cx)));
+        let mut deferred = snapshot
+            .transfers
+            .iter()
+            .filter(|t| t.status.awaiting() && t.deferred)
+            .peekable();
+        if deferred.peek().is_some() {
+            return page.child(
+                column()
+                    .id("home-pending")
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .gap(px(12.))
+                    .child(title(ui, lang.text("待处理请求", "Pending requests")))
+                    .children(deferred.map(|task| self.transfer_card(task, false, cx)))
+                    .child(stats)
+                    .when(self.home_model.favorite_count() > 0, |el| {
+                        el.child(self.favorites(&snapshot.plugins, short, cx))
+                    }),
             );
         }
+        page = page.child(stats);
         if self.home_model.favorite_count() > 0 {
             page = page.child(self.favorites(&snapshot.plugins, short, cx));
         }

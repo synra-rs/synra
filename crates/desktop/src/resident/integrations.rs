@@ -121,7 +121,7 @@ fn make_menu(language: Language, icon: &TrayIconId) -> Result<(Menu, Routes)> {
 
 fn verify(tray: &TrayIcon, id: uuid::Uuid) -> Result<()> {
     if tray.rect().is_none() {
-        super::receipts::probe(id)?;
+        super::tray_icon::probe(id)?;
     }
     Ok(())
 }

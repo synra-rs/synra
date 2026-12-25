@@ -13,8 +13,11 @@ fn unavailable() -> CallError {
 }
 
 fn metadata(file: &FileRecord) -> Value {
+    let created = time::OffsetDateTime::from_unix_timestamp(file.created_ms.div_euclid(1000))
+        .ok()
+        .map(|t| format!("{} {:02}:{:02} UTC", t.date(), t.hour(), t.minute()));
     json!({"id":file.id,"task":file.task,"name":file.name,"bytes":file.bytes,
-        "source":file.source,"createdMs":file.created_ms})
+        "source":file.source,"createdMs":file.created_ms,"createdUtc":created})
 }
 
 impl State {

@@ -16,13 +16,13 @@ import org.junit.runner.RunWith
 @SdkSuppress(minSdkVersion = 33)
 class IncomingTest : AppUiFixture() {
     private fun offer() = IncomingTransfer(
-        requestedBy = null, address = "192.168.1.8", packageOffer = false, remainingMs = 115000uL,
+        recipient = "@test/files", deferred = false, requestedBy = null, address = "192.168.1.8", packageOffer = false, remainingMs = 115000uL,
         review = null, active = true, token = "one", peerId = "device-a", peerName = "Desk",
         label = "sample.synra", received = 0uL, total = 4096uL, status = TransferStatus.PENDING,
     )
 
     @Test(timeout = 90000)
-    fun waitingRequestCanBeCancelledFromTheInbox() = withHost {
+    fun waitingRequestCanBeCancelled() = withHost {
         val request = offer().copy(
             requestedBy = "@test/files", status = TransferStatus.REQUESTING, label = "获取文件", total = 0uL,
         )
@@ -64,7 +64,7 @@ class IncomingTest : AppUiFixture() {
             node("已记录")
             assertEquals(ReceiveAction.LATER, result.value)
             activity.onActivity {
-                row.value = offer().copy(packageOffer = true, token = "two", label = "插件包 · @test/tool · 1.0.0")
+                row.value = offer().copy(recipient = null, packageOffer = true, token = "two", label = "插件包 · @test/tool · 1.0.0")
                 result.value = null
             }
             click("接收并审核")
@@ -86,19 +86,19 @@ class IncomingTest : AppUiFixture() {
     }
 
     @Test(timeout = 120000)
-    fun incomingOverlayPreservesTheCurrentTabAndDeferredRowsStayInInbox() = withHost { host ->
+    fun incomingOverlayPreservesTabAndDeferredRequestsRemainOnHome() = withHost { host ->
         val base = host.snapshot()
-        val incoming = base.copy(files = listOf(offer()), prompt = "one")
+        val incoming = base.copy(requests = listOf(offer()), prompt = "one")
         val current = mutableStateOf(base)
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             activity.onActivity { owner ->
                 val models = ViewModelProvider(owner)
                 val plugins = models[PluginViewModel::class.java]
-                val inbox = models[InboxViewModel::class.java]
+                val requests = models[RequestsViewModel::class.java]
                 val model = models[HomeViewModel::class.java]
                 val catalog = host.library()
                 owner.setContent {
-                    SynraScreen(ScreenState(home = current.value, catalog = catalog), true, plugins, inbox, model) {}
+                    SynraScreen(ScreenState(home = current.value, catalog = catalog), true, plugins, requests, model) {}
                 }
             }
             for ((tab, marker) in listOf(
@@ -108,12 +108,12 @@ class IncomingTest : AppUiFixture() {
                 node(marker)
                 activity.onActivity { current.value = incoming }
                 node("接收文件")
-                activity.onActivity { current.value = incoming.copy(prompt = null) }
+                activity.onActivity { current.value = incoming.copy(prompt = null, requests = listOf(offer().copy(deferred = true))) }
                 node(marker)
             }
             click("首页")
-            click("收件箱")
-            node("待处理")
+            node("待处理请求")
+            node("接收插件 · @test/files")
             node("sample.synra")
             node("接收")
         }

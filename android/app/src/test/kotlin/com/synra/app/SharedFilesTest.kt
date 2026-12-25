@@ -15,7 +15,7 @@ class SharedFilesTest {
         key = ExtensionKey("session", "@test/files", 1L),
         title = "Files", version = "1.0.0", publisher = "test", fingerprint = null,
         approved = true, enabled = true, active = true, hasView = true,
-        homeAction = null, inboxAction = null, homePosition = null,
+        homeAction = null, toolbarAction = null, homePosition = null,
         sharesFiles = true, status = ExtensionStatus.RUNNING,
         controls = ExtensionControls(true, true, false, true, false, false),
         missingComponent = null, permissions = listOf(send),

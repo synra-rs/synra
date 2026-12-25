@@ -20,10 +20,12 @@ internal fun ColumnScope.PluginScreen(
     state: PluginState,
     external: ExternalBatch,
     model: PluginViewModel,
+    pendingRequests: @Composable () -> Unit = {},
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importPackage(uri)
     }
+    state.export?.let { export -> key(export.token) { ExportDocument(export, model::exported) } }
     state.picker?.let { picker -> key(picker.token) { SelectAttachment(picker, model::selected) } }
     // A failed read has no authoritative list, even when the last list was empty.
     val devices = home.devices.takeUnless { home.devicesUnavailable }
@@ -77,10 +79,6 @@ internal fun ColumnScope.PluginScreen(
     if (state.opened != null) {
         val plugin = catalog.installed.find { it.key == state.opened && it.active }
         if (plugin != null) {
-            if (plugin.inboxAction == null) {
-                Text(plugin.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(plugin.key.id, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
             state.tree?.let { PluginPanel(it, !state.busy && state.offer == null, model::submit, model::touchOffer) }
         } else {
             LaunchedEffect(state.opened) { model.closePanel("插件状态已变化。") }
@@ -109,6 +107,11 @@ internal fun ColumnScope.PluginScreen(
             item {
                 PageHeader(Page.Plugins) {
                     SynraButton({ picker.launch(arrayOf("*/*")) }, enabled = ready) { Text("导入插件包") }
+                }
+            }
+            if (home.packages.isNotEmpty()) {
+                item(key = "package-requests") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { pendingRequests() }
                 }
             }
             if (external.entries.isNotEmpty() || external.problem != null) {

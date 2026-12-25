@@ -97,9 +97,14 @@ fn two_starters_correlate_page_results_and_refuse_unavailable_effects() -> Resul
             press(&mut page, node)?;
         }
         let pending = text(&page, 21);
+        let progress = match node {
+            26 | 32 | 33 => "正在对端打开链接",
+            27 | 34 => "正在写入对端剪贴板",
+            _ => "等待对端回执",
+        };
         assert!(
-            pending.contains("等待对端回执") || pending.contains(expected),
-            "{pending}"
+            pending.contains(progress) || pending.contains(expected),
+            "{node}: {pending}"
         );
         let changed = block_on(smol::future::race(changes.changed(), async {
             smol::Timer::after(LIMIT).await;

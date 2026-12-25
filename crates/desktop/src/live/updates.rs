@@ -30,7 +30,6 @@ impl Workspace {
             cx.notify();
         } else {
             self.live.approval.clear();
-            self.live.inbox = None;
             self.stop_remote_pointer(cx);
         }
     }
@@ -62,7 +61,6 @@ impl Workspace {
             slot.schedule_updates(cx.background_executor());
         }
         #[cfg(windows)]
-        self.follow_receipts(&snapshot, cx);
         #[cfg(windows)]
         if let Some(controls) = &self.controls
             && new_prompt(self.live.snapshot.as_deref(), &snapshot)

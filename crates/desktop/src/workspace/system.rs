@@ -13,7 +13,6 @@ pub(crate) struct System {
     pub report: Option<Report>,
     pub shortcut_failed: bool,
     pub tray_failed: bool,
-    pub receipts: super::receipts::Receipts,
 }
 
 impl Workspace {

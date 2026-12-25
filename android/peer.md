@@ -62,7 +62,7 @@ cargo run --locked -p synra-host --features test-peer --example android_peer -- 
 
 1. 建立 UDP 和 TCP 转发，核对六位码并配对。Windows 端输入 `local-review`，再通过 `status` 查看插件 ID、版本和审核编号。
 2. 仅对本次构建的测试包执行 `synra install 审核编号`。确认插件运行后输入 `synra send 手机完整设备ID`。在手机审核插件包、核对权限并启用。
-3. 在手机点「传文字和文件」和「获取电脑文件」。确认直接保存，未出现普通接收弹窗或 APK 安装界面。从「文件收件箱」查看记录，核对字节数与另存副本的 SHA-256 摘要。
+3. 在手机点「传文字和文件」和「获取电脑文件」。确认直接保存，未出现普通接收弹窗或 APK 安装界面。从「我的文件」查看记录，核对字节数与另存副本的 SHA-256 摘要。
 4. 使用 `synra revoke` 撤销授权，检查再次获取不会写入文件。输入 `quit` 并移除转发。
 
 ## 可选的界面计时
@@ -80,15 +80,15 @@ adb -s $serial logcat -d -s SynraProbe:I
 
 ## 双向附件
 
-使用上述配对和同一份 `$package`。若模拟器 UDP 转发没有应答，可按下一节改用回环脚本。两条路径都需要 Android TCP 转发。先运行 `.\scripts\roundtrip.ps1 -GuestOnly`，用自己构建的未签名样例验证插件界面，测试机上只保留一个已配对对端。
+使用「获取选中文件」步骤中以 `--synra` 启动的测试端。两端安装并启用同一 Synra 插件，允许收发文件。将该构建的插件包同时作为普通测试文件，检查普通文件无法触发安装。
 
 ```powershell
-adb -s $serial push fixtures/roundtrip/dist/roundtrip.synra /sdcard/Download/Roundtrip.synra
+$package = '../synra-plugin-synra/dist/synra.synra'
 adb -s $serial push $package /sdcard/Download/sample.bin
 ```
 
-1. 在手机导入 Roundtrip，核对 `@acme/roundtrip` 和权限后安装、授权、启用。进入插件，向 Synra Lab 选择 sample.bin。取消确认，检查 Windows 的 `status` 没有新增传输。再次选择并确认，在 Windows 输入 `accept-file 请求编号`，收到后用 `verify-file 请求编号` 比对全部字节。核对手机回执。
-2. 手机停留在任一页面。Windows 输入 `send-file 手机设备ID`，在测试发送器的 12 秒期限内确认接收。该命令把原始 hotkey.synra 按普通附件发送。检查只出现保存选项。重启手机应用，从已保存列表另存到空白下载目录，核对摘要。再删除应用内副本，核对导出的文件仍在。
+1. 在手机插件页向 Synra Lab 选择 sample.bin。取消确认，检查 Windows 的 `status` 没有新增传输。再次选择并确认，在 Windows 输入 `accept-file 请求编号`，收到后用 `verify-file 请求编号` 比对全部字节。核对手机回执。
+2. 手机停留在任一页面。Windows 输入 `send-file 手机设备ID`，在测试发送器的 12 秒期限内确认接收。检查只出现文件操作。重启手机应用，从「我的文件」另存到空白下载目录，核对摘要。再删除应用内副本，核对导出的文件仍在。
 3. 文件与包的接收命令分开。拒收普通附件用 `decline-file 请求编号`。Windows 测试资料随 `quit` 清理，在退出前完成比对。
 
 ```powershell

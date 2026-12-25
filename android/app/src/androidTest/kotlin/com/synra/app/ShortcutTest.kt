@@ -26,7 +26,7 @@ class ShortcutTest : AppUiFixture() {
     }
 
     @Test(timeout = 120000)
-    fun editHomeAndReturnFromHostInbox() {
+    fun editHomeAndReturnFromPluginPage() {
         val included = runner.context.assets.list("")?.contains("synra.synra") == true
         if (InstrumentationRegistry.getArguments().getString("requireSynra") == "true") {
             assertTrue("Run scripts/android-fixture.ps1 -SynraPackage and rebuild androidTest", included)
@@ -42,7 +42,7 @@ class ShortcutTest : AppUiFixture() {
                 host.awaitCatalog { it.installed.singleOrNull()?.active == true }.installed.single()
             }
             val home = checkNotNull(plugin.homeAction).title
-            val inbox = checkNotNull(plugin.inboxAction).title
+            val toolbar = checkNotNull(plugin.toolbarAction).title
             ActivityScenario.launch(MainActivity::class.java).use { activity ->
                 node(home)
                 click("编辑")
@@ -55,11 +55,13 @@ class ShortcutTest : AppUiFixture() {
                 click("添加")
                 node("隐藏")
                 click("完成")
+                node("编辑")
                 click(home)
-                click(inbox)
+                click(toolbar)
                 node("刷新")
-                click("返回")
-                node(inbox)
+                runner.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                node("请先在「设备」中配对电脑")
+                node(toolbar)
                 runner.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
                 node("快捷操作")
                 node(home)

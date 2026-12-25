@@ -119,8 +119,8 @@ impl Workspace {
                 "Compare the six digits on both screens. Confirm only if they match and you know the other device.",
             )))
             .child(ui.caption(lang.text(
-                "请使用可信网络。普通附件、文字和插件同步仍为明文。",
-                "Use a trusted network. Ordinary files, text and plugin sync use plaintext.",
+                "请使用可信网络。文字和插件同步仍为明文。",
+                "Use a trusted network. Text and plugin sync use plaintext.",
             )))
             .child(ui.caption(lang.text(
                 "配对不会自动授予插件权限。",

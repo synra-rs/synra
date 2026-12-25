@@ -53,6 +53,29 @@ fn claim_cancel_and_restart_preserve_identity_but_replace_epoch() {
     next.shutdown().unwrap();
 }
 
+// Test-only observation of the internal ledger. Completed files never cross Home.
+fn until_delivery(
+    host: &MobileHost,
+    ready: impl Fn(&[IncomingTransfer]) -> bool,
+) -> Vec<IncomingTransfer> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let rows: Vec<_> = host
+            .host
+            .snapshot()
+            .transfers
+            .iter()
+            .filter(|row| !row.is_plugin())
+            .map(Into::into)
+            .collect();
+        if ready(&rows) {
+            return rows;
+        }
+        assert!(std::time::Instant::now() < deadline, "missing delivery");
+        std::thread::sleep(Duration::from_millis(15));
+    }
+}
+
 fn until(feed: &Updates, ready: impl Fn(&Home) -> bool) -> Home {
     until_with_timeout(feed, Duration::from_secs(8), ready)
 }

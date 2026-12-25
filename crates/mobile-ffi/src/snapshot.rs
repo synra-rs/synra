@@ -11,9 +11,8 @@ pub struct Home {
     pub devices_unavailable: bool,
     pub devices_unchanged: bool,
     pub devices: Vec<Device>,
-    pub inbox: crate::InboxCounts,
     pub packages: Vec<crate::IncomingTransfer>,
-    pub files: Vec<crate::IncomingTransfer>,
+    pub requests: Vec<crate::IncomingTransfer>,
     pub prompt: Option<String>,
     pub pairing: Option<PairPrompt>,
     pub paired_count: u32,
@@ -80,12 +79,11 @@ impl Home {
             local_name: value.local_name.clone(),
             name_max_bytes: synra_host::Host::NAME_BYTES as u32,
             scan_request: value.scan.map(|id| id.to_string()),
-            inbox: value.inbox_stats().into(),
             prompt: value.prompt().map(|id| id.to_string()),
-            files: value
+            requests: value
                 .transfers
                 .iter()
-                .filter(|t| !t.is_plugin())
+                .filter(|t| !t.is_plugin() && t.status.active() && t.requested_by().is_none())
                 .map(Into::into)
                 .collect(),
             packages: value

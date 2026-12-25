@@ -1,25 +1,6 @@
-//! The caller chooses a typed inbox. A receipt cannot grant authority to run code.
+//! Trusted decisions are bound to a host epoch, request and delivery kind.
 use crate::{MobileError, MobileHost};
 use synra_host::{PluginAction, Transfer, TransferAction, TransferState};
-
-#[derive(uniffi::Record)]
-pub struct InboxCounts {
-    pub pending_files: u32,
-    pub receiving_files: u32,
-    pub pending_packages: u32,
-    pub received_packages: u32,
-}
-
-impl From<synra_host::InboxStats> for InboxCounts {
-    fn from(stats: synra_host::InboxStats) -> Self {
-        Self {
-            pending_files: stats.pending_files,
-            receiving_files: stats.receiving_files,
-            pending_packages: stats.pending_packages,
-            received_packages: stats.received_packages,
-        }
-    }
-}
 
 #[derive(uniffi::Record)]
 pub struct InstallPrompt {
@@ -30,6 +11,8 @@ pub struct InstallPrompt {
 
 #[derive(uniffi::Record)]
 pub struct IncomingTransfer {
+    pub recipient: Option<String>,
+    pub deferred: bool,
     pub requested_by: Option<String>,
     pub address: String,
     pub package_offer: bool,
@@ -78,6 +61,8 @@ pub enum ReceiveAction {
 impl From<&Transfer> for IncomingTransfer {
     fn from(row: &Transfer) -> Self {
         Self {
+            recipient: row.recipient().map(ToString::to_string),
+            deferred: row.deferred,
             requested_by: row.requested_by().map(ToString::to_string),
             active: row.status.active(),
             address: row.address.to_string(),

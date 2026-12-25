@@ -8,7 +8,6 @@ use super::*;
 use crate::{RequestId, Transfer, TransferAction as Act, TransferState::*};
 
 use crate::live::fixture::fixture_sender;
-mod alerts;
 mod routing;
 use routing::hosts;
 mod pressure;
@@ -87,14 +86,13 @@ fn approval_is_single_use_and_only_verified_bytes_survive() -> Result<()> {
     let peer = b.snapshot().local_id;
     thread::scope(|scope| -> Result<()> {
         let send = scope.spawn(|| a.send_loopback_fixture(peer, &file));
-        let baseline = b.snapshot();
         let first = pending(&b);
         assert_eq!(&*first.file_name, "资料.txt");
         assert_eq!(first.total, data.len() as u64);
         assert!(!inbox.exists());
         b.transfer(Act::Decline(first.id))?;
         assert!(send.join().unwrap().is_err());
-        assert!(!until(&b, first.id, Declined).has_new_receipt_since(&baseline));
+        until(&b, first.id, Declined);
         let send = scope.spawn(|| a.send_loopback_fixture(peer, &file));
         let next = pending(&b);
         assert_ne!(first.id, next.id);
@@ -106,10 +104,8 @@ fn approval_is_single_use_and_only_verified_bytes_survive() -> Result<()> {
         assert!(b.transfer(Act::Accept(next.id)).is_err());
         send.join().unwrap()?;
         let done = until(&b, next.id, Received);
-        assert!(done.has_new_receipt_since(&before));
         assert!(!done.only_progress_since(&before));
         progress_projection(&before);
-        assert!(!done.has_new_receipt_since(&done));
         assert!(Arc::ptr_eq(&before.devices, &done.devices));
         assert_eq!(done.transfers[0].received, next.total);
         assert_eq!(files(&inbox), vec![data]);
@@ -148,7 +144,6 @@ fn same_name_never_overwrites_and_restart_only_resets_the_history() -> Result<()
 fn corrupted_block_is_rejected_without_confirming_or_retaining_the_file() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (a, b) = hosts(&dir)?;
-    let before = b.snapshot();
     let file = dir.path().join("report.txt");
     fs::write(&file, b"original")?;
     let mut link = a.fixture_push(b.snapshot().local_id)?;
@@ -173,7 +168,6 @@ fn corrupted_block_is_rejected_without_confirming_or_retaining_the_file() -> Res
         Some(synra_core::Message::Abort)
     );
     let failed = until(&b, task.id, Failed);
-    assert!(!failed.has_new_receipt_since(&before));
     assert!(failed.transfers[0].saved_path.is_none());
     assert!(files(&dir.path().join("receiver/plugin-files")).is_empty());
     Ok(())
@@ -267,12 +261,25 @@ fn deferral_moves_to_the_next_offer_without_losing_the_first() -> Result<()> {
         assert!(receiver.transfer(Act::AcceptAndInstall(a)).is_err());
         receiver.transfer(Act::Later(a))?;
         let next = wait(&receiver, |s| s.prompt() == Some(b));
-        assert_eq!(next.inbox_stats().pending_files, 2);
+        assert_eq!(
+            next.transfers
+                .iter()
+                .filter(|row| row.status.awaiting())
+                .count(),
+            2
+        );
         receiver.transfer(Act::Decline(b))?;
         assert!(second.join().unwrap().is_err());
         let remaining = until(&receiver, b, Declined);
         assert!(remaining.prompt().is_none());
-        assert_eq!(remaining.inbox_stats().pending_files, 1);
+        assert_eq!(
+            remaining
+                .transfers
+                .iter()
+                .filter(|row| row.status.awaiting())
+                .count(),
+            1
+        );
         assert!(receiver.transfer(Act::Accept(b)).is_err());
         receiver.transfer(Act::Accept(a))?;
         first.join().unwrap()?;

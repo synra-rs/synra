@@ -31,7 +31,7 @@ internal fun SelectAttachment(picker: FilePicker, result: (FilePicker, android.n
 internal fun ConfirmAttachment(offer: FileOffer, error: String?, decide: (FileOffer, Boolean) -> Unit) {
     OutgoingDialog(
         offer.token, "允许插件发送此文件？", "发送文件",
-        offer.peerName, offer.peerId, error, { decide(offer, it) },
+        offer.peerName, offer.peerId, error, { decide(offer, it) }, encrypted = true,
     ) {
         Text(offer.pluginId, style = MaterialTheme.typography.bodySmall)
         Text(offer.label, style = MaterialTheme.typography.titleMedium)

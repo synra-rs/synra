@@ -116,9 +116,18 @@ fn handle(host: &Host, cmd: &[&str], expected: &Path) -> Result<()> {
                 TransferAction::Decline(id)
             })?;
         }
-        ["send-file", peer] => host.send_loopback_fixture(peer.parse()?, expected)?,
+        ["send-file", peer] => {
+            host.send_plugin_fixture(peer.parse()?, expected, "@synra-plugin/synra")?
+        }
         ["verify-file", id] => {
-            let (mut file, size) = host.open_saved_file(id.parse()?)?;
+            let id: RequestId = id.parse()?;
+            let row = s
+                .transfers
+                .iter()
+                .find(|r| r.id == id && !r.is_plugin())
+                .context("missing delivery")?;
+            let mut file = fs::File::open(row.saved_path.as_ref().context("missing file")?)?;
+            let size = file.metadata()?.len();
             let bytes = fs::read(expected)?;
             ensure!(size == bytes.len() as u64, "wrong file size");
             let mut received = vec![0; bytes.len()];

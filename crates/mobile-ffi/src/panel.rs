@@ -188,6 +188,22 @@ impl Panel {
         PanelTree::project(&live.page, &live.token, None).map(Some)
     }
 
+    /// Only a newly published interaction can offer a document to the system picker.
+    pub fn take_export(
+        &self,
+        token: String,
+    ) -> Result<Option<Arc<crate::FileExport>>, MobileError> {
+        let mut guard = self.current.lock();
+        let live = guard
+            .as_mut()
+            .filter(|live| !token.is_empty() && live.token == token)
+            .ok_or(MobileError::Stale)?;
+        Ok(live
+            .page
+            .take_file_action()
+            .map(|action| Arc::new(crate::FileExport::new(action))))
+    }
+
     pub fn decide_sync(&self, token: String, send: bool) -> Result<(), MobileError> {
         let pending = {
             let mut guard = self.current.lock();

@@ -13,6 +13,7 @@ pub(super) struct Outgoing<'a> {
     pub name: &'a str,
     pub details: Div,
     pub online: bool,
+    pub encrypted: bool,
 }
 
 impl Outgoing<'_> {
@@ -25,7 +26,10 @@ impl Outgoing<'_> {
     ) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
-        let warning = if self.online {
+        let warning = if self.online && self.encrypted {
+            lang.text("文件将通过配对验证的加密连接发送。请核对设备和接收插件。",
+                "Files use an encrypted connection verified during pairing. Check the recipient and plugin.")
+        } else if self.online {
             lang.text(
                 "连接未加密。请核对接收设备，仅在可信网络发送非敏感内容。",
                 "Unencrypted connection. Verify the recipient and send only non-sensitive content on a trusted network.",

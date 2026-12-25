@@ -128,6 +128,7 @@ fn drag_and_release_survive_concurrent_attachment_and_slow_receipts() -> Result<
     })?;
     let key = start(&a, &["device:list", "device:input", "device:send:*"])?;
     start(&b, &["platform:control-pointer"])?;
+    b.install_receiver_fixture(dir.path())?;
     for ms in [0, 40] {
         delay.store(ms, Ordering::Release);
         run(propose(&a, &b, &key)?, &b, &events, None, ms)?;

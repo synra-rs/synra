@@ -19,6 +19,7 @@ pub(crate) struct Page {
     key: PluginKey,
     lease: Lease,
     bindings: Vec<String>,
+    toolbar: Option<String>,
     components: synra_plugin_api::manifest::ViewComponents,
     revision: u64,
     tree: Option<Arc<View>>,
@@ -74,6 +75,7 @@ impl Manager {
         ensure!(self.pages.len() < 16, "打开的插件页面过多");
         let version = self.db.active_plugin(id.as_str())?.context("未安装插件")?;
         let (manifest, _) = self.manifest(id, &version.version)?;
+        let navigation = super::super::Navigation::resolve(&manifest, state.renderer());
         let entry = manifest.runtime.view.context("插件没有原生页面")?;
         let components = state
             .renderer()
@@ -81,10 +83,14 @@ impl Manager {
             .map_err(|feature| anyhow::anyhow!("当前设备不支持页面组件 {feature}"))?;
         self.next_page = self.next_page.checked_add(1).context("页面编号耗尽")?;
         let read = synra_capability::Capability::parse("file:transfer:read")?;
+        let list = synra_capability::Capability::parse("file:private:list")?;
         let progress = self
             .db
             .plugin_ui_snapshot(id.as_str())?
-            .is_some_and(|auth| super::super::permits(&auth.grants, &read));
+            .is_some_and(|auth| {
+                super::super::permits(&auth.grants, &read)
+                    || super::super::permits(&auth.grants, &list)
+            });
         self.views.attach(&request.key, &request.lease, progress);
         let mut page = Page {
             probe: None,
@@ -93,6 +99,7 @@ impl Manager {
             key: request.key.clone(),
             lease: request.lease.clone(),
             bindings: entry.bindings,
+            toolbar: navigation.toolbar_binding,
             components,
             revision: 0,
             tree: None,
@@ -105,12 +112,7 @@ impl Manager {
             dark: state.appearance.dark(),
         };
         match page.read(self, call) {
-            Ok(mut frame) => {
-                frame.presentation = manifest
-                    .runtime
-                    .headless
-                    .as_ref()
-                    .map(|r| crate::presentation::Presentation::parse(&r.hints));
+            Ok(frame) => {
                 self.pages.insert(id.clone(), page);
                 Ok(frame)
             }
@@ -169,7 +171,9 @@ impl Page {
                     request = Some((*target, handle));
                     (None, ViewInput::Attachment(handle))
                 }
-                (Some(Component::Button { .. }), Gesture::Press) => (None, ViewInput::Press),
+                (Some(Component::Button { .. } | Component::Navigation { .. }), Gesture::Press) => {
+                    (None, ViewInput::Press)
+                }
                 (Some(Component::EditText { max_bytes, .. }), Gesture::Submit(text))
                     if valid_submission(&text, *max_bytes) =>
                 {

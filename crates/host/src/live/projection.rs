@@ -30,7 +30,6 @@ pub struct Snapshot {
     pub nearby: Arc<HashSet<DeviceId>>,
     pub(crate) questions: Vec<RequestId>,
     pub transfers: Arc<[Transfer]>,
-    pub(super) alerts: super::transfers::Alerts,
     pub plugins: Arc<super::plugins::PluginLibrary>,
     pub pairing: Option<Pairing>,
     pub pointer: Option<crate::PointerSession>,
@@ -49,7 +48,6 @@ impl Snapshot {
             && self.pointer == old.pointer
             && self.approval == old.approval
             && Arc::ptr_eq(&self.applications, &old.applications)
-            && self.alerts == old.alerts
             && self.transfers.len() == old.transfers.len()
             && self
                 .transfers
@@ -121,7 +119,7 @@ impl Snapshot {
                 host.pairing(),
             )
         };
-        let (transfers, alerts) = state.transfers.view();
+        let transfers = state.transfers.snapshot();
         Self {
             epoch,
             revision,
@@ -139,7 +137,6 @@ impl Snapshot {
             nearby: Arc::new(nearby),
             questions: Vec::new(),
             transfers,
-            alerts,
             applications: state.approval.names(),
             plugins: state.library.lock().clone(),
             pairing: if unavailable { None } else { desk.pending() },
@@ -265,7 +262,7 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
         let revision = previous.revision + 1;
         if !state.signals.take_devices() {
             // Progress never requires a full SQLite query or device-list rebuild.
-            let (transfers, alerts) = state.transfers.view();
+            let transfers = state.transfers.snapshot();
             let pointer = state.visible_pointer();
             let approval = (!previous.devices_unavailable())
                 .then(|| state.approval.prompt())
@@ -275,7 +272,6 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
                 approval,
                 revision,
                 transfers,
-                alerts,
                 applications: state.approval.names(),
                 plugins: state.library.lock().clone(),
                 ..(*previous).clone()

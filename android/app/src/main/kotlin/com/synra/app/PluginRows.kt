@@ -54,6 +54,16 @@ private fun ControlStyle.icon() = when (this) {
     else -> R.drawable.ic_application
 }
 
+// A role is a layout preference. Fall back to regular controls for other shapes.
+internal fun List<Control>.canRenderRow(): Boolean {
+    if (size < 2) return false
+    val main = first().kind
+    val detail = get(1).kind
+    return (main is ControlKind.Button || main is ControlKind.Text || main == ControlKind.File) &&
+        (detail is ControlKind.Text || detail is ControlKind.Status) &&
+        drop(2).all { it.kind is ControlKind.Button || it.kind is ControlKind.Status }
+}
+
 @Composable
 internal fun PluginActionRow(
     style: ControlStyle,
@@ -122,7 +132,7 @@ internal fun PluginActionRow(
 }
 
 @Composable
-private fun PluginDetail(control: Control) {
+internal fun PluginDetail(control: Control) {
     val colors = MaterialTheme.colorScheme
     val percent = (control.style as? ControlStyle.Progress)?.percent
     if (percent != null) {

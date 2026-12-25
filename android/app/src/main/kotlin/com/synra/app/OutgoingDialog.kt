@@ -18,6 +18,7 @@ internal fun OutgoingDialog(
     peerId: String,
     error: String?,
     decide: (Boolean) -> Unit,
+    encrypted: Boolean = false,
     details: @Composable ColumnScope.() -> Unit,
 ) {
     AlertDialog(
@@ -38,6 +39,8 @@ internal fun OutgoingDialog(
                 }
                 if (error != null) {
                     Text(error, color = MaterialTheme.colorScheme.error)
+                } else if (encrypted) {
+                    Text("文件将通过配对验证的加密连接发送。请核对设备和接收插件。")
                 } else {
                     Text("连接未加密。请核对接收设备，仅在可信网络发送非敏感内容。")
                 }

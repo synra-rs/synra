@@ -12,11 +12,16 @@ impl Page {
             .validate_for(&self.bindings, self.components)
             .inspect_err(|_| self.lease.close())
             .context("页面校验失败")?;
+        if let Some((_, _, binding, _)) = tree.navigation(false)
+            && self.toolbar.as_deref() != Some(binding)
+        {
+            self.lease.close();
+            bail!("插件工具栏操作未声明");
+        }
         if let Some(view) = previous.filter(|old| **old == tree) {
             self.tree = Some(view.clone());
             return Ok(Frame {
                 file_action: None,
-                presentation: None,
                 sync: None,
                 revision: self.revision,
                 view,
@@ -31,7 +36,6 @@ impl Page {
         self.tree = Some(view.clone());
         Ok(Frame {
             file_action: None,
-            presentation: None,
             sync: None,
             revision: self.revision,
             view,

@@ -126,6 +126,13 @@ impl Workspace {
                 "Device ID · {}",
                 task.peer
             )));
+        if let Some(recipient) = task.recipient() {
+            card = card.child(ui.caption(crate::localized!(
+                lang,
+                "接收插件 · {recipient}",
+                "Receiving plugin · {recipient}"
+            )));
+        }
         if task.status.awaiting() {
             let seconds = task
                 .deadline
@@ -137,10 +144,11 @@ impl Workspace {
                     bytes(task.total),
                     crate::localized!(lang, "剩余 {seconds} 秒", "{seconds} seconds left")
                 )))
-                .child(ui.caption(lang.text(
-                    "当前连接未加密，请先核对设备和来源。",
-                    "Unencrypted connection. Check the device and source.",
-                )));
+                .child(ui.caption(if task.is_plugin() {
+                    lang.text("插件包连接未加密，请先核对设备和来源。","Plugin sync is unencrypted. Check the device and source.")
+                } else {
+                    lang.text("文件通过配对验证的加密连接接收。请核对文件和接收插件。","Files use an encrypted connection verified during pairing. Check the file and receiving plugin.")
+                }));
             if let Some(review) = &task.review {
                 card = card
                     .child(ui.text(format!(
@@ -252,8 +260,8 @@ pub(super) fn history(task: &Transfer, cx: &mut Context<Workspace>) -> Div {
             "File not saved. Check profile write access before requesting another copy.",
         )),
         StorageFailed => Some(lang.text(
-            "本机未保存文件。请检查收件箱目录是否可用后让对方重发。",
-            "File not saved. Check the inbox directory before requesting another copy.",
+            "本机未保存文件。请检查资料目录是否可用后让对方重发。",
+            "File not saved. Check the profile directory before requesting another copy.",
         )),
         _ => None,
     };

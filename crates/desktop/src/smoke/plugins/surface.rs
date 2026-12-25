@@ -107,9 +107,10 @@ pub(super) async fn run(
             ensure!(guest(cx)?.window_id() == view.window_id());
             ensure!(!main.read_with(cx, |v, _| v.plugins.busy())?);
             check(cx, 1)?;
-            file::run(view, peer, cx, &draw, &click, &key).await?;
-            check(cx, 1)?;
+            // Sync and activate the receiving plugin before the first file offer.
             sync::run(view, peer, cx, &draw, &click, &key).await?;
+            check(cx, 1)?;
+            file::run(view, peer, cx, &draw, &click, &key).await?;
             check(cx, 1)?;
             #[cfg(windows)]
             main.update(cx, |v, _, cx| {

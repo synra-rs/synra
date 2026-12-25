@@ -19,6 +19,7 @@ data class PluginState(
     val error: String? = null,
     val notice: String? = null,
     val offer: SyncOffer? = null,
+    val export: ExportRequest? = null,
     val picker: FilePicker? = null,
     val attachment: FileOffer? = null,
     val opened: ExtensionKey? = null,
@@ -121,6 +122,10 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
     internal fun sendShared(token: String, node: UInt, item: ExternalPackage) {
         if (!foreground || state.value.opened == null || shared.first !== item) return
         page?.share(token, node, item, owner) { shared.consume(item) }
+    }
+
+    fun exported(request: ExportRequest, uri: Uri?) {
+        page?.exported(request, uri, owner.contentResolver)
     }
 
     fun selected(picker: FilePicker, uri: Uri?) {

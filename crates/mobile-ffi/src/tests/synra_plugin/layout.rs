@@ -1,7 +1,7 @@
 use super::*;
-use std::fs;
 
-pub(super) fn check(tree: &PanelTree, package: &Path) {
+pub(super) fn check(tree: &PanelTree) {
+    assert_eq!(tree.shared_file_node, Some(23));
     let labels: Vec<_> = tree
         .nodes
         .iter()
@@ -13,15 +13,7 @@ pub(super) fn check(tree: &PanelTree, package: &Path) {
             _ => None,
         })
         .collect();
-    // CI may still use the previously pinned plugin. Determine the contract
-    // from its package, never from the projection under test.
-    let manifest = package.with_file_name("manifest.json");
-    let source: serde_json::Value = serde_json::from_slice(&fs::read(manifest).unwrap()).unwrap();
-    if source["runtime"]["headless"]["hints"].is_null() {
-        assert_eq!(labels, ["复制电脑选中", "发送复制内容", "获取电脑选中文件"]);
-        assert!(tree.nodes.iter().all(|n| n.style.is_none()));
-        return;
-    }
+    assert!(tree.nodes.iter().any(|node|matches!(&node.kind,ControlKind::Navigation{back:false,label,..} if label=="我的文件")));
     assert_eq!(labels, ["复制到手机", "发送到电脑", "获取电脑文件"]);
     let role = |id| {
         tree.nodes

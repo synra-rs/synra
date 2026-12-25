@@ -33,6 +33,7 @@ internal class PanelSession(
     private val files = AttachmentSession(scope, key, state, ::finishSelection)
     private var panel: Panel? = null
     private var watch: Job? = null
+    private var exporting: ExportRequest? = null
     private var disposed = false
     private var visible = true
     private var generation = 0L
@@ -54,7 +55,7 @@ internal class PanelSession(
                 if (visible) publish(lease.tree()) else lease.hide()
                 while (lease.changed()) {
                     val start = generation
-                    if (visible && !files.active) {
+                    if (visible && !files.active && exporting == null) {
                         panelMark("changed")
                         update(start) { lease.observe()?.also { panelMark("observed") } }
                     }
@@ -69,13 +70,17 @@ internal class PanelSession(
     }
 
     private fun publish(tree: PanelTree) {
-        state.value = PluginState(opened = key, tree = tree, offer = tree.syncOffer)
+        val request = panel?.takeExport(tree.token)?.let { ExportRequest(tree.token, it) }
+        exporting = request
+        state.value = PluginState(
+            opened = key, tree = tree, offer = tree.syncOffer, busy = request != null, export = request,
+        )
     }
 
     private suspend fun update(start: Long, request: suspend () -> PanelTree?) {
         fun current() = !disposed && visible && start == generation
         gate.withLock {
-            if (!current()) return
+            if (!current() || exporting != null) return
             try {
                 val tree = request()
                 if (tree != null && current()) publish(tree)
@@ -141,7 +146,7 @@ internal class PanelSession(
         val lease = panel ?: return
         val screen = state.value
         if (!visible || screen.busy || screen.offer != null || screen.tree?.token != token) return
-        if (screen.tree.nodes.none { it.id == node && it.kind == ControlKind.File }) return
+        if (screen.tree.sharedFileNode != node) return
         beginSelection(lease, token, node) { picker ->
             consume()
             files.select(picker, visible, true) {
@@ -207,11 +212,35 @@ internal class PanelSession(
         }
     }
 
+    fun exported(request: ExportRequest, uri: Uri?, resolver: ContentResolver) {
+        if (disposed || exporting !== request || state.value.export !== request) return
+        state.value = state.value.copy(export = null)
+        scope.launch {
+            val notice = try {
+                if (uri != null) {
+                    withContext(Dispatchers.IO) { request.write(resolver, uri) }
+                    "已另存到所选位置。"
+                } else null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                "另存失败，请检查权限、文件状态和剩余空间。"
+            } finally {
+                request.reader.close()
+            }
+            if (!disposed && exporting === request) {
+                exporting = null
+                state.value = state.value.copy(busy = false, notice = notice)
+                if (!visible) panel?.hide()
+            }
+        }
+    }
+
     fun hide() {
         visible = false
         generation++
         // Only a system picker handoff survives onStop, with every guest control frozen.
-        if (files.awaitingResult) return
+        if (files.awaitingResult || exporting != null) return
         files.clear()
         state.value = PluginState(opened = key, busy = true)
         panel?.hide()
@@ -219,7 +248,7 @@ internal class PanelSession(
 
     fun resume() {
         visible = true
-        if (files.resumePicker()) return
+        if (files.resumePicker() || exporting != null) return
         val lease = panel ?: return
         val start = generation
         scope.launch { update(start) { lease.refresh() } }
@@ -227,6 +256,8 @@ internal class PanelSession(
 
     fun dispose() {
         disposed = true
+        exporting?.reader?.close()
+        exporting = null
         files.clear()
         watch?.cancel()
         panel?.dismiss()

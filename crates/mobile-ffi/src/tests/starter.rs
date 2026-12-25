@@ -1,4 +1,4 @@
-//! Starter can send files and check setup before the peer has installed it.
+//! Both ends use Starter without the Synra plugin.
 use super::{peers::*, *};
 
 #[test]
@@ -15,9 +15,19 @@ fn mobile_starter_sends_with_only_file_and_target_permissions() {
         |p| {
             matches!(
                 p.name.as_str(),
-                "device:list" | "device:send:*" | "file:transfer:send" | "file:transfer:read"
+                "device:list"
+                    | "device:send:*"
+                    | "file:transfer:send"
+                    | "file:transfer:read"
+                    | "file:transfer:cancel"
             )
         },
+    );
+    install(
+        &b,
+        std::path::Path::new(&package),
+        "@synra-plugin/starter",
+        false,
     );
     a.host.discover_local(&b.host).unwrap();
     let panel = block_on(a.open_panel(key)).unwrap();
@@ -32,26 +42,30 @@ fn mobile_starter_sends_with_only_file_and_target_permissions() {
     panel.append_file(token.clone(), b"notes".to_vec()).unwrap();
     let file = panel.finish_file(token, "便签.txt".into()).unwrap();
     assert_eq!(file.peer_id, b.snapshot().local_id);
-    assert!(b.snapshot().files.is_empty());
+    assert!(b.snapshot().requests.is_empty());
     block_on(panel.decide_file(file.token, true)).unwrap();
 
     let pending = until(&b.subscribe(), |s| {
-        s.files.iter().any(|r| r.status == TransferStatus::Pending)
+        s.requests
+            .iter()
+            .any(|r| r.status == TransferStatus::Pending)
     });
-    let offer = &pending.files[0];
+    let offer = &pending.requests[0];
     assert_eq!(offer.received, 0);
     b.incoming_file(pending.epoch, offer.token.clone(), ReceiveAction::Accept)
         .unwrap();
-    let saved = until(&b.subscribe(), |s| {
-        s.files.iter().any(|r| r.status == TransferStatus::Received)
+    until_delivery(&b, |rows| {
+        rows.iter().any(|r| r.status == TransferStatus::Received)
     });
-    let page = b.saved_files(saved.epoch.clone(), None).unwrap();
-    assert_eq!(page.files.len(), 1);
-    let reader = b
-        .open_saved_file(saved.epoch, page.files[0].id.clone())
-        .unwrap();
-    assert_eq!(reader.next_chunk().unwrap(), b"notes");
-    assert!(b.library().installed.is_empty());
+    assert!(b.snapshot().requests.is_empty());
+    let snapshot = b.host.snapshot();
+    let row = &snapshot.transfers[0];
+    assert_eq!(row.recipient().unwrap().as_str(), "@synra-plugin/starter");
+    assert_eq!(
+        std::fs::read(row.saved_path.as_ref().unwrap()).unwrap(),
+        b"notes"
+    );
+    assert_eq!(b.library().installed.len(), 1);
     panel.dismiss();
     a.shutdown().unwrap();
     b.shutdown().unwrap();

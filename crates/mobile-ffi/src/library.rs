@@ -68,7 +68,7 @@ impl From<synra_host::PluginControls> for ExtensionControls {
 pub enum ShortcutIcon {
     Application,
     ArrowLeftRight,
-    Inbox,
+    Folder,
     Keyboard,
 }
 
@@ -88,7 +88,7 @@ impl From<&synra_host::Shortcut> for Shortcut {
             icon: match entry.icon {
                 ActionIcon::Application => ShortcutIcon::Application,
                 ActionIcon::ArrowLeftRight => ShortcutIcon::ArrowLeftRight,
-                ActionIcon::Inbox => ShortcutIcon::Inbox,
+                ActionIcon::Folder => ShortcutIcon::Folder,
                 ActionIcon::Keyboard => ShortcutIcon::Keyboard,
             },
         }
@@ -108,7 +108,7 @@ pub struct Extension {
     pub has_view: bool,
     pub shares_files: bool,
     pub home_action: Option<Shortcut>,
-    pub inbox_action: Option<Shortcut>,
+    pub toolbar_action: Option<Shortcut>,
     pub home_position: Option<u32>,
     pub status: ExtensionStatus,
     pub controls: ExtensionControls,
@@ -212,7 +212,7 @@ impl From<&synra_host::Snapshot> for PluginCatalog {
                     has_view: p.has_view,
                     shares_files: p.shares_files,
                     home_action: p.navigation.home.as_ref().map(Shortcut::from),
-                    inbox_action: p.navigation.inbox.as_ref().map(Shortcut::from),
+                    toolbar_action: p.navigation.toolbar.as_ref().map(Shortcut::from),
                     home_position: p.navigation.position,
                     status: p.status().into(),
                     controls: lib.controls(p).into(),

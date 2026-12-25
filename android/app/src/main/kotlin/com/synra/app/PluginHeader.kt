@@ -10,23 +10,29 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.synra.app.bindings.Extension
+import com.synra.app.bindings.*
+
+internal fun PanelTree.navigation(back: Boolean): Control? = nodes.firstOrNull {
+    val action = it.kind as? ControlKind.Navigation
+    action?.back == back
+}
 
 @Composable
 internal fun PluginHeader(
     plugin: Extension,
-    pending: UInt,
-    published: Boolean,
+    tree: PanelTree?,
     ready: Boolean,
     fromHome: Boolean,
     back: () -> Unit,
-    openInbox: () -> Unit,
+    submit: (String, UInt, String?) -> Unit,
 ) {
-    val action = plugin.inboxAction ?: return
-    val title = plugin.homeAction?.title ?: plugin.title
+    val control = tree?.navigation(false)
+    val action = control?.kind as? ControlKind.Navigation
+    val nested = tree?.navigation(true)?.kind as? ControlKind.Navigation
+    val title = nested?.label ?: plugin.homeAction?.title ?: plugin.title
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(back) {
-            Icon(painterResource(R.drawable.ic_back), if (fromHome) "返回首页" else "返回插件")
+        IconButton(back, enabled = nested == null || (ready && nested.enabled)) {
+            Icon(painterResource(R.drawable.ic_back), if (nested != null) "返回" else if (fromHome) "返回首页" else "返回插件")
         }
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
             Text(
@@ -39,15 +45,14 @@ internal fun PluginHeader(
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (!published) {
-            Spacer(Modifier.width(120.dp))
-            return@Row
-        }
-        TextButton(openInbox, modifier = Modifier.widthIn(max = 136.dp), enabled = ready) {
-            ShortcutIconView(action.icon)
-            Column {
-                Text(action.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (pending != 0u) Text("$pending 个待接收", style = MaterialTheme.typography.bodySmall)
+        if (tree != null && control != null && action != null && plugin.toolbarAction != null) {
+            TextButton(
+                { submit(tree.token, control.id, null) },
+                modifier = Modifier.widthIn(max = 136.dp),
+                enabled = ready && action.enabled,
+            ) {
+                plugin.toolbarAction?.let { ShortcutIconView(it.icon) }
+                Text(action.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

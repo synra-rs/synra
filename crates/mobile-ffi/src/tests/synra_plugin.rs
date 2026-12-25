@@ -61,9 +61,9 @@ fn synra_sync_accepts_after_user_review() {
     let mobile = card(&phone, |p| p.active);
     assert_eq!(mobile.home_position, Some(0));
     assert_eq!(mobile.home_action.unwrap().id, "transfer");
-    assert_eq!(mobile.inbox_action.unwrap().id, "inbox");
+    assert_eq!(mobile.toolbar_action.unwrap().id, "files");
     let desktop = card(&computer, |p| p.active);
-    assert!(desktop.home_action.is_none() && desktop.inbox_action.is_none());
+    assert!(desktop.home_action.is_none() && desktop.toolbar_action.is_some());
     assert!(desktop.home_position.is_none());
 
     for selected in [false, true] {
@@ -71,7 +71,7 @@ fn synra_sync_accepts_after_user_review() {
             .manage(mobile.key.clone(), ExtensionAction::Favorite { selected })
             .unwrap();
         let current = card(&phone, |p| p.home_position.is_some() == selected);
-        assert!(current.active && current.shares_files && current.inbox_action.is_some());
+        assert!(current.active && current.shares_files && current.toolbar_action.is_some());
     }
     phone.shutdown().unwrap();
     computer.shutdown().unwrap();
@@ -119,10 +119,12 @@ fn sync_to_phone(
 
 fn accept_file(host: &MobileHost, name: &str, data: &[u8]) {
     let home = until(&host.subscribe(), |s| {
-        s.files.iter().any(|f| f.status == TransferStatus::Pending)
+        s.requests
+            .iter()
+            .any(|f| f.status == TransferStatus::Pending)
     });
     let row = home
-        .files
+        .requests
         .iter()
         .find(|f| f.status == TransferStatus::Pending)
         .unwrap();
@@ -130,14 +132,22 @@ fn accept_file(host: &MobileHost, name: &str, data: &[u8]) {
     let id = row.token.clone();
     host.incoming_file(home.epoch.clone(), id.clone(), ReceiveAction::Accept)
         .unwrap();
-    until(&host.subscribe(), |s| {
-        s.files
-            .iter()
+    until_delivery(host, |rows| {
+        rows.iter()
             .any(|f| f.token == id && f.status == TransferStatus::Received)
     });
-    let reader = host.open_saved_file(home.epoch, id).unwrap();
-    assert_eq!(reader.next_chunk().unwrap(), data);
-    assert!(reader.next_chunk().unwrap().is_empty());
+    assert!(host.snapshot().requests.is_empty());
+    let snapshot = host.host.snapshot();
+    let row = snapshot
+        .transfers
+        .iter()
+        .find(|item| item.id.to_string() == id)
+        .unwrap();
+    assert_eq!(row.recipient().unwrap().as_str(), "@synra-plugin/synra");
+    assert_eq!(
+        std::fs::read(row.saved_path.as_ref().unwrap()).unwrap(),
+        data
+    );
 }
 
 mod layout;
@@ -212,7 +222,7 @@ fn synra_exchanges_text_and_files() {
     a.host.discover_local(&b.host).unwrap();
     let panel = block_on(a.open_panel(key)).unwrap();
     assert!(panel.attach_clipboard(Box::new(Phone(memory.clone()))));
-    layout::check(&panel.tree().unwrap(), Path::new(&path));
+    layout::check(&panel.tree().unwrap());
     run(&panel, 20, "已复制到手机");
     assert_eq!(memory.reads.load(Ordering::SeqCst), 0);
     run(&panel, 21, "已写入剪贴板并发送粘贴快捷键");

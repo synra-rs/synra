@@ -50,12 +50,7 @@ impl Workspace {
         }
     }
 
-    fn watch_incoming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.live.inbox.as_ref().is_some_and(|inbox| {
-            !inbox.busy() && inbox.cursors.is_empty() && inbox.latest != self.latest_saved()
-        }) {
-            self.browse_inbox(crate::live::inbox::Browse::First, window, cx);
-        }
+    fn watch_incoming(&mut self, cx: &mut Context<Self>) {
         let ticking = self.live.snapshot.as_ref().is_some_and(|s| {
             s.transfers.iter().any(|t| {
                 t.status.awaiting()
@@ -80,7 +75,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        self.watch_incoming(window, cx);
+        self.watch_incoming(cx);
         let active = window.is_window_active()
             && window.visibility().is_visible()
             && self.guest.as_ref().is_none_or(|g| g.active && !g.picking)
@@ -178,23 +173,20 @@ impl Workspace {
         let Some(snapshot) = &self.live.snapshot else {
             return root;
         };
-        if self.live.inbox.is_some() {
-            return root;
-        }
         let ui = current(cx);
         let lang = crate::language::language(cx);
         for task in snapshot
             .transfers
             .iter()
             .filter(|task| {
-                matches!(
-                    task.status,
-                    TransferState::Requesting
-                        | TransferState::Receiving
-                        | TransferState::Cancelling
-                ) || task
-                    .finished
-                    .is_some_and(|at| at.elapsed() < Duration::from_secs(5))
+                task.requested_by().is_none()
+                    && (matches!(
+                        task.status,
+                        TransferState::Receiving | TransferState::Cancelling
+                    ) || (task.is_plugin()
+                        && task
+                            .finished
+                            .is_some_and(|at| at.elapsed() < Duration::from_secs(5))))
             })
             .take(3)
         {

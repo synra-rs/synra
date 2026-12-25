@@ -238,15 +238,12 @@ impl Manager {
                 Ok(cached) => {
                     let manifest = &cached.manifest;
                     card.capabilities = requested(manifest);
-                    card.shares_files = manifest
-                        .share_handlers
-                        .iter()
-                        .any(|handler| handler.kinds.iter().any(|kind| kind == "file"));
                     let view = manifest.runtime.view.as_ref();
                     card.missing_view_component = renderer.missing(view);
                     card.has_view = view.is_some() && card.missing_view_component.is_none();
                     if card.has_view {
                         card.navigation = super::Navigation::resolve(manifest, renderer);
+                        card.shares_files = card.navigation.shared_file.is_some();
                     }
                     for cap in &mut card.capabilities {
                         cap.granted = entry.grants.iter().any(|g| {

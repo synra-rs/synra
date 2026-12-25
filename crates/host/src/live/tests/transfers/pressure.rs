@@ -39,7 +39,6 @@ fn stalled_subscriber_gets_authoritative_approval_and_revocation_state() -> Resu
     assert!(latest.revision > before.revision + 1);
     assert!(!latest.only_progress_since(&before));
     assert!(log.coalesced_snapshots() > start);
-    assert!(latest.has_new_receipt_since(&before));
     let row = latest.transfers.iter().find(|r| r.id == id).unwrap();
     assert_eq!(row.status, Received);
     assert_eq!(row.received, row.total);

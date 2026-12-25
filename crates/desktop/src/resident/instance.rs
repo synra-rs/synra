@@ -69,7 +69,7 @@ impl Instance {
             })?;
         let exe = std::env::current_exe().unwrap_or_default();
         Ok(Some(Self {
-            tray_id: super::receipts::icon_id(&path, &exe),
+            tray_id: super::tray_icon::icon_id(&path, &exe),
             event,
             stop,
             worker: Some(worker),

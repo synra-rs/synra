@@ -67,7 +67,7 @@ class OutgoingDialogTest : AppUiFixture() {
                     }
                 }
             }
-            node(warning)
+            node("文件将通过配对验证的加密连接发送。请核对设备和接收插件。")
             node("目标设备  工作室")
             click("取消")
             node("已记录选择")

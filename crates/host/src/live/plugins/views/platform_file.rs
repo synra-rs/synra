@@ -111,20 +111,16 @@ impl FileAction {
         self.resolve()
     }
 
-    /// The platform supplies an already opened destination, never a path from the guest.
-    pub fn export(self, mut destination: File) -> Result<()> {
-        use std::io::Write;
+    /// Resolve only the exact document approved through the current page.
+    pub fn open_export(&self) -> Result<File> {
         ensure!(
             matches!(self.intent.call, FileCall::Export(_)),
             "不是另存请求"
         );
-        let mut source = File::open(self.resolve()?)?;
-        let size = source.metadata()?.len();
-        ensure!(
-            std::io::copy(&mut source, &mut destination)? == size,
-            "另存失败"
-        );
-        destination.flush()?;
-        Ok(())
+        Ok(File::open(self.resolve()?)?)
+    }
+
+    pub fn export_current(&self) -> bool {
+        matches!(self.intent.call, FileCall::Export(_)) && self.resolve().is_ok()
     }
 }

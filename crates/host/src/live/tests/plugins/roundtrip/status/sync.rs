@@ -44,7 +44,6 @@ fn transfer(plan: PluginSyncPlan, b: &Host, accept: bool) -> Result<crate::Trans
             .iter()
             .any(|t| t.id == task.id && t.status == expected)
     });
-    assert!(!complete.has_new_receipt_since(&offers));
     assert!(complete.plugins.review.is_none() && complete.plugins.installed.is_empty());
     Ok(complete
         .transfers

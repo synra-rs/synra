@@ -166,39 +166,37 @@ fn closing_fifty_windows_preserves_an_independent_guest_and_releases_every_lease
 #[gpui::test]
 #[ignore = "requires the SDK component from scripts/roundtrip.ps1 -GuestOnly"]
 fn desktop_navigation_returns_to_the_same_guest(cx: &mut TestAppContext) {
-    use crate::live::inbox::Browse;
     let session = Session::open(cx, Page::Plugins);
     let wasm = PathBuf::from(std::env::var_os("SYNRA_ROUNDTRIP_WASM").expect("fixture path"));
     let package = synra_host::navigation_fixture(session.temp.path(), &wasm).unwrap();
     let key = install(&session, package, cx);
     cx.update(crate::guest::track_closures);
     let window = open(&session, &key, cx);
-    let activation = window
-        .update(cx, |v, w, cx| {
+    let first = window
+        .read_with(cx, |v, _| {
             let (_, card, surface) = v.guest_binding().unwrap();
             assert_eq!(card.navigation.home.as_ref().unwrap().title, "Counter");
             assert_eq!(card.navigation.position, Some(0));
-            assert_eq!(card.navigation.inbox.as_ref().unwrap().title, "Files");
-            let activation = surface.activation(4).unwrap();
-            v.browse_inbox(Browse::First, w, cx);
-            activation
+            assert_eq!(card.navigation.toolbar.as_ref().unwrap().title, "Files");
+            surface.activation(60).unwrap()
         })
         .unwrap();
-    draw(window, cx);
-    window
-        .update(cx, |v, w, cx| {
-            assert!(v.live.inbox.is_some());
-            v.close_inbox(w, cx);
-        })
-        .unwrap();
-    draw(window, cx);
-    window
-        .update(cx, |v, w, cx| {
-            assert!(v.live.inbox.is_none());
-            assert!(v.guest_binding().unwrap().2.accepts(&activation));
-            v.close_guest(w, cx);
-        })
-        .unwrap();
+    for (press, visible) in [(60, 61), (61, 60)] {
+        window
+            .update(cx, |v, _, _| {
+                let page = v.plugins.surface.as_mut().unwrap();
+                let action = page.session().unwrap().activation(press).unwrap();
+                let change = futures_lite::future::block_on(page.activate(&action).unwrap());
+                page.apply(change).unwrap();
+                let current = page.session().unwrap();
+                assert!(!current.accepts(&first));
+                assert!(current.activation(visible).is_some());
+                assert!(current.activation(press).is_none());
+            })
+            .unwrap();
+        draw(window, cx);
+    }
+    window.update(cx, |v, w, cx| v.close_guest(w, cx)).unwrap();
     cx.run_until_parked();
     session.close(cx);
 }

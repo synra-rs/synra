@@ -17,7 +17,27 @@ pub(crate) struct Guest {
     ticket: Rc<Reservation>,
     pub active: bool,
     pub picking: bool,
-    pub scroll: gpui::ScrollHandle,
+    root_scroll: gpui::ScrollHandle,
+    nested: std::cell::RefCell<std::collections::VecDeque<(u32, gpui::ScrollHandle)>>,
+}
+
+impl Guest {
+    /// A guest can choose arbitrary node IDs. Bound the number of retained viewports.
+    pub(crate) fn scroll(&self, back: Option<u32>) -> gpui::ScrollHandle {
+        let Some(id) = back else {
+            return self.root_scroll.clone();
+        };
+        let mut recent = self.nested.borrow_mut();
+        let handle = recent
+            .iter()
+            .position(|(key, _)| *key == id)
+            .and_then(|index| recent.remove(index))
+            .map(|(_, scroll)| scroll)
+            .unwrap_or_default();
+        recent.push_front((id, handle.clone()));
+        recent.truncate(12);
+        handle
+    }
 }
 
 #[cfg(feature = "smoke")]
@@ -53,7 +73,8 @@ impl Workspace {
             ticket,
             active: true,
             picking: false,
-            scroll: gpui::ScrollHandle::new(),
+            root_scroll: gpui::ScrollHandle::new(),
+            nested: Default::default(),
         });
         root.focus_page(window, cx);
         root.observe_appearance(window, cx);
@@ -193,7 +214,6 @@ impl Workspace {
         let key = &event.keystroke;
         match key.key.as_str() {
             "escape" if event.is_held => (),
-            "escape" if self.live.inbox.is_some() => self.close_inbox(window, cx),
             "escape" if self.plugins.choosing.is_some() => {
                 self.focus_page(window, cx);
                 self.cancel_sync(cx);
@@ -201,7 +221,11 @@ impl Workspace {
             "escape" => {
                 if let Some(file) = &self.plugins.file {
                     self.resolve_file(file.id, false, window, cx);
-                } else {
+                } else if let Some(back) = self.guest_binding().and_then(|(_, _, session)| {
+                    session.activation(session.view()?.navigation(true)?.0)
+                }) {
+                    self.activate_surface(&back, cx);
+                } else if !self.plugins.busy() {
                     self.close_guest(window, cx);
                 }
             }

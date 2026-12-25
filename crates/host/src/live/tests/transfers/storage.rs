@@ -28,9 +28,8 @@ fn blocked_publication_aborts_without_overwriting_and_retry_succeeds() -> Result
         synra_core::classify(&link.receive()?),
         Some(synra_core::Message::Abort)
     );
-    let failed = until(&b, id, StorageFailed);
+    until(&b, id, StorageFailed);
     *state.db.lock() = writable;
-    assert!(!failed.has_new_receipt_since(&baseline));
     assert!(files(&root).is_empty());
     assert!(b.transfer(Act::Accept(id)).is_err());
     thread::scope(|scope| -> Result<()> {
@@ -39,8 +38,7 @@ fn blocked_publication_aborts_without_overwriting_and_retry_succeeds() -> Result
         assert_ne!(fresh, id);
         b.transfer(Act::Accept(fresh))?;
         retry.join().unwrap()?;
-        let done = until(&b, fresh, Received);
-        assert!(done.has_new_receipt_since(&failed));
+        until(&b, fresh, Received);
         assert_eq!(files(&root), vec![fs::read(&source)?]);
         Ok(())
     })

@@ -10,7 +10,7 @@ import com.synra.app.bindings.*
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-internal val Home.incoming get() = (files + packages).sortedBy { it.token }
+internal val Home.incoming get() = (requests + packages).sortedBy { it.token }
 internal val IncomingTransfer.awaiting get() =
     status == TransferStatus.PENDING || status == TransferStatus.REVIEWING
 
@@ -31,7 +31,7 @@ internal val IncomingTransfer.summary get() = when (status) {
         else -> "接收中 · ${transferSize(received)} / ${transferSize(total)}"
     }
     TransferStatus.CANCELLING -> "正在取消"
-    TransferStatus.RECEIVED -> if (packageOffer) "已安装并启用" else "已保存至收件箱"
+    TransferStatus.RECEIVED -> if (packageOffer) "已安装并启用" else "已交付插件"
     TransferStatus.DECLINED -> "已拒绝"
     TransferStatus.EXPIRED -> "请求已过期"
     TransferStatus.CANCELLED -> "已取消或对端已断开"
@@ -48,6 +48,7 @@ internal fun ReceiveDetails(row: IncomingTransfer, deliveredAt: Long) {
     val palette = MaterialTheme.colorScheme
     Text(row.label, style = MaterialTheme.typography.titleMedium)
     Text("来自 ${row.peerName} · ${transferSize(row.total)}")
+    row.recipient?.let { Text("接收插件 · $it") }
     Text("${row.address}\n${row.peerId}", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
     if (row.packageOffer) {
         HorizontalDivider()
@@ -61,7 +62,11 @@ internal fun ReceiveDetails(row: IncomingTransfer, deliveredAt: Long) {
             Text(review.grants.joinToString("\n").ifEmpty { "无需授权" })
         }
     }
-    Text("当前连接未加密，请先核对发送设备和来源。", color = palette.error)
+    if (row.packageOffer) {
+        Text("插件包连接未加密，请先核对发送设备和来源。", color = palette.error)
+    } else {
+        Text("文件通过配对验证的加密连接接收。请核对文件和接收插件。")
+    }
     val end = deliveredAt + row.remainingMs.toLong()
     val seconds by produceState(0L, end) {
         do {

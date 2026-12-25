@@ -1,12 +1,11 @@
 //! Headless application services. This crate cannot depend on the desktop UI.
 mod devices;
 pub mod directory;
-mod inbox;
-pub use inbox::InboxStats;
 mod live;
 mod outgoing;
 mod plugin_state;
 mod presentation;
+mod requests;
 pub use outgoing::SendIssue;
 pub use plugin_state::{PluginControls, PluginStatus};
 pub use presentation::ViewRole;
@@ -37,8 +36,8 @@ pub use live::plugins::{
 pub use live::{ActionPrompt, ActionReview, AppName, ApprovedFile, ImportHandle, MAX_APPLICATIONS};
 pub use live::{
     DeviceChange, Host, HostConfig, InstallReview, Language, Locale, Network, PairingAction,
-    PluginSyncPlan, Profile, Recovery, SavedFile, Snapshot, StartupPreferences, Subscription,
-    SyncFailure, Theme, Transfer, TransferAction, TransferState,
+    PluginSyncPlan, Profile, Recovery, Snapshot, StartupPreferences, Subscription, SyncFailure,
+    Theme, Transfer, TransferAction, TransferState,
 };
 #[cfg(any(test, feature = "test-peer"))]
 pub use live::{PointerEvent, PointerProbe};

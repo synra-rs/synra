@@ -15,6 +15,13 @@ pub(super) async fn run(
     draw: impl Fn(&mut AsyncApp, &str) -> Result<()>,
     key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
+    let crate::Source::Live(_, slot) = view.read_with(cx, |v, _| v.source.clone())? else {
+        anyhow::bail!("missing host")
+    };
+    let folder_copy = folder.to_owned();
+    cx.background_executor()
+        .spawn(async move { slot.get().unwrap().install_receiver_fixture(&folder_copy) })
+        .await?;
     let local = view.read_with(cx, |v, _| v.live.snapshot.as_ref().unwrap().local_id)?;
     let file = folder.join("项目笔记.txt");
     let data = "Synra · 回环测试\n".repeat(8192);
@@ -66,7 +73,7 @@ pub(super) async fn run(
         .await?;
         ensure!(send.await.is_ok() == accept);
         if !accept {
-            ensure!(!folder.join("Studio/inbox").exists());
+            ensure!(!folder.join("Studio/plugin-files").exists());
             key(cx, "ctrl-2")?;
         }
     }
@@ -78,24 +85,7 @@ pub(super) async fn run(
     })?;
     ensure!(std::fs::read(path.unwrap())? == data.as_bytes());
     draw(cx, "received.png")?;
-    super::activate(view, cx, &key, 1)?;
-    until(view, cx, "browse saved attachments", |v| {
-        v.live.inbox.as_ref().is_some_and(|i| !i.busy())
-    })
-    .await?;
-    ensure!(
-        view.read_with(cx, |v, _| v.live.inbox.as_ref().is_some_and(|i| {
-            i.files
-                .iter()
-                .any(|f| f.name.as_ref() == "项目笔记.txt" && f.size == data.len() as u64)
-        }))?,
-        "saved attachment missing"
-    );
-    draw(cx, "inbox.png")?;
-    key(cx, "escape")?;
-    ensure!(view.read_with(cx, |v, _| v.live.inbox.is_none() && v.page == Page::Home)?);
-    println!(
-        "OK: home navigation, keyboard refusal, explicit approval, verified attachment and history"
-    );
+    ensure!(view.read_with(cx, |v, _| v.page == Page::Home)?);
+    println!("OK: keyboard refusal, explicit approval and verified private attachment");
     Ok(())
 }

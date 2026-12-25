@@ -13,16 +13,26 @@ pub(super) fn select(dir: &tempfile::TempDir, desktop: &MobileHost) {
 }
 
 pub(super) fn receive(panel: &Panel, phone: &MobileHost) {
-    run(panel, 22, "获取完成，已保存到收件箱");
-    let home = until(&phone.subscribe(), |s| {
-        s.files.iter().any(|f| f.status == TransferStatus::Received)
+    run(panel, 22, "获取完成，已保存到「我的文件」");
+    let home = until_delivery(phone, |s| {
+        s.iter().any(|f| f.status == TransferStatus::Received)
     });
-    assert_eq!(home.files.len(), 1);
-    let row = &home.files[0];
+    assert_eq!(home.len(), 1);
+    assert!(phone.snapshot().requests.is_empty());
+    let row = &home[0];
     assert_eq!(row.label, NAME);
-    let reader = phone
-        .open_saved_file(home.epoch, row.token.clone())
-        .unwrap();
+    let press = |node| block_on(panel.dispatch(panel.tree().unwrap().token, node, None)).unwrap();
+    let list = press(1000);
+    assert!(
+        list.nodes
+            .iter()
+            .any(|n| matches!(&n.kind,ControlKind::Text{value} if value==NAME))
+    );
+    press(1104);
+    let export = press(1010);
+    let reader = panel.take_export(export.token.clone()).unwrap().unwrap();
+    assert_eq!(reader.label(), NAME);
+    assert!(panel.take_export(export.token).unwrap().is_none());
     let mut data = Vec::new();
     loop {
         let bytes = reader.next_chunk().unwrap();
@@ -33,6 +43,21 @@ pub(super) fn receive(panel: &Panel, phone: &MobileHost) {
     }
     assert_eq!(data.len(), sample().len());
     assert!(data == sample());
+    let stale = press(1010);
+    let pending = panel.take_export(stale.token).unwrap().unwrap();
+    press(1014);
+    assert!(pending.next_chunk().is_err());
+    press(1104);
+    let confirm = press(1011);
+    assert!(confirm.nodes.iter().any(|n| n.id == 1012));
+    let detail = press(1015);
+    assert!(detail.nodes.iter().any(|n| n.id == 1010));
+    assert!(block_on(panel.dispatch(confirm.token, 1012, None)).is_err());
+    press(1011);
+    let empty = press(1012);
+    assert!(!empty.nodes.iter().any(|n| n.id == 1104));
+    assert!(data == sample());
+    press(1001);
 }
 
 pub(super) fn fail_and_cancel(
@@ -76,17 +101,15 @@ pub(super) fn fail_and_cancel(
 
     // A late reply cannot satisfy the next click, even for the same file.
     select(dir, desktop);
-    run(panel, 22, "获取完成，已保存到收件箱");
-    let snapshot = until(&phone.subscribe(), |s| {
-        s.files
-            .iter()
+    run(panel, 22, "获取完成，已保存到「我的文件」");
+    let snapshot = until_delivery(phone, |s| {
+        s.iter()
             .filter(|r| r.status == TransferStatus::Received)
             .count()
             == 2
     });
     assert_eq!(
         snapshot
-            .files
             .iter()
             .filter(|r| r.status == TransferStatus::Cancelled)
             .count(),
@@ -94,18 +117,12 @@ pub(super) fn fail_and_cancel(
     );
     assert_eq!(
         snapshot
-            .files
             .iter()
             .filter(|r| r.status == TransferStatus::RequestFailed)
             .count(),
         2
     );
-    assert!(
-        !snapshot
-            .files
-            .iter()
-            .any(|r| r.status == TransferStatus::Pending)
-    );
+    assert!(!snapshot.iter().any(|r| r.status == TransferStatus::Pending));
 }
 
 #[test]
@@ -142,9 +159,9 @@ fn a_different_plugin_version_cannot_read_the_desktop_selection() {
     phone.host.discover_local(&desktop.host).unwrap();
     let panel = block_on(phone.open_panel(key)).unwrap();
     run(&panel, 22, "未收到文件，请检查连接、两端插件版本及文件权限");
-    let home = until(&phone.subscribe(), |s| !s.files.is_empty());
-    assert_eq!(home.files.len(), 1);
-    assert_eq!(home.files[0].status, TransferStatus::RequestFailed);
+    let home = until_delivery(&phone, |s| !s.is_empty());
+    assert_eq!(home.len(), 1);
+    assert_eq!(home[0].status, TransferStatus::RequestFailed);
     assert_eq!(reads.load(Ordering::SeqCst), 0);
     panel.dismiss();
     phone.shutdown().unwrap();

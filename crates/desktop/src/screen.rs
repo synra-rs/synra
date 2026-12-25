@@ -129,19 +129,7 @@ impl Render for Workspace {
                         title(ui, self.page.label(lang))
                             .text_size(px(30.))
                             .font_weight(FontWeight::BOLD),
-                    )
-                    .when(self.page == Page::Home && self.live.inbox.is_none(), |el| {
-                        el.child(div().flex_1()).child(
-                            ui.button(
-                                "open-inbox",
-                                lang.text("收件箱", "Inbox"),
-                                ButtonStyle::Quiet,
-                            )
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                this.browse_inbox(crate::live::inbox::Browse::First, w, cx)
-                            })),
-                        )
-                    }),
+                    ),
             )
             .when_some(self.search_notice, |el, text| {
                 el.child(ui.caption(text).text_color(rgb(ui.warn)))
@@ -232,7 +220,7 @@ fn shortcut_label(entry: &synra_host::Shortcut) -> String {
     let glyph = match entry.icon {
         ActionIcon::Application => "▣",
         ActionIcon::ArrowLeftRight => "⇄",
-        ActionIcon::Inbox => "⇩",
+        ActionIcon::Folder => "▤",
         ActionIcon::Keyboard => "⌨",
     };
     format!("{glyph}  {}", entry.title)

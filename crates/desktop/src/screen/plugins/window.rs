@@ -22,9 +22,6 @@ impl Workspace {
             );
         }
         let root = self.transfer_banner(root, cx);
-        if let Some(inbox) = &self.live.inbox {
-            return root.child(self.inbox_panel(inbox, cx));
-        }
         let mut area = panel(ui).flex_1().gap(px(14.)).p(px(20.));
         if let Some(error) = &self.plugins.error {
             area = area.child(
@@ -49,20 +46,6 @@ impl Workspace {
                 cx,
             ));
         } else {
-            if let Some(entry) = &card.navigation.inbox {
-                area = area.child(
-                    row().child(
-                        ui.button(
-                            "plugin-inbox",
-                            crate::screen::shortcut_label(entry),
-                            ButtonStyle::Quiet,
-                        )
-                        .on_click(cx.listener(|this, _, w, cx| {
-                            this.browse_inbox(crate::live::inbox::Browse::First, w, cx)
-                        })),
-                    ),
-                );
-            }
             area = area.child(self.surface(card, session, window, cx));
         }
         root.child(area)

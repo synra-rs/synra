@@ -4,8 +4,8 @@ mod instance;
 mod integrations;
 pub(crate) mod login;
 mod native;
-pub(crate) mod receipts;
 mod signals;
+pub(crate) mod tray_icon;
 mod window;
 
 use std::{cell::Cell, rc::Rc};

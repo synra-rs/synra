@@ -2,7 +2,7 @@ use super::*;
 use crate::live::plugins::PluginKey;
 
 fn pending() -> (Desk, Transfer, Cancellation) {
-    let desk = Desk::new(async_channel::bounded(1).0, super::super::Alerts::load(&[]));
+    let desk = Desk::new(async_channel::bounded(1).0);
     let socket = Cancellation::new();
     let mut request = task();
     request.file = Some(super::super::Delivery::new(
@@ -58,7 +58,7 @@ fn waiting_can_be_cancelled_unpaired_or_expired_without_publishing_a_file() {
 
     let (_, mut expired, _) = pending();
     expired.deadline = Instant::now();
-    let desk = Desk::new(async_channel::bounded(1).0, super::super::Alerts::load(&[]));
+    let desk = Desk::new(async_channel::bounded(1).0);
     assert!(desk.register(expired.clone(), Cancellation::new()));
     assert!(
         desk.bind_response(

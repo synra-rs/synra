@@ -54,7 +54,7 @@ fn storage_errors_survive_as_safe_statuses_at_both_filesystem_boundaries() {
 
 #[test]
 fn expiry_refuses_approval_even_if_no_one_is_subscribed() {
-    let ledger = Desk::new(async_channel::bounded(1).0, super::Alerts::load(&[]));
+    let ledger = Desk::new(async_channel::bounded(1).0);
     let mut row = task();
     row.deadline = Instant::now();
     let id = row.id;
@@ -68,7 +68,7 @@ fn expiry_refuses_approval_even_if_no_one_is_subscribed() {
 
 #[test]
 fn a_remote_id_is_scoped_to_one_peer_and_the_queue_reserves_a_pairing_slot() {
-    let ledger = Desk::new(async_channel::bounded(1).0, super::Alerts::load(&[]));
+    let ledger = Desk::new(async_channel::bounded(1).0);
     let first = task();
     assert!(ledger.register(first.clone(), Cancellation::new()));
     let mut duplicate = first.clone();
@@ -91,7 +91,7 @@ fn a_remote_id_is_scoped_to_one_peer_and_the_queue_reserves_a_pairing_slot() {
 #[test]
 fn coalescing_never_loses_an_active_question_and_recent_results_are_bounded() {
     let (notify, queue) = async_channel::bounded(1);
-    let ledger = Desk::new(notify, super::Alerts::load(&[]));
+    let ledger = Desk::new(notify);
     let pending = task();
     assert!(ledger.register(pending.clone(), Cancellation::new()));
     let mut newest = None;

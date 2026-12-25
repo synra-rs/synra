@@ -64,7 +64,38 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
         let lang = self.lang;
         let id = ("plugin-node", node);
         Some(match self.view.component(node)? {
-            Component::Column(children) if self.session.role(node) == Some(ViewRole::Section) => {
+            Component::Navigation { .. } => return None,
+            Component::Feedback(label) => ui
+                .caption(label.clone())
+                .text_color(gpui::rgb(ui.primary))
+                .into_any_element(),
+            Component::Progress(value) => row()
+                .id(id)
+                .w_full()
+                .gap(px(8.))
+                .items_center()
+                .child(
+                    div()
+                        .flex_1()
+                        .h(px(5.))
+                        .rounded(px(3.))
+                        .bg(gpui::rgb(ui.line))
+                        .child(
+                            div()
+                                .h_full()
+                                .rounded(px(3.))
+                                .bg(gpui::rgb(ui.primary))
+                                .w(gpui::relative(f32::from(*value) / 100.)),
+                        ),
+                )
+                .child(ui.caption(format!("{value}%")))
+                .into_any_element(),
+            Component::Group { children, .. }
+                if self.session.role(node) == Some(ViewRole::Section)
+                    && children.first().is_some_and(|id| {
+                        matches!(self.view.component(*id), Some(Component::Text(_)))
+                    }) =>
+            {
                 let (&heading, content) = children.split_first()?;
                 let Component::Text(title) = self.view.component(heading)? else {
                     return None;
@@ -96,7 +127,73 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
                     }))
                     .into_any_element()
             }
-            Component::Column(children) => column()
+            Component::Group { children, .. }
+                if self.session.role(node) == Some(ViewRole::ItemList) =>
+            {
+                column()
+                    .id(id)
+                    .w_full()
+                    .rounded(px(12.))
+                    .bg(gpui::rgb(ui.surface))
+                    .border_1()
+                    .border_color(gpui::rgb(ui.line))
+                    .children(children.iter().enumerate().filter_map(|(index, child)| {
+                        let item = self.node(*child, window, cx)?;
+                        Some(
+                            column()
+                                .w_full()
+                                .p(px(14.))
+                                .when(index > 0, |line| {
+                                    line.border_t_1().border_color(gpui::rgb(ui.line))
+                                })
+                                .child(item),
+                        )
+                    }))
+                    .into_any_element()
+            }
+            Component::Group { children, .. }
+                if self.session.role(node) == Some(ViewRole::Action)
+                    && children.len() >= 2
+                    && matches!(self.view.component(children[0]), Some(Component::Text(_)))
+                    && matches!(self.view.component(children[1]), Some(Component::Status(_))) =>
+            {
+                let mut details = column().min_w_0().flex_1().gap(px(4.));
+                let mut line = row().id(id).w_full().items_center().gap(px(12.));
+                let mut actions = Vec::new();
+                for &child in children {
+                    match self.view.component(child)? {
+                        Component::Text(body) => {
+                            details = details.child(ui.text(body.clone()).truncate())
+                        }
+                        Component::Status(label) => {
+                            details = details.child(ui.caption(label.clone()))
+                        }
+                        Component::Button { .. } => actions.extend(self.node(child, window, cx)),
+                        _ => details = details.children(self.node(child, window, cx)),
+                    }
+                }
+                line = line.child(details).children(actions);
+                line.into_any_element()
+            }
+            Component::Group { children, .. }
+                if self.session.role(node) == Some(ViewRole::Menu) =>
+            {
+                column()
+                    .id(id)
+                    .items_start()
+                    .gap(px(10.))
+                    .p(px(14.))
+                    .w_full()
+                    .rounded(px(12.))
+                    .bg(gpui::rgb(ui.surface))
+                    .children(
+                        children
+                            .iter()
+                            .filter_map(|&child| self.node(child, window, cx)),
+                    )
+                    .into_any_element()
+            }
+            Component::Group { children, .. } | Component::Column(children) => column()
                 .id(id)
                 .items_start()
                 .gap(px(16.))

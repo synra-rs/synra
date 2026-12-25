@@ -1,4 +1,3 @@
-mod receipts;
 use super::*;
 use crate::resident::login::{Action, Status};
 use synra_host::Language;
@@ -101,11 +100,6 @@ impl Workspace {
             .child(follow("system-heading", heading))
             .child(rule(ui))
             .child(follow("system-login", self.login_controls(lang, cx)))
-            .child(rule(ui))
-            .child(follow(
-                "system-receipt",
-                self.receipt_controls(lang, controls.tray, cx),
-            ))
             .child(rule(ui))
             .child(follow("system-tray", tray))
             .child(rule(ui))

@@ -20,17 +20,17 @@ internal fun IncomingDialogs(
     home: Home,
     state: ScreenState,
     plugin: PluginState,
-    inbox: InboxViewModel,
+    requests: RequestsViewModel,
     model: HomeViewModel,
 ) {
     val request = home.prompt
-    val screen by inbox.screen.collectAsStateWithLifecycle()
+    val screen by requests.screen.collectAsStateWithLifecycle()
     // A Compose dialog owns window focus while visible. Latch only the
     // current request so a confirmation already on screen is never displaced.
     val focus = LocalWindowInfo.current.isWindowFocused
     var presented by remember(home.epoch, request) { mutableStateOf(false) }
     val editing = state.nameEdit
-    val available = plugin.offer == null && plugin.attachment == null && plugin.picker == null &&
+    val available = plugin.export == null && plugin.offer == null && plugin.attachment == null && plugin.picker == null &&
         plugin.retention == null && editing?.discarding != true && editing?.saving != true
     LaunchedEffect(request, focus, available, editing != null) {
         if (request != null && available && (focus || editing != null)) presented = true
@@ -44,7 +44,7 @@ internal fun IncomingDialogs(
         presented && row != null -> key(request, row.status) {
             val error = if (screen.failedRequest == row.token) "操作未完成，请核对请求后重试。" else null
             ReceiveDialog(row, !screen.deciding, error, state.deliveredAt) {
-                inbox.decide(home.epoch, row, it)
+                requests.decide(home.epoch, row, it)
             }
         }
         editing != null -> DeviceNameDialog(home, editing, model)
@@ -86,11 +86,11 @@ internal fun ReceiveDialog(
 }
 
 @Composable
-internal fun TransferBanner(home: Home, inbox: InboxViewModel, panel: String?) {
-    val screen by inbox.screen.collectAsStateWithLifecycle()
+internal fun TransferBanner(home: Home, requests: RequestsViewModel, panel: String?) {
+    val screen by requests.screen.collectAsStateWithLifecycle()
     fun shownInPanel(row: IncomingTransfer) = panel != null && row.requestedBy == panel
     val active = home.incoming.filter { it.active && !it.awaiting && !shownInPanel(it) }
-    val results = home.incoming.filterNot { it.active }
+    val results = home.packages.filterNot { it.active }
     val tokens = results.map { it.token }
     var seen by rememberSaveable(home.epoch) { mutableStateOf(ArrayList(tokens)) }
     var notice by remember { mutableStateOf<List<IncomingTransfer>>(emptyList()) }
@@ -112,8 +112,28 @@ internal fun TransferBanner(home: Home, inbox: InboxViewModel, panel: String?) {
                     Text(row.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(row.summary, style = MaterialTheme.typography.bodySmall)
                 }
-                TransferProgress(row, !screen.deciding) { inbox.decide(home.epoch, row, it) }
+                TransferProgress(row, !screen.deciding) { requests.decide(home.epoch, row, it) }
             }
+        }
+    }
+}
+
+@Composable
+internal fun PendingRequests(home: Home, deliveredAt: Long, requests: RequestsViewModel, packagesOnly: Boolean = false) {
+    val pending = home.incoming.filter { it.deferred && it.awaiting && (!packagesOnly || it.packageOffer) }
+    val screen by requests.screen.collectAsStateWithLifecycle()
+    if (pending.isNotEmpty()) SectionTitle(R.drawable.ic_application, "待处理请求")
+    for (row in pending) {
+        key(home.epoch, row.token) {
+            TransferRow(row, deliveredAt, !screen.deciding) { requests.decide(home.epoch, row, it) }
+            if (screen.failedRequest == row.token) {
+                Text("操作未完成，请核对请求后重试。", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+    if (packagesOnly) {
+        home.packages.firstOrNull { !it.active }?.let { row ->
+            Text("${row.label} · ${row.summary}", style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

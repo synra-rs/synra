@@ -1,7 +1,5 @@
 //! A local request ID binds one user decision to one incoming transfer.
 //! No remote name or transfer ID is usable as a path or an approval token.
-mod alerts;
-pub(super) use alerts::Alerts;
 mod desk;
 mod imports;
 pub use imports::ImportHandle;
@@ -9,10 +7,8 @@ pub(super) use imports::Imports;
 mod private;
 mod pull;
 mod receive;
-mod saved;
 mod tasks;
 mod vault;
-pub use saved::SavedFile;
 pub(super) use vault::recover_files;
 #[cfg(test)]
 mod tests;

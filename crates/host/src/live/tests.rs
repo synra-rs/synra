@@ -5,7 +5,6 @@ mod panel;
 mod plugins;
 mod pointer;
 mod projection;
-mod saved;
 mod starter;
 #[cfg(windows)]
 mod targets;

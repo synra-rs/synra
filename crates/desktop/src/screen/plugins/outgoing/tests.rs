@@ -11,6 +11,7 @@ impl Render for Review {
         let ui = current(cx);
         let details = column().children((0..20).map(|i| ui.text(format!("Detail {i}"))));
         let panel = Outgoing {
+            encrypted: true,
             heading: "Confirm file transfer",
             peer: "12345678-1234-4123-8123-123456789abc".parse().unwrap(),
             name: "Studio laptop",

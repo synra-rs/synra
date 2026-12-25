@@ -35,7 +35,6 @@ impl Host {
         transfers::recover_files(&db, &directory)?;
         let rows = db.config()?;
         let appearance = Arc::new(Appearance::load(&rows, startup));
-        let alerts = transfers::Alerts::load(&rows);
         let os = std::env::consts::OS;
         let first_start = db.identity()?.is_none();
         let mut identity = Identity::load(&db, os, now_ms())?;
@@ -109,7 +108,7 @@ impl Host {
             discovery: Arc::new(Mutex::new(discovery)),
             scan: scan::Scan::default(),
             stop,
-            transfers: transfers::Desk::new(signals.progress(), alerts),
+            transfers: transfers::Desk::new(signals.progress()),
             library: Mutex::default(),
             signals,
             notice: Mutex::new(None),

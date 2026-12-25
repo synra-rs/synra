@@ -87,6 +87,25 @@ impl Workspace {
         if let Some(notice) = &self.plugins.notice {
             area = area.child(ui.text(notice.clone()).text_color(rgb(ui.lilac)));
         }
+        if let Some(task) = snapshot
+            .transfers
+            .iter()
+            .find(|t| t.is_plugin() && t.status.awaiting() && t.deferred)
+        {
+            area = area.child(
+                column()
+                    .id("pending-package")
+                    .max_h(px(280.))
+                    .overflow_y_scroll()
+                    .child(self.transfer_card(task, false, cx)),
+            );
+        } else if let Some(task) = snapshot
+            .transfers
+            .iter()
+            .find(|t| t.is_plugin() && !t.status.active())
+        {
+            area = area.child(super::transfer::history(task, cx));
+        }
         if !library.ready {
             area = area.child(ui.caption(lang.text("正在读取本机插件…", "Loading plugins…")));
         } else if let Some(review) = &library.review {

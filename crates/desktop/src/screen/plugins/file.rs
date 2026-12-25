@@ -30,6 +30,7 @@ pub(super) fn confirmation(
             "Approve this transfer only. File data is sent after the other device accepts.",
         )));
     outgoing::Outgoing {
+        encrypted: true,
         heading: lang.text("确认发送文件", "Confirm file transfer"),
         peer: file.peer(),
         name: file.device_name(),

@@ -16,7 +16,7 @@ internal fun ShortcutIconView(icon: ShortcutIcon) {
     val drawable = when (icon) {
         ShortcutIcon.APPLICATION -> R.drawable.ic_application
         ShortcutIcon.ARROW_LEFT_RIGHT -> R.drawable.ic_transfer
-        ShortcutIcon.INBOX -> R.drawable.ic_folder
+        ShortcutIcon.FOLDER -> R.drawable.ic_folder
         ShortcutIcon.KEYBOARD -> R.drawable.ic_keyboard
     }
     Icon(painterResource(drawable), null, Modifier.size(20.dp))

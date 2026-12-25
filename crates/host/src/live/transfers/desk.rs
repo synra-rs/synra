@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use parking_lot::{Condvar, Mutex};
 use synra_core::supervisor::Cancellation;
 
-use super::{Alerts, DeviceId, RequestId, Transfer, TransferAction, TransferState};
+use super::{DeviceId, RequestId, Transfer, TransferAction, TransferState};
 use anyhow::Result;
 use std::{sync::Arc, time::Instant};
 
@@ -20,7 +20,6 @@ struct Entry {
 }
 
 struct Ledger {
-    alerts: Alerts,
     active: Vec<Entry>,
     recent: VecDeque<Transfer>,
 }
@@ -32,10 +31,9 @@ pub(crate) struct Desk {
 }
 
 impl Desk {
-    pub(in crate::live) fn new(dirty: async_channel::Sender<()>, alerts: Alerts) -> Self {
+    pub(in crate::live) fn new(dirty: async_channel::Sender<()>) -> Self {
         Self {
             ledger: Mutex::new(Ledger {
-                alerts,
                 active: Vec::new(),
                 recent: VecDeque::new(),
             }),
@@ -49,24 +47,14 @@ impl Desk {
     }
 
     pub(in crate::live) fn snapshot(&self) -> Arc<[Transfer]> {
-        self.view().0
-    }
-
-    pub(super) fn set_alerts(&self, enabled: bool) {
-        self.ledger.lock().alerts.set(enabled);
-        self.notify();
-    }
-
-    pub(in crate::live) fn view(&self) -> (Arc<[Transfer]>, Alerts) {
         let ledger = self.ledger.lock();
-        let rows = ledger
+        ledger
             .active
             .iter()
             .map(|e| &e.row)
             .chain(ledger.recent.iter())
             .cloned()
-            .collect();
-        (rows, ledger.alerts)
+            .collect()
     }
 
     pub(super) fn peer(&self, id: RequestId) -> Option<DeviceId> {
@@ -273,7 +261,10 @@ impl Desk {
         // A published file wins a race with a late local cancellation.
         row.status = match (row.status, result) {
             (_, Some(Ok(path))) => {
-                row.saved_path = Some(Arc::from(path));
+                // Only the package reviewer needs an OS path in production.
+                if row.is_plugin() || cfg!(any(test, feature = "test-peer")) {
+                    row.saved_path = Some(Arc::from(path));
+                }
                 row.received = row.total;
                 Received
             }
@@ -289,7 +280,6 @@ impl Desk {
         row.finished = Some(Instant::now());
         row.review = None;
         let status = row.status;
-        ledger.alerts.finished(&row);
         ledger.recent.push_front(row);
         ledger.recent.truncate(RECENT);
         drop(ledger);

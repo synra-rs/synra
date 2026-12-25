@@ -24,9 +24,20 @@ internal fun PluginPanel(
 ) {
     // Keep the viewport for this panel. Presses, editors and gesture offers
     // must still belong to one exact publication.
-    val scroll = rememberScrollState()
-    key(tree.token) {
-        PanelContent(tree, enabled, send, offer, scroll)
+    val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val back = tree.navigation(true)
+    val viewport = back?.id?.toString() ?: "root"
+    val recent = remember { ArrayDeque<String>() }
+    LaunchedEffect(viewport) {
+        recent.remove(viewport)
+        recent.addFirst(viewport)
+        if (recent.size > 12) pages.removeState(recent.removeLast())
+    }
+    pages.SaveableStateProvider(viewport) {
+        val scroll = rememberScrollState()
+        key(tree.token) {
+            PanelContent(tree, enabled, send, offer, scroll)
+        }
     }
 }
 
@@ -76,10 +87,22 @@ private fun RenderNode(
     val group = control.kind as? ControlKind.Column
     if (group != null && style != null) {
         val children = group.children.map(controls::getValue)
-        if (style == ControlStyle.Section) {
-            PluginSection(children) { RenderNode(it.id, controls, enabled, submit) }
-        } else {
-            PluginActionRow(style, children, enabled) { submit(it, null) }
+        when {
+            style == ControlStyle.ItemList -> SynraPanel(Modifier.fillMaxWidth()) {
+                Column {
+                    children.forEachIndexed { index, child ->
+                        if (index > 0) HorizontalDivider()
+                        RenderNode(child.id, controls, enabled, submit)
+                    }
+                }
+            }
+            style == ControlStyle.Section && children.firstOrNull()?.kind is ControlKind.Text ->
+                PluginSection(children) { RenderNode(it.id, controls, enabled, submit) }
+            style != ControlStyle.Menu && style != ControlStyle.Section && children.canRenderRow() ->
+                PluginActionRow(style, children, enabled) { submit(it, null) }
+            else -> Column(verticalArrangement = spacing) {
+                children.forEach { RenderNode(it.id, controls, enabled, submit) }
+            }
         }
         return
     }
@@ -99,8 +122,10 @@ private fun RenderNode(
                 }
             }
         }
-        is ControlKind.Text -> Text(node.value)
-        is ControlKind.Status -> Text(node.value, color = MaterialTheme.colorScheme.primary)
+        is ControlKind.Navigation -> Unit
+        is ControlKind.Text -> if (style == ControlStyle.Feedback) PluginDetail(control) else Text(node.value)
+        is ControlKind.Status -> if (style is ControlStyle.Progress) PluginDetail(control)
+            else Text(node.value, color = MaterialTheme.colorScheme.primary)
         is ControlKind.Button -> FilledTonalButton(
             onClick = { submit(id, null) },
             enabled = enabled && node.enabled,

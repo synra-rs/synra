@@ -48,7 +48,7 @@ class PluginRowsTest : AppUiFixture() {
             Control(13u, ControlKind.File, null),
             Control(14u, ControlKind.Text(if (active) "可以发送" else "等待中"), null),
         )
-        return PanelTree(if (active) "current" else "previous", 1u, controls, null)
+        return PanelTree(if (active) "current" else "previous", 1u, null, controls, null)
     }
 
     @Test(timeout = 60000)

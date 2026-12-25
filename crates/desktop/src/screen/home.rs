@@ -2,7 +2,6 @@
 mod approval;
 mod favorites;
 mod guide;
-mod inbox;
 mod overview;
 use synra_host::Snapshot;
 
@@ -10,12 +9,10 @@ use super::*;
 
 impl Workspace {
     pub(super) fn show_overview(&self) -> bool {
-        self.live.inbox.is_none()
-            && self
-                .live
-                .snapshot
-                .as_ref()
-                .is_some_and(|s| s.approval.is_none())
+        self.live
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| s.approval.is_none())
     }
 
     pub(super) fn home(&self, short: bool, cx: &mut Context<Self>) -> Div {
@@ -43,9 +40,6 @@ impl Workspace {
                     )
                 });
         };
-        if let Some(inbox) = &self.live.inbox {
-            return self.inbox_panel(inbox, cx);
-        }
         if let Some(prompt) = &snapshot.approval {
             return row()
                 .flex_1()

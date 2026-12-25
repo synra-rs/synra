@@ -15,7 +15,7 @@ internal fun Overview(
     home: Home,
     state: ScreenState,
     navigate: (Page) -> Unit,
-    openFiles: () -> Unit,
+    requests: RequestsViewModel,
     shortcuts: @Composable () -> Unit,
 ) {
     val palette = MaterialTheme.colorScheme
@@ -24,7 +24,8 @@ internal fun Overview(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        PageHeader(Page.Home) { SynraOutline(openFiles) { Text("收件箱") } }
+        PageHeader(Page.Home)
+        PendingRequests(home, state.deliveredAt, requests)
         state.error?.let { Text(it, color = palette.error) }
         when {
             home.devicesUnavailable -> Guidance(
@@ -60,22 +61,6 @@ internal fun Overview(
             }
         }
         shortcuts()
-        val pending = home.inbox.pendingFiles
-        val receiving = home.incoming.count { it.active && !it.awaiting }
-        val packages = home.inbox.pendingPackages
-        if (pending > 0u || receiving > 0 || packages > 0u) SynraPanel {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionTitle(R.drawable.ic_folder, "接收任务")
-                if (pending > 0u || receiving > 0) {
-                    SynraOutline(openFiles) {
-                        Text(if (pending > 0u) "$pending 个文件待接收" else "正在接收 $receiving 项")
-                    }
-                }
-                if (packages > 0u) {
-                    SynraOutline(openFiles) { Text("$packages 个插件包待处理") }
-                }
-            }
-        }
     }
 }
 

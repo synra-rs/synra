@@ -57,7 +57,7 @@ fn install_with(
     let grants = first
         .capabilities
         .into_iter()
-        .filter(|c| allow(&c.name))
+        .filter(|c| c.kind != synra_host::CapabilityKind::Unavailable && allow(&c.name))
         .map(|c| c.name)
         .collect();
     manage(PluginAction::Consent(first.key, grants));

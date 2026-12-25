@@ -79,6 +79,7 @@ impl Workspace {
                     "The recipient reviews permissions before installing and enabling. Settings stay here.",
                 )));
             return outgoing::Outgoing {
+                encrypted: false,
                 heading: lang.text("同步插件", "Sync plugin"),
                 peer: plan.target(),
                 name: plan.device_name(),

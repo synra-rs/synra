@@ -3,7 +3,7 @@
 use super::*;
 use crate::{TransferAction, TransferState};
 use std::{fs, path::Path, sync::atomic::AtomicU64, thread};
-use synra_core::{SendOptions, TransferSender, send_prepared};
+use synra_core::{SendOptions, send_prepared};
 use synra_protocol::TraceId;
 use synra_store::sqlite::now_ms;
 
@@ -13,10 +13,11 @@ const SIZE: u64 = BLOCK as u64 * BLOCKS as u64;
 
 #[test]
 #[ignore = "requires scripts/touchpad.ps1"]
-fn control_handshake_during_pointer_and_full_inbox() -> Result<()> {
+fn control_handshake_during_pointer_and_full_request_queue() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (a, b) = hosts(&dir)?;
     let (key, events) = sender(&a, &b)?;
+    b.install_receiver_fixture(dir.path())?;
     let page = propose(&a, &b, &key)?;
     let link = activate(&page, &b, &events)?;
     let target = b.snapshot().local_id;
@@ -52,8 +53,8 @@ impl Traffic {
     }
 
     fn send(&self, host: &Host, target: DeviceId, path: &Path) -> Result<()> {
-        let mut link = host.fixture_link(target)?;
-        let mut sender = TransferSender::open(path, BLOCK)?;
+        let mut link = host.fixture_push(target)?;
+        let mut sender = crate::live::fixture::fixture_sender(path)?;
         let options = SendOptions::new(
             TraceId::new(),
             now_ms(),
@@ -68,7 +69,7 @@ impl Traffic {
             |progress| {
                 self.0.store(progress.bytes, Ordering::Release);
                 let start = *first.get_or_insert_with(Instant::now);
-                let target = Duration::from_millis(16) * progress.blocks;
+                let target = Duration::from_millis(16 * progress.bytes / u64::from(BLOCK));
                 thread::sleep(target.saturating_sub(start.elapsed()));
             },
         )?;

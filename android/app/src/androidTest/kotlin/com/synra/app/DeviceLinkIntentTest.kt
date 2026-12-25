@@ -75,10 +75,10 @@ class DeviceLinkIntentTest : AppUiFixture() {
                 val provider = ViewModelProvider(owner)
                 val model = provider[HomeViewModel::class.java]
                 val plugins = provider[PluginViewModel::class.java]
-                val inbox = provider[InboxViewModel::class.java]
+                val requests = provider[RequestsViewModel::class.java]
                 assertTrue(model.links.receive(view(peer)))
                 owner.setContent {
-                    SynraScreen(ScreenState(home = home), true, plugins, inbox, model) {}
+                    SynraScreen(ScreenState(home = home), true, plugins, requests, model) {}
                 }
             }
             click("查看链接")

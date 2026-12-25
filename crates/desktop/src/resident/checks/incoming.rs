@@ -8,7 +8,6 @@ use super::*;
 pub(super) async fn exercise(main: Main, slot: Arc<HostSlot>, cx: &mut AsyncApp) -> Result<()> {
     ensure!(!main.update(cx, |_, w, _| native::visible(w))??);
     let host = slot.get().unwrap();
-    ensure!(!host.snapshot().notify_on_receive());
     let local = host.snapshot().local_id;
     let setup = slot.clone();
     let (dir, peer) = cx
@@ -20,6 +19,7 @@ pub(super) async fn exercise(main: Main, slot: Arc<HostSlot>, cx: &mut AsyncApp)
                 network: Network::Loopback,
                 display_name: Some("Guest".into()),
             })?);
+            setup.get().unwrap().install_receiver_fixture(dir.path())?;
             setup.get().unwrap().discover_local(&peer)?;
             Ok::<_, anyhow::Error>((dir, peer))
         })
@@ -106,10 +106,7 @@ pub(super) async fn exercise(main: Main, slot: Arc<HostSlot>, cx: &mut AsyncApp)
     .await?;
     let file = dir.path().join("private.txt");
     std::fs::write(&file, "a real verified transfer")?;
-    receive(main, &slot, &peer, &file, false, cx).await?;
-    system::enable_alerts(main, cx).await?;
-    receive(main, &slot, &peer, &file, true, cx).await?;
-    println!("OK: muted approval, saved files and a single simulated tray alert without waking");
+    receive(main, &slot, &peer, &file, cx).await?;
     cx.background_executor()
         .spawn(async move { peer.shutdown(Duration::from_secs(4)) })
         .await?;
@@ -125,14 +122,12 @@ async fn receive(
     slot: &Arc<HostSlot>,
     peer: &Arc<Host>,
     file: &std::path::Path,
-    enabled: bool,
     cx: &mut AsyncApp,
 ) -> Result<()> {
     let host = slot.get().unwrap();
     let local = host.snapshot().local_id;
     let sender = peer.clone();
     let path = file.to_owned();
-    ensure!(main.read_with(cx, |v, _| v.system.receipts.submitted == 0)?);
     let sending = cx
         .background_executor()
         .spawn(async move { sender.send_loopback_fixture(local, &path) });
@@ -169,7 +164,7 @@ async fn receive(
         .spawn(async move { owner.get().unwrap().transfer(TransferAction::Accept(id)) })
         .await?;
     sending.await?;
-    until(cx, "file saved and receipt processed", |cx| {
+    until(cx, "file saved", |cx| {
         main.read_with(cx, |v, _| {
             v.live
                 .snapshot
@@ -178,9 +173,6 @@ async fn receive(
                 .transfers
                 .iter()
                 .any(|row| row.id == id && row.status == TransferState::Received)
-                && v.system.receipts.submitted == usize::from(enabled)
-                && !v.system.receipts.sending()
-                && !v.system.receipts.send_failed
         })
     })
     .await?;

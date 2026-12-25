@@ -55,7 +55,7 @@ pub fn view_fixture(root: &Path, component: &Path, id: &str) -> Result<std::path
 }
 
 pub fn navigation_fixture(root: &Path, component: &Path) -> Result<std::path::PathBuf> {
-    let mut manifest: serde_json::Value = serde_json::from_str(&watched_manifest("counter")?)?;
+    let mut manifest: serde_json::Value = serde_json::from_str(&watched_manifest("navigation")?)?;
     manifest["contributes"] = serde_json::json!({
         "home.actions": [{
             "id": "count", "title": "Counter", "platforms": ["desktop"],
@@ -63,7 +63,7 @@ pub fn navigation_fixture(root: &Path, component: &Path) -> Result<std::path::Pa
         }],
         "plugin.actions": [{
             "id": "files", "title": "Files", "platforms": ["desktop"],
-            "icon": "inbox", "command": "host.openInbox"
+            "icon": "folder", "command": "plugin.invoke", "binding": "increment"
         }]
     });
     package_view(root, component, &manifest.to_string())
@@ -134,9 +134,54 @@ impl Host {
             .map_err(anyhow::Error::msg)
     }
 
+    /// Install an inert receiver through normal review and consent in a smoke profile.
+    pub fn install_receiver_fixture(&self, root: &Path) -> Result<()> {
+        use crate::PluginAction::*;
+        let id = "@acme/files";
+        let cap = "file:transfer:receive";
+        let package = plugin_fixture(root, id, "1.0.0", &[cap])?;
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let wait = |predicate: fn(&crate::Snapshot) -> bool| -> Result<_> {
+            loop {
+                let state = self.snapshot();
+                if predicate(&state) {
+                    return Ok(state);
+                }
+                ensure!(Instant::now() < deadline, "fixture installation timed out");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        self.manage_plugin(Review(package))?;
+        let state = wait(|s| s.plugins.review.is_some())?;
+        let review = state.plugins.review.as_ref().unwrap();
+        ensure!(review.id.as_str() == id);
+        self.manage_plugin(Install(review.request))?;
+        let state = wait(|s| s.plugins.find_by_id("@acme/files").is_some())?;
+        self.manage_plugin(Consent(
+            state.plugins.find_by_id(id).unwrap().key.clone(),
+            vec![cap.into()],
+        ))?;
+        let state = wait(|s| {
+            s.plugins
+                .find_by_id("@acme/files")
+                .is_some_and(|p| p.approved)
+        })?;
+        self.manage_plugin(Enable(state.plugins.find_by_id(id).unwrap().key.clone()))?;
+        wait(|s| {
+            s.plugins
+                .find_by_id("@acme/files")
+                .is_some_and(|p| p.active)
+        })?;
+        Ok(())
+    }
+
     pub fn send_loopback_fixture(&self, peer: DeviceId, path: &Path) -> Result<()> {
+        self.send_plugin_fixture(peer, path, "@acme/files")
+    }
+
+    pub fn send_plugin_fixture(&self, peer: DeviceId, path: &Path, plugin: &str) -> Result<()> {
         let mut link = self.fixture_push(peer)?;
-        let mut sender = fixture_sender(path)?;
+        let mut sender = sender_for(path, plugin)?;
         let options = SendOptions::new(
             TraceId::new(),
             now_ms(),
@@ -147,7 +192,12 @@ impl Host {
     }
 }
 
+#[cfg(test)]
 pub(super) fn fixture_sender(path: &Path) -> Result<TransferSender> {
+    sender_for(path, "@acme/files")
+}
+
+fn sender_for(path: &Path, plugin: &str) -> Result<TransferSender> {
     let source = std::fs::File::open(path)?;
     let size = source.metadata()?.len();
     let name = path
@@ -158,7 +208,7 @@ pub(super) fn fixture_sender(path: &Path) -> Result<TransferSender> {
         source,
         name,
         size,
-        synra_protocol::PluginId::parse("@acme/files")?,
+        synra_protocol::PluginId::parse(plugin)?,
         || false,
     )?)
 }

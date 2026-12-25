@@ -35,7 +35,6 @@ type Lease = Arc<Signal>;
 
 struct Frame {
     file_action: Option<platform_file::Intent>,
-    presentation: Option<crate::presentation::Presentation>,
     sync: Option<Box<PluginSyncPlan>>,
     revision: u64,
     view: Arc<View>,
@@ -67,6 +66,7 @@ pub(crate) struct Request {
 
 /// One foreground surface. Dropping it immediately cancels queued work.
 pub struct PluginPage {
+    shared_file: Option<String>,
     file_action: Option<platform_file::Intent>,
     changes: Option<PageChanges>,
     state: std::sync::Weak<super::State>,
@@ -93,7 +93,14 @@ impl Host {
             (live.commands.downgrade(), Arc::downgrade(&live.state))
         };
         let (lease, changes) = Signal::new();
+        let shared_file = self
+            .snapshot()
+            .plugins
+            .find_by_id(key.id.as_str())
+            .filter(|card| card.key == key && card.active)
+            .and_then(|card| card.navigation.shared_file.clone());
         let mut page = PluginPage {
+            shared_file,
             file_action: None,
             changes: Some(changes),
             state,
@@ -111,6 +118,10 @@ impl Host {
 }
 
 impl PluginPage {
+    pub fn shared_file_binding(&self) -> Option<&str> {
+        self.shared_file.as_deref()
+    }
+
     pub fn key(&self) -> &PluginKey {
         &self.key
     }
@@ -231,9 +242,6 @@ impl PluginPage {
         self.session
             .publish_shared(ticket, Ok(frame.view))
             .map_err(|_| anyhow::anyhow!("页面响应已过期"))?;
-        if let Some(presentation) = frame.presentation {
-            self.session.presentation = presentation;
-        }
         self.file_action = frame.file_action;
         self.revision = frame.revision;
         Ok((true, plan))
