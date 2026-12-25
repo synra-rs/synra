@@ -12,7 +12,7 @@ use std::{
 };
 use synra_core::{plugin_events::DeviceEvent, supervisor::Cancellation};
 use synra_plugin_host::CallError;
-use synra_protocol::{PluginId, session::TransferMeta};
+use synra_protocol::session::TransferMeta;
 
 pub(super) struct Request {
     id: RequestId,
@@ -92,29 +92,6 @@ impl State {
         }
         Ok(())
     }
-
-    pub(in crate::live) fn pull_row(
-        &self,
-        plugin: &PluginId,
-        id: TransferId,
-        permission: &str,
-    ) -> Result<Option<Transfer>, CallError> {
-        let rows = self.transfers.snapshot();
-        let Some(row) = rows
-            .iter()
-            .find(|row| row.requested_by().is_some() && row.id.as_uuid() == id.as_uuid())
-        else {
-            return Ok(None);
-        };
-        let (owner, _) = self.attachment_owner(plugin, permission)?;
-        if row.file.as_ref().map(|f| &f.owner) != Some(&owner) {
-            return Err(CallError::new(
-                CallError::CAPABILITY_DENIED,
-                "获取请求不可用",
-            ));
-        }
-        Ok(Some(row.clone()))
-    }
 }
 
 impl Request {
@@ -160,22 +137,3 @@ impl std::fmt::Display for FileFailure {
     }
 }
 impl std::error::Error for FileFailure {}
-
-impl Transfer {
-    pub(in crate::live) fn pull_status(&self) -> String {
-        use TransferState::*;
-        let state = match self.status {
-            Requesting => "waiting",
-            Receiving if self.received == self.total => "verifying",
-            Receiving => "transferring",
-            Received => "completed",
-            Cancelling => "cancelling",
-            Cancelled => "cancelled",
-            Expired => "expired",
-            StorageFull | WriteDenied | StorageFailed => "storageFailed",
-            RequestFailed(issue) => return serde_json::json!({"state":issue}).to_string(),
-            _ => "failed",
-        };
-        serde_json::json!({"state":state,"received":self.received,"total":self.total}).to_string()
-    }
-}

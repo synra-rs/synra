@@ -15,6 +15,7 @@ impl Page {
         if let Some(view) = previous.filter(|old| **old == tree) {
             self.tree = Some(view.clone());
             return Ok(Frame {
+                file_action: None,
                 presentation: None,
                 sync: None,
                 revision: self.revision,
@@ -29,6 +30,7 @@ impl Page {
         self.revision = self.revision.checked_add(1).context("页面修订耗尽")?;
         self.tree = Some(view.clone());
         Ok(Frame {
+            file_action: None,
             presentation: None,
             sync: None,
             revision: self.revision,

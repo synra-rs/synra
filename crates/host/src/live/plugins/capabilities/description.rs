@@ -80,8 +80,14 @@ impl Capability {
                 "接收配对设备上同一插件发来的文件，普通来件需逐次确认",
                 "Receive files from the same plugin on a paired device with your approval",
             ),
+            CancelTransfer => lang.text("取消本插件自己的传输任务", "Cancel this plugin’s own transfers"),
+            ListFiles => lang.text("查看本插件保存的文件信息", "List this plugin’s saved files"),
+            ImportFile => lang.text("导入你选择的文件到本插件", "Import files you choose into this plugin"),
+            ExportFile => lang.text("将本插件的文件另存到你选择的位置", "Export private copies to a destination you choose"),
+            RevealFile => lang.text("在文件管理器中定位本插件的文件", "Locate private copies in the file manager"),
+            RemoveFile => lang.text("删除本插件保存的副本", "Delete this plugin’s private copies"),
             ReadTransfer => lang.text(
-                "读取本插件的发送进度和结果",
+                "读取本插件的传输进度和结果",
                 "Read progress and results of this plugin’s transfers",
             ),
             Emit => lang.text(

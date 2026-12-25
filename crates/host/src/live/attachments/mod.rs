@@ -49,6 +49,8 @@ impl Ledger {
 struct Job {
     id: TransferId,
     binding: Binding,
+    name: Arc<str>,
+    started_ms: i64,
     cancel: AtomicBool,
     progress: Mutex<TransferLifecycle>,
 }
@@ -66,7 +68,7 @@ impl Job {
         matches!(self.progress.lock().state(), TransferState::Finished { .. })
     }
 
-    fn status(&self) -> String {
+    fn task(&self) -> serde_json::Value {
         let life = self.progress.lock();
         let phase = match life.state() {
             TransferState::Finished { outcome, .. } => match outcome {
@@ -85,7 +87,11 @@ impl Job {
         let received = life.progress().bytes;
         let total = life.total().bytes;
         drop(life);
-        serde_json::json!({"state":phase, "acknowledged":received, "total":total}).to_string()
+        serde_json::json!({
+            "id":self.id, "state":phase,"acknowledged":received,"total":total,
+            "direction":"send", "peer":self.binding.peer, "name":&*self.name,
+            "startedMs":self.started_ms, "cancellable":matches!(phase,"queued"|"transferring")
+        })
     }
 }
 
@@ -117,36 +123,64 @@ impl State {
         ))
     }
 
-    fn owned_job(&self, plugin: &PluginId, id: TransferId, permission: &str) -> Reply<Arc<Job>> {
-        let (owner, _) = self.attachment_owner(plugin, permission)?;
+    fn owned_job(&self, owner: &PluginKey, id: TransferId) -> Reply<Arc<Job>> {
         self.attachments
             .lock()
             .jobs
             .iter()
-            .find(|job| job.id == id && job.binding.key == owner)
+            .find(|job| job.id == id && &job.binding.key == owner)
             .cloned()
             .ok_or_else(denied)
     }
 
+    pub(super) fn attachment_tasks(&self, plugin: &PluginId) -> Reply<String> {
+        let (owner, _) = self.attachment_owner(plugin, "file:transfer:read")?;
+        let mut jobs = self.incoming_tasks(&owner);
+        jobs.extend(self.imports.lock().tasks(&owner));
+        jobs.extend(
+            self.attachments
+                .lock()
+                .jobs
+                .iter()
+                .filter(|job| job.binding.key == owner)
+                .map(|job| job.task()),
+        );
+        jobs.sort_by_key(|job| std::cmp::Reverse(job["startedMs"].as_i64().unwrap_or_default()));
+        Ok(serde_json::Value::Array(jobs).to_string())
+    }
+
     pub(super) fn attachment_status(&self, plugin: &PluginId, id: TransferId) -> Reply<String> {
-        if let Some(row) = self.pull_row(plugin, id, "file:transfer:read")? {
-            return Ok(row.pull_status());
+        let (owner, _) = self.attachment_owner(plugin, "file:transfer:read")?;
+        if let Some(row) = self.incoming_task(&owner, id) {
+            return Ok(row.task().to_string());
         }
-        Ok(self.owned_job(plugin, id, "file:transfer:read")?.status())
+        if let Some(job) = self.imports.lock().find(&owner, id) {
+            return Ok(job.task().to_string());
+        }
+        Ok(self.owned_job(&owner, id)?.task().to_string())
     }
 
     pub(super) fn cancel_attachment(&self, plugin: &PluginId, id: TransferId) -> Reply<()> {
-        if let Some(row) = self.pull_row(plugin, id, "file:transfer:send")? {
-            return self
-                .transfers
-                .decide(crate::TransferAction::Cancel(row.id))
-                .map_err(|_| denied());
+        let (owner, _) = self.attachment_owner(plugin, "file:transfer:cancel")?;
+        if let Some(row) = self.incoming_task(&owner, id) {
+            let action = if row.status == crate::TransferState::Pending {
+                crate::TransferAction::Decline(row.id)
+            } else {
+                crate::TransferAction::Cancel(row.id)
+            };
+            return self.transfers.decide(action).map_err(|_| denied());
         }
-        let job = self.owned_job(plugin, id, "file:transfer:send")?;
-        if !job.done() {
-            job.cancel.store(true, Ordering::Release);
-            self.views.transfer(&job.binding.key);
+        if let Some(job) = self.imports.lock().find(&owner, id) {
+            job.cancel()?;
+            self.views.transfer(&owner);
+            return Ok(());
         }
+        let job = self.owned_job(&owner, id)?;
+        if job.done() {
+            return Err(denied());
+        }
+        job.cancel.store(true, Ordering::Release);
+        self.views.transfer(&job.binding.key);
         Ok(())
     }
 
@@ -196,6 +230,8 @@ impl State {
         let job = Arc::new(Job {
             id: TransferId::new(),
             binding: pick.binding,
+            name: pick.name.clone(),
+            started_ms: synra_store::sqlite::now_ms(),
             cancel: AtomicBool::new(false),
             progress: Mutex::new(TransferLifecycle::new(total)),
         });

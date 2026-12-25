@@ -31,7 +31,12 @@ fn directory(path: &Path, create: bool) -> io::Result<()> {
     Ok(())
 }
 
-fn folder(root: &Path, space: RequestId, id: RequestId, create: bool) -> io::Result<PathBuf> {
+pub(super) fn folder(
+    root: &Path,
+    space: RequestId,
+    id: RequestId,
+    create: bool,
+) -> io::Result<PathBuf> {
     let base = root.join("plugin-files");
     directory(&base, create)?;
     let private = base.join(space.to_string());
@@ -44,7 +49,7 @@ fn folder(root: &Path, space: RequestId, id: RequestId, create: bool) -> io::Res
     Ok(target)
 }
 
-fn erase(root: &Path, ticket: PendingFile) -> io::Result<()> {
+pub(super) fn erase(root: &Path, ticket: PendingFile) -> io::Result<()> {
     let dir = match folder(root, ticket.space(), ticket.id(), false) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         result => result?,
@@ -140,7 +145,7 @@ pub(super) struct Staged<'a> {
 }
 
 impl<'a> Staged<'a> {
-    fn reserve(
+    pub(super) fn reserve(
         host: &'a State,
         owner: &super::super::plugins::PluginKey,
         record: FileRecord,
@@ -168,19 +173,23 @@ impl<'a> Staged<'a> {
         })
     }
 
-    pub(super) fn publish(&mut self, id: RequestId) -> io::Result<PathBuf> {
+    pub(super) fn publish(&mut self, network_task: Option<RequestId>) -> io::Result<PathBuf> {
         let ticket = self.pending.ok_or(io::ErrorKind::InvalidInput)?;
         let metadata = self.path.symlink_metadata()?;
         if !metadata.is_file() || metadata.len() != self.size {
             return Err(io::ErrorKind::InvalidData.into());
         }
         let db = self.host.db.lock();
-        self.host.transfers.commit_file(id, || {
+        let commit = || {
             db.publish_file(self.scope, ticket).map_err(|e| match e {
                 FileError::Unavailable => io::Error::from(io::ErrorKind::Interrupted),
                 _ => io::Error::other(e),
             })
-        })?;
+        };
+        match network_task {
+            Some(id) => self.host.transfers.commit_file(id, commit)?,
+            None => commit()?,
+        }
         self.pending = None;
         Ok(self.path.clone())
     }

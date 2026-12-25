@@ -51,7 +51,9 @@ pub use profile::Profile;
 use projection::Hub;
 pub use projection::{Snapshot, Subscription};
 pub use sync::{PluginSyncPlan, SyncFailure};
-pub use transfers::{InstallReview, SavedFile, Transfer, TransferAction, TransferState};
+pub use transfers::{
+    ImportHandle, InstallReview, SavedFile, Transfer, TransferAction, TransferState,
+};
 use workers::Workers;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +105,7 @@ struct State {
     outgoing: Arc<plugins::Outgoing>,
     outbound_workers: Mutex<Workers>,
     attachments: Mutex<attachments::Ledger>,
+    imports: Mutex<transfers::Imports>,
     approval: approval::Desk,
     granted: async_channel::Sender<approval::Granted>,
     views: Arc<plugins::ViewSignals>,

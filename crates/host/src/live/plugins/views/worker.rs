@@ -197,29 +197,32 @@ impl Page {
                     },
                 )
             };
-            let (outcome, probe) = super::sync::capture(|| {
-                if let Some((target, handle)) = request {
-                    super::pull::press(
-                        &self.lease,
-                        &self.key,
-                        self.generation,
-                        target,
-                        handle,
-                        call,
-                    )
-                } else if press {
-                    super::input::press(
-                        &self.lease,
-                        &self.key,
-                        self.generation,
-                        self.id,
-                        *revision,
-                        call,
-                    )
-                } else {
-                    call()
-                }
-            });
+            let ((outcome, probe), file_action) =
+                super::platform_file::capture(press.then_some(&self.key), || {
+                    super::sync::capture(|| {
+                        if let Some((target, handle)) = request {
+                            super::pull::press(
+                                &self.lease,
+                                &self.key,
+                                self.generation,
+                                target,
+                                handle,
+                                call,
+                            )
+                        } else if press {
+                            super::input::press(
+                                &self.lease,
+                                &self.key,
+                                self.generation,
+                                self.id,
+                                *revision,
+                                call,
+                            )
+                        } else {
+                            call()
+                        }
+                    })
+                });
             drop(approved);
             // Supersede an earlier check even if the guest returns an invalid
             // effect. A new receipt only becomes usable after publication.
@@ -248,11 +251,12 @@ impl Page {
                     return Ok(frame);
                 }
             }
-            let frame = if effect == ViewEffect::Unchanged {
+            let mut frame = if effect == ViewEffect::Unchanged {
                 self.publish(tree)?
             } else {
                 self.read(manager, ViewCall::Read(self.id))?
             };
+            frame.file_action = file_action;
             if press && let Some(ticket) = probe {
                 self.probe = Some((self.generation, ticket));
             }

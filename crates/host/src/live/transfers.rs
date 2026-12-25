@@ -3,9 +3,14 @@
 mod alerts;
 pub(super) use alerts::Alerts;
 mod desk;
+mod imports;
+pub use imports::ImportHandle;
+pub(super) use imports::Imports;
+mod private;
 mod pull;
 mod receive;
 mod saved;
+mod tasks;
 mod vault;
 pub use saved::SavedFile;
 pub(super) use vault::recover_files;

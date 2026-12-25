@@ -49,6 +49,9 @@ impl State {
             let _ = file.refuse(now_ms());
             return;
         };
+        if let Some(owner) = &owner {
+            self.views.transfer(owner);
+        }
         let interactive = file.request().wait_for_approval.then_some(&mut file);
         let result = if self.transfers.wait(id, interactive) {
             Some(self.store(id, file, None))
@@ -189,7 +192,7 @@ impl State {
                 if self.stop.is_cancelled() {
                     return Err(std::io::ErrorKind::Interrupted.into());
                 }
-                staged.publish(id)
+                staged.publish(Some(id))
             },
         )?;
         Ok(path)

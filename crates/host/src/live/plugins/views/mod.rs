@@ -1,10 +1,14 @@
 //! The UI owns the lease. The worker owns the guest, the current tree and event ordering.
+mod activation;
 mod clipboard;
 pub(in crate::live::plugins) use clipboard::{access as clipboard_access, sent as clipboard_sent};
 mod file;
 mod input;
+mod platform_file;
 pub(super) use input::{Delivery, request as input_request};
 pub use input::{GestureConnection, GestureOffer, GesturePad};
+pub use platform_file::FileAction;
+pub(in crate::live) use platform_file::queue_file_action;
 pub(super) mod pull;
 mod signals;
 mod sync;
@@ -16,7 +20,7 @@ use anyhow::{Context, Result, ensure};
 use async_channel::{Sender, WeakSender};
 
 use super::{Command, Host, PluginKey};
-use crate::{Activation, ReadTicket, ViewSession, view::View};
+use crate::{ReadTicket, ViewSession, view::View};
 
 use crate::PluginSyncPlan;
 pub use file::{FileChoice, FileDialog, FileRequest};
@@ -30,6 +34,7 @@ pub(crate) use worker::Page;
 type Lease = Arc<Signal>;
 
 struct Frame {
+    file_action: Option<platform_file::Intent>,
     presentation: Option<crate::presentation::Presentation>,
     sync: Option<Box<PluginSyncPlan>>,
     revision: u64,
@@ -62,6 +67,7 @@ pub(crate) struct Request {
 
 /// One foreground surface. Dropping it immediately cancels queued work.
 pub struct PluginPage {
+    file_action: Option<platform_file::Intent>,
     changes: Option<PageChanges>,
     state: std::sync::Weak<super::State>,
     picking: Option<Arc<()>>,
@@ -88,6 +94,7 @@ impl Host {
         };
         let (lease, changes) = Signal::new();
         let mut page = PluginPage {
+            file_action: None,
             changes: Some(changes),
             state,
             picking: None,
@@ -120,58 +127,6 @@ impl PluginPage {
     /// Resume a deferred background update using the same bounded wakeup.
     pub fn request_refresh(&self) {
         self.lease.dirty();
-    }
-
-    /// Freeze the current controls before queueing. The worker looks up the binding again.
-    pub fn activate(
-        &mut self,
-        event: &Activation,
-    ) -> Result<impl Future<Output = PageUpdate> + use<>> {
-        ensure!(
-            matches!(
-                self.session()
-                    .and_then(ViewSession::view)
-                    .and_then(|v| v.component(event.node())),
-                Some(
-                    crate::view::Component::Button { .. }
-                        | crate::view::Component::RequestFile { .. }
-                )
-            ),
-            "此控件需要额外输入"
-        );
-        self.session.take_activation(event).context("按钮已失效")?;
-        self.submit(Operation::Activate {
-            revision: self.revision,
-            node: event.node(),
-            gesture: Gesture::Press,
-        })
-    }
-
-    /// A draft belongs to the editor until this explicit action consumes its publication.
-    pub fn submit_text(
-        &mut self,
-        event: &Activation,
-        text: String,
-    ) -> Result<impl Future<Output = PageUpdate> + use<>> {
-        let Some(crate::view::Component::EditText { max_bytes, .. }) = self
-            .session()
-            .and_then(|s| s.view())
-            .and_then(|v| v.component(event.node()))
-        else {
-            anyhow::bail!("输入控件已失效")
-        };
-        ensure!(
-            crate::view::valid_submission(&text, *max_bytes),
-            "请输入不超过 {max_bytes} 字节的单行文本"
-        );
-        self.session
-            .take_activation(event)
-            .context("输入控件已失效")?;
-        self.submit(Operation::Activate {
-            revision: self.revision,
-            node: event.node(),
-            gesture: Gesture::Submit(text),
-        })
     }
 
     /// Hiding a window drops presentation capabilities, not the running guest.
@@ -279,6 +234,7 @@ impl PluginPage {
         if let Some(presentation) = frame.presentation {
             self.session.presentation = presentation;
         }
+        self.file_action = frame.file_action;
         self.revision = frame.revision;
         Ok((true, plan))
     }

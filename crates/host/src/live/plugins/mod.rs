@@ -55,12 +55,13 @@ pub use catalog::{PackageReview, PluginCard, PluginKey, PluginLibrary};
 pub(super) use events::{Outgoing, send_events};
 pub use events::{SendDecision, SendReport};
 pub use publishers::{KeyDecision, SigningKey};
-pub(super) use views::PageApproval;
+pub use views::FileAction;
 pub(super) use views::ViewSignals;
 pub use views::{
     FileChoice, FileDialog, FileRequest, GestureConnection, GestureOffer, GesturePad, PageChanges,
     PageUpdate, PluginPage,
 };
+pub(super) use views::{PageApproval, queue_file_action};
 
 // Never derive the controller role from the package or a peer message.
 const HOST_KIND: &str = if cfg!(any(target_os = "android", target_os = "ios")) {

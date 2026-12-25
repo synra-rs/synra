@@ -31,8 +31,10 @@ pub use live::plugins::{
 pub use live::plugins::{CapabilityKind, GestureConnection, GestureOffer, GesturePad};
 #[cfg(feature = "registry")]
 pub use live::plugins::{Discovery, DownloadTicket, Listing};
-pub use live::plugins::{FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage};
-pub use live::{ActionPrompt, ActionReview, AppName, ApprovedFile, MAX_APPLICATIONS};
+pub use live::plugins::{
+    FileAction, FileChoice, FileDialog, FileRequest, PageChanges, PageUpdate, PluginPage,
+};
+pub use live::{ActionPrompt, ActionReview, AppName, ApprovedFile, ImportHandle, MAX_APPLICATIONS};
 pub use live::{
     DeviceChange, Host, HostConfig, InstallReview, Language, Locale, Network, PairingAction,
     PluginSyncPlan, Profile, Recovery, SavedFile, Snapshot, StartupPreferences, Subscription,

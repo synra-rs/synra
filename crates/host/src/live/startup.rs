@@ -99,6 +99,7 @@ impl Host {
             outgoing: Arc::default(),
             outbound_workers: Mutex::default(),
             attachments: Mutex::default(),
+            imports: Mutex::default(),
             approval: approval::Desk::new(network, &rows),
             granted,
             compiler: Mutex::default(),

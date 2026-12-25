@@ -185,6 +185,16 @@ impl Host for NativeAccess {
     fn transfer_selection(&self, plugin: &PluginId, limit: u32) -> Reply<RequestId> {
         self.state()?.queue_selected_file(plugin, limit)
     }
+    fn private_file(
+        &self,
+        plugin: &PluginId,
+        call: synra_plugin_host::host_calls::FileCall,
+    ) -> Reply<String> {
+        self.state()?.private_file(plugin, call)
+    }
+    fn transfer_list(&self, plugin: &PluginId) -> Reply<String> {
+        self.state()?.attachment_tasks(plugin)
+    }
     fn transfer_status(&self, plugin: &PluginId, id: TransferId) -> Reply<String> {
         self.state()?.attachment_status(plugin, id)
     }

@@ -12,7 +12,7 @@ use synra_protocol::{DeviceId, PluginId};
 use synra_store::sqlite::now_ms;
 
 impl State {
-    pub(in crate::live::plugins) fn mobile_input(&self) -> bool {
+    pub(in crate::live) fn mobile_input(&self) -> bool {
         #[cfg(any(test, feature = "test-peer"))]
         if let Some(sim) = &self.simulation {
             return sim.mobile();

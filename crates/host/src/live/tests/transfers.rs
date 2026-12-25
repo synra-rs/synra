@@ -12,6 +12,7 @@ mod alerts;
 mod routing;
 use routing::hosts;
 mod pressure;
+mod private;
 mod storage;
 
 fn progress_projection(before: &Snapshot) {
