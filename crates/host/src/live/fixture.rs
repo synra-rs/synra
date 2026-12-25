@@ -8,7 +8,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use synra_core::{PeerLink, dial_peer, reading_millis, send_file};
+use synra_core::{PeerLink, SendOptions, TransferSender, dial_peer, reading_millis, send_prepared};
 use synra_protocol::{DeviceId, TraceId};
 use synra_store::sqlite::now_ms;
 
@@ -120,16 +120,45 @@ impl Host {
         Ok(dial_peer(&config, flags, address, peer, reading_millis(now_ms()))?.into_link())
     }
 
+    pub(super) fn fixture_push(&self, peer: DeviceId) -> Result<PeerLink> {
+        let events = self
+            .running
+            .lock()
+            .as_ref()
+            .context("sender stopped")?
+            .state
+            .events
+            .clone();
+        self.fixture_link(peer)?
+            .open_file_push(&events)
+            .map_err(anyhow::Error::msg)
+    }
+
     pub fn send_loopback_fixture(&self, peer: DeviceId, path: &Path) -> Result<()> {
-        let mut link = self.fixture_link(peer)?;
-        send_file(
-            &mut link,
-            path,
-            4096,
+        let mut link = self.fixture_push(peer)?;
+        let mut sender = fixture_sender(path)?;
+        let options = SendOptions::new(
             TraceId::new(),
             now_ms(),
             Instant::now() + Duration::from_secs(12),
-        )?;
+        );
+        send_prepared(&mut link, &mut sender, options, || false, |_| {})?;
         Ok(())
     }
+}
+
+pub(super) fn fixture_sender(path: &Path) -> Result<TransferSender> {
+    let source = std::fs::File::open(path)?;
+    let size = source.metadata()?.len();
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .context("missing name")?;
+    Ok(TransferSender::from_selection(
+        source,
+        name,
+        size,
+        synra_protocol::PluginId::parse("@acme/files")?,
+        || false,
+    )?)
 }

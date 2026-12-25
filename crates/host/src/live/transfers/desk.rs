@@ -125,7 +125,7 @@ impl Desk {
         anyhow::ensure!(
             row.status == TransferState::Requesting
                 && row.peer == peer
-                && row.pull.is_some()
+                && row.requested_by().is_some()
                 && !entry.socket.is_cancelled()
         );
         if Instant::now() >= row.deadline {
@@ -178,14 +178,35 @@ impl Desk {
     }
 
     pub(in crate::live) fn interrupt(&self, peer: Option<DeviceId>) {
+        self.stop_matching(|row| peer.is_none_or(|peer| row.peer == peer));
+    }
+
+    pub(in crate::live) fn retire_stale(&self, catalog: &crate::PluginLibrary) {
+        self.stop_matching(|row| {
+            row.file.as_ref().is_some_and(|file| {
+                catalog
+                    .find_by_id(file.owner.id.as_str())
+                    .is_none_or(|card| !card.active || card.key != file.owner)
+            })
+        });
+    }
+
+    fn stop_matching(&self, matches: impl Fn(&Transfer) -> bool) {
+        let mut changed = false;
         for entry in &mut self.ledger.lock().active {
-            if peer.is_none_or(|peer| entry.row.peer == peer) && entry.row.status.active() {
+            if matches(&entry.row)
+                && entry.row.status.active()
+                && (entry.row.file.is_none() || !entry.approved)
+            {
+                changed = true;
                 entry.row.status = TransferState::Cancelling;
                 entry.socket.cancel();
             }
         }
-        self.changed.notify_all();
-        self.notify();
+        if changed {
+            self.changed.notify_all();
+            self.notify();
+        }
     }
 
     pub(in crate::live) fn installation(
@@ -207,6 +228,28 @@ impl Desk {
             .clone()
             .ok_or_else(|| anyhow::anyhow!("缺少插件信息"))?;
         Ok(Some((offer, entry.row.total)))
+    }
+
+    /// Serialize the last cancellation check and the visibility change.
+    /// The caller already holds the database lock, as in admission and unpair.
+    pub(super) fn commit_file(
+        &self,
+        id: RequestId,
+        publish: impl FnOnce() -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        let mut ledger = self.ledger.lock();
+        let entry = ledger
+            .active
+            .iter_mut()
+            .find(|entry| {
+                entry.row.id == id
+                    && entry.row.status == TransferState::Receiving
+                    && !entry.socket.is_cancelled()
+            })
+            .ok_or(std::io::ErrorKind::Interrupted)?;
+        publish()?;
+        entry.approved = true;
+        Ok(())
     }
 
     pub(super) fn progress(&self, id: RequestId, bytes: u64) {

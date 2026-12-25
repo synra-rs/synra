@@ -37,7 +37,7 @@ impl Alerts {
         if self.enabled
             && row.status == TransferState::Received
             && !row.is_plugin()
-            && row.pull.is_none()
+            && row.requested_by().is_none()
         {
             self.latest = Some(row.id);
         }

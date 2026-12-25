@@ -32,6 +32,7 @@ impl Host {
         let db_path = directory.join(DB_FILE_NAME);
         let mut db = SynraDb::open(&db_path)?;
         db.migrate()?;
+        transfers::recover_files(&db, &directory)?;
         let rows = db.config()?;
         let appearance = Arc::new(Appearance::load(&rows, startup));
         let alerts = transfers::Alerts::load(&rows);

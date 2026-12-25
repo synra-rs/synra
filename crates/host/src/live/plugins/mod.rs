@@ -256,6 +256,7 @@ fn publish(state: &State, snapshot: Result<PluginLibrary>) {
     let mut current = state.library.lock();
     snapshot.revision = current.revision + 1;
     *current = Arc::new(snapshot);
+    state.transfers.retire_stale(&current);
     state.approval.discard_if(|request| {
         current
             .find_by_id(request.plugin.id.as_str())

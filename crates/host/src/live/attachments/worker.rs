@@ -75,8 +75,9 @@ impl Job {
             stopped.get().is_some()
         };
         let size = self.progress.lock().total().bytes;
-        let mut sender = TransferSender::from_selection(file, name, size, cancelled)
-            .map_err(|_| stopped.get().unwrap_or(Failed(FileIo)))?;
+        let mut sender =
+            TransferSender::from_selection(file, name, size, binding.key.id.clone(), cancelled)
+                .map_err(|_| stopped.get().unwrap_or(Failed(FileIo)))?;
         check()?;
         let mut link = if let Some(link) = reply {
             if link.peer() != binding.peer {
@@ -95,6 +96,8 @@ impl Job {
             )
             .map_err(|_| Failed(Connection))?
             .into_link()
+            .open_file_push(&state.events)
+            .map_err(|_| Failed(Authorization))?
         };
         check()?;
         let mut options = SendOptions::new(

@@ -76,6 +76,10 @@ impl Capability {
                 "发送你为指定设备选择的文件，或取消本插件的发送",
                 "Send files you select for a device or cancel this plugin’s transfers",
             ),
+            ReceiveFile => lang.text(
+                "接收配对设备上同一插件发来的文件，普通来件需逐次确认",
+                "Receive files from the same plugin on a paired device with your approval",
+            ),
             ReadTransfer => lang.text(
                 "读取本插件的发送进度和结果",
                 "Read progress and results of this plugin’s transfers",

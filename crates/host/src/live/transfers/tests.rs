@@ -10,7 +10,7 @@ use super::{
 
 fn task() -> Transfer {
     Transfer {
-        pull: None,
+        file: None,
         deferred: false,
         review: None,
         finished: None,

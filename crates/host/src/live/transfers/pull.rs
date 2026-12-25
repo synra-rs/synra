@@ -1,4 +1,4 @@
-//! A pull lives in the same inbox as other files, but never enters its approval queue.
+//! One explicit pull can deliver one file into the initiating plugin's space.
 use super::{MAX_INCOMING, RequestId, State, Transfer, TransferId, TransferState, file_name};
 use crate::live::{
     attachments::{Binding, Recipient},
@@ -30,7 +30,9 @@ impl State {
         let denied = || CallError::new(CallError::CAPABILITY_DENIED, "请检查设备和文件传输授权");
         let busy = || CallError::new(CallError::QUOTA_EXCEEDED, "接收任务已达上限");
         let peer = event.target();
-        if self.attachment_owner(&key.id, "file:transfer:read")?.0 != key {
+        if self.attachment_owner(&key.id, "file:transfer:read")?.0 != key
+            || self.attachment_owner(&key.id, "file:transfer:receive")?.0 != key
+        {
             return Err(denied());
         }
         let (route, name) = Recipient::new(self, key.clone(), peer)
@@ -55,7 +57,7 @@ impl State {
             deadline: Instant::now() + Duration::from_secs(30),
             saved_path: None,
             bundle: None,
-            pull: Some(key),
+            file: Some(super::Delivery::new(key, true)),
             remote: TransferId::new(),
             deferred: false,
             review: None,
@@ -100,12 +102,12 @@ impl State {
         let rows = self.transfers.snapshot();
         let Some(row) = rows
             .iter()
-            .find(|row| row.pull.is_some() && row.id.as_uuid() == id.as_uuid())
+            .find(|row| row.requested_by().is_some() && row.id.as_uuid() == id.as_uuid())
         else {
             return Ok(None);
         };
         let (owner, _) = self.attachment_owner(plugin, permission)?;
-        if row.pull.as_ref() != Some(&owner) {
+        if row.file.as_ref().map(|f| &f.owner) != Some(&owner) {
             return Err(CallError::new(
                 CallError::CAPABILITY_DENIED,
                 "获取请求不可用",
@@ -129,14 +131,14 @@ impl Request {
         self.check(host)?;
         ensure!(file.peer() == self.route.peer && file.address() == self.route.address);
         let request = file.request();
-        let TransferMeta::Attachment {
+        let TransferMeta::PluginFile {
             file_name: name,
-            context_id: None,
-            ..
+            plugin_id,
         } = &request.meta
         else {
             anyhow::bail!("只能获取普通文件")
         };
+        ensure!(*plugin_id == self.route.key.id);
         host.transfers.bind_response(
             self.id,
             file.peer(),

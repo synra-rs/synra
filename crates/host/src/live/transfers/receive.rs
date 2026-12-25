@@ -33,7 +33,19 @@ pub(in crate::live) fn name(raw: &str) -> Option<Arc<str>> {
 
 impl State {
     pub(in crate::live) fn receive(&self, mut file: IncomingTransfer, socket: Cancellation) {
-        let Some(id) = self.admit(&file, socket) else {
+        let delivery = match &file.request().meta {
+            TransferMeta::PluginFile { plugin_id, .. } => match self.destination(plugin_id) {
+                Ok(target) => Some(target),
+                Err(reason) => {
+                    let _ = file.reject(reason, now_ms());
+                    return;
+                }
+            },
+            TransferMeta::PluginBundle { .. } => None,
+            _ => return,
+        };
+        let owner = delivery.as_ref().map(|d| d.owner.clone());
+        let Some(id) = self.admit(&file, socket, delivery) else {
             let _ = file.refuse(now_ms());
             return;
         };
@@ -46,6 +58,9 @@ impl State {
         };
         use crate::diagnostics::Event;
         if let Some(status) = self.transfers.finish(id, result) {
+            if let Some(owner) = owner {
+                self.views.transfer(&owner);
+            }
             self.journal.record(match status {
                 TransferState::Received => Event::Received,
                 TransferState::Declined | TransferState::Cancelled => Event::TransferStopped,
@@ -55,7 +70,12 @@ impl State {
         }
     }
 
-    fn admit(&self, file: &IncomingTransfer, socket: Cancellation) -> Option<RequestId> {
+    fn admit(
+        &self,
+        file: &IncomingTransfer,
+        socket: Cancellation,
+        delivery: Option<super::Delivery>,
+    ) -> Option<RequestId> {
         let peer = file.peer();
         // Same lock order as unpair. Either it sees this registration and
         // interrupts it, or our read already sees the revoked relationship.
@@ -67,7 +87,7 @@ impl State {
             return None;
         }
         let (file_name, bundle) = match &file.request().meta {
-            TransferMeta::Attachment { file_name, .. } => (name(file_name)?, None),
+            TransferMeta::PluginFile { file_name, .. } => (name(file_name)?, None),
             TransferMeta::PluginBundle { plugin_id, version } => {
                 if self.plugins_paused || db.active_plugin(plugin_id.as_str()).ok()?.is_some() {
                     return None;
@@ -85,7 +105,7 @@ impl State {
         };
         let id = RequestId::new();
         let transfer = Transfer {
-            pull: None,
+            file: delivery,
             deferred: false,
             review: None,
             finished: None,
@@ -103,6 +123,10 @@ impl State {
             saved_path: None,
             deadline: Instant::now() + OFFER_TIMEOUT,
         };
+        if let Some(file) = &transfer.file {
+            db.file_scope(file.owner.id.as_str(), file.owner.revision)
+                .ok()?;
+        }
         let registered = self.transfers.register(transfer, socket);
         drop(db);
         if self.stop.is_cancelled() {
@@ -121,69 +145,89 @@ impl State {
         if let Some(request) = pull {
             request.check(self)?;
         }
-        let attachment = matches!(&file.request().meta, TransferMeta::Attachment { .. });
-        let name = match &file.request().meta {
-            TransferMeta::Attachment { file_name, .. } => format!("file-{file_name}"),
-            TransferMeta::PluginBundle { .. } => "plugin.synra".to_owned(),
-            _ => anyhow::bail!("不支持的传输"),
-        };
-        // Each attempt gets a fresh directory. The file- prefix also prevents
-        // Windows device names from becoming special path components.
-        let (inbox, area) = match super::saved::stage(&self.directory) {
-            Ok(staging) => staging,
+        if matches!(file.request().meta, TransferMeta::PluginBundle { .. }) {
+            return self.receive_package(id, file);
+        }
+        let mut staged = match self.prepare_delivery(id, &file) {
+            Ok(staged) => staged,
             Err(error) => {
-                let _ = file.storage_unavailable(now_ms());
-                return Err(error.into());
+                use synra_protocol::session::TransferAbortReason;
+                use synra_store::sqlite::files::FileError;
+                let reason = match error.downcast_ref::<FileError>() {
+                    Some(FileError::Quota) => TransferAbortReason::FileQuota,
+                    Some(FileError::Unavailable) => TransferAbortReason::PluginDenied,
+                    _ => TransferAbortReason::IoError,
+                };
+                let _ = file.reject(reason, now_ms());
+                return Err(error);
             }
         };
-        let destination = area.path().join(&name);
+        let destination = staged.path.clone();
+        let owner = staged.owner.clone();
         let mut last = None;
-        let mut install_failed = false;
-        let saved = file.receive(
+        let path = file.receive(
             &destination,
             now_ms,
             |received| {
                 if last.is_none_or(|at: Instant| at.elapsed() >= REPORT_INTERVAL) {
                     self.transfers.progress(id, received);
-                    if let Some(request) = pull {
-                        if request.check(self).is_err() {
-                            request.stop.cancel();
-                        }
-                        self.views.transfer(&request.route.key);
+                    if let Some(request) = pull
+                        && request.check(self).is_err()
+                    {
+                        request.stop.cancel();
                     }
+                    self.views.transfer(&owner);
                     last = Some(Instant::now());
                 }
             },
-            |waiting| {
-                // Publish before the wire receipt. A failed rename drops only our staging area.
-                if attachment {
-                    if let Some(request) = pull {
-                        request
-                            .check(self)
-                            .map_err(|_| std::io::ErrorKind::Interrupted)?;
-                    }
-                    let folder = super::saved::folder(&inbox, id);
-                    std::fs::rename(area.path(), &folder)?;
-                    let _ = area.keep();
-                    Ok(folder.join(name))
-                } else {
-                    // Only a typed plugin offer accepted for installation can run.
-                    // Complete verification and activation before the success receipt.
-                    if let Err(error) = self.install_incoming(id, &destination, waiting) {
-                        self.transfers.installation_error(id);
-                        install_failed = true;
-                        return Err(if self.transfers.declined(id) {
-                            std::io::ErrorKind::Interrupted.into()
-                        } else {
-                            std::io::Error::other(error)
-                        });
-                    }
-                    Ok(area.keep().join(name))
+            |_| {
+                if let Some(request) = pull {
+                    request
+                        .check(self)
+                        .map_err(|_| std::io::ErrorKind::Interrupted)?;
                 }
+                if self.stop.is_cancelled() {
+                    return Err(std::io::ErrorKind::Interrupted.into());
+                }
+                staged.publish(id)
             },
-        );
-        anyhow::ensure!(!install_failed, "插件同步安装失败");
-        Ok(saved?)
+        )?;
+        Ok(path)
+    }
+
+    fn receive_package(
+        &self,
+        id: RequestId,
+        file: IncomingTransfer,
+    ) -> anyhow::Result<std::path::PathBuf> {
+        let area = match tempfile::Builder::new()
+            .prefix("install-")
+            .tempdir_in(&self.directory)
+        {
+            Ok(area) => area,
+            Err(error) => {
+                let _ = file.storage_unavailable(now_ms());
+                return Err(error.into());
+            }
+        };
+        let destination = area.path().join("plugin.synra");
+        let path = file.receive(
+            &destination,
+            now_ms,
+            |bytes| self.transfers.progress(id, bytes),
+            |waiting| {
+                if let Err(error) = self.install_incoming(id, &destination, waiting) {
+                    self.transfers.installation_error(id);
+                    return Err(if self.transfers.declined(id) {
+                        std::io::ErrorKind::Interrupted.into()
+                    } else {
+                        std::io::Error::other(error)
+                    });
+                }
+                Ok(area.keep().join("plugin.synra"))
+            },
+        )?;
+        Ok(path)
     }
 }
 
@@ -192,6 +236,12 @@ pub(super) fn failure(error: &anyhow::Error) -> TransferState {
     use std::io::{Error, ErrorKind};
     if let Some(issue) = error.downcast_ref::<super::pull::FileFailure>() {
         return TransferState::RequestFailed(issue.0);
+    }
+    if matches!(
+        error.downcast_ref::<synra_store::sqlite::files::FileError>(),
+        Some(synra_store::sqlite::files::FileError::Quota)
+    ) {
+        return TransferState::StorageFull;
     }
     let kind = match error.downcast_ref::<SessionError>() {
         Some(SessionError::Transfer(TransferError::Write { kind, .. })) => *kind,

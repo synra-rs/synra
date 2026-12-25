@@ -1,13 +1,16 @@
 use std::{fs, path::Path, thread, time::Instant};
 
-use synra_core::{PeerLink, TransferSender, propose, send_blocks};
+use synra_core::{PeerLink, propose, send_blocks};
 use synra_protocol::TraceId;
 use synra_store::sqlite::now_ms;
 
 use super::*;
 use crate::{RequestId, Transfer, TransferAction as Act, TransferState::*};
 
+use crate::live::fixture::fixture_sender;
 mod alerts;
+mod routing;
+use routing::hosts;
 mod pressure;
 mod storage;
 
@@ -49,11 +52,9 @@ fn files(inbox: &Path) -> Vec<Vec<u8>> {
     }
     fs::read_dir(inbox)
         .unwrap()
-        .map(|entry| {
-            let dir = entry.unwrap().path();
-            let path = fs::read_dir(dir).unwrap().next().unwrap().unwrap().path();
-            fs::read(path).unwrap()
-        })
+        .flat_map(|space| fs::read_dir(space.unwrap().path()).unwrap())
+        .flat_map(|entry| fs::read_dir(entry.unwrap().path()).unwrap())
+        .map(|entry| fs::read(entry.unwrap().path()).unwrap())
         .collect()
 }
 
@@ -70,7 +71,7 @@ fn unpaired_senders_cannot_offer_or_create_attachments() -> Result<()> {
             .is_err()
     );
     assert!(b.snapshot().transfers.is_empty());
-    assert!(!dir.path().join("B/inbox").exists());
+    assert!(!dir.path().join("B/plugin-files").exists());
     Ok(())
 }
 
@@ -78,7 +79,7 @@ fn unpaired_senders_cannot_offer_or_create_attachments() -> Result<()> {
 fn approval_is_single_use_and_only_verified_bytes_survive() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (a, b) = hosts(&dir)?;
-    let inbox = dir.path().join("receiver/inbox");
+    let inbox = dir.path().join("receiver/plugin-files");
     let file = dir.path().join("资料.txt");
     let data = vec![0x33; 81921];
     fs::write(&file, &data)?;
@@ -136,7 +137,7 @@ fn same_name_never_overwrites_and_restart_only_resets_the_history() -> Result<()
     b.shutdown(LIMIT)?;
     let restarted = Host::start(profile(&dir, "receiver"))?;
     assert!(restarted.snapshot().transfers.is_empty());
-    let mut stored = files(&dir.path().join("receiver/inbox"));
+    let mut stored = files(&dir.path().join("receiver/plugin-files"));
     stored.sort();
     assert_eq!(stored, [b"first".to_vec(), b"second".to_vec()]);
     Ok(())
@@ -149,13 +150,14 @@ fn corrupted_block_is_rejected_without_confirming_or_retaining_the_file() -> Res
     let before = b.snapshot();
     let file = dir.path().join("report.txt");
     fs::write(&file, b"original")?;
-    let mut link = a.fixture_link(b.snapshot().local_id)?;
-    let sender = TransferSender::open(&file, 512)?;
+    let mut link = a.fixture_push(b.snapshot().local_id)?;
+    let sender = fixture_sender(&file)?;
     let trace = TraceId::new();
     propose(&mut link, &sender, trace, now_ms())?;
     let task = pending(&b);
     b.transfer(Act::Accept(task.id))?;
 
+    link.receive()?; // approval
     // Correct length and index, wrong contents. The final digest must catch this.
     link.send_chunk(0, b"modified")?;
     let ack = link.receive()?;
@@ -172,17 +174,18 @@ fn corrupted_block_is_rejected_without_confirming_or_retaining_the_file() -> Res
     let failed = until(&b, task.id, Failed);
     assert!(!failed.has_new_receipt_since(&before));
     assert!(failed.transfers[0].saved_path.is_none());
-    assert!(files(&dir.path().join("receiver/inbox")).is_empty());
+    assert!(files(&dir.path().join("receiver/plugin-files")).is_empty());
     Ok(())
 }
 
 // Write real blocks, then deliberately withhold the final digest confirmation.
 fn unfinished(a: &Host, b: &Host, path: &Path) -> Result<(PeerLink, RequestId)> {
-    let mut link = a.fixture_link(b.snapshot().local_id)?;
-    let mut sender = TransferSender::open(path, 512)?;
+    let mut link = a.fixture_push(b.snapshot().local_id)?;
+    let mut sender = fixture_sender(path)?;
     propose(&mut link, &sender, TraceId::new(), now_ms())?;
     let task = pending(b);
     b.transfer(Act::Accept(task.id))?;
+    link.receive()?; // approval
     send_blocks(&mut link, &mut sender, Instant::now() + LIMIT)?;
     wait(b, |s| {
         s.transfers
@@ -196,7 +199,7 @@ fn unfinished(a: &Host, b: &Host, path: &Path) -> Result<(PeerLink, RequestId)> 
 fn cancellation_disconnect_and_revocation_remove_partial_files() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (a, b) = hosts(&dir)?;
-    let inbox = dir.path().join("receiver/inbox");
+    let inbox = dir.path().join("receiver/plugin-files");
     let file = dir.path().join("report.txt");
     fs::write(&file, vec![0x45; 4096])?;
     let (_socket, first) = unfinished(&a, &b, &file)?;
@@ -222,8 +225,8 @@ fn shutdown_interrupts_a_pending_decision_and_a_stalled_file() -> Result<()> {
     let file = dir.path().join("report.txt");
     fs::write(&file, vec![0x45; 4096])?;
     let (_socket, _) = unfinished(&a, &b, &file)?;
-    let mut link = a.fixture_link(b.snapshot().local_id)?;
-    let sender = TransferSender::open(&file, 512)?;
+    let mut link = a.fixture_push(b.snapshot().local_id)?;
+    let sender = fixture_sender(&file)?;
     propose(&mut link, &sender, TraceId::new(), now_ms())?;
     let _ = pending(&b);
     let subscriber = b.subscribe();
@@ -241,7 +244,7 @@ fn shutdown_interrupts_a_pending_decision_and_a_stalled_file() -> Result<()> {
     );
     assert!(final_state.nearby.is_empty());
     assert!(Arc::ptr_eq(&b.snapshot(), &final_state));
-    assert!(files(&dir.path().join("receiver/inbox")).is_empty());
+    assert!(files(&dir.path().join("receiver/plugin-files")).is_empty());
     Ok(())
 }
 

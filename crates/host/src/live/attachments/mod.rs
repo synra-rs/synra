@@ -73,6 +73,9 @@ impl Job {
                 TransferOutcome::Completed => "completed",
                 TransferOutcome::Unconfirmed => "unconfirmed",
                 TransferOutcome::Cancelled => "cancelled",
+                TransferOutcome::Failed(synra_core::transfer::TransferFailure::PeerAborted(
+                    reason,
+                )) => reason.as_str(),
                 TransferOutcome::Failed(_) => "failed",
             },
             _ if self.cancel.load(Ordering::Acquire) => "cancelling",

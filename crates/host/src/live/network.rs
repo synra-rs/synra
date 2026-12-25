@@ -123,6 +123,11 @@ pub(super) fn listen(state: &Arc<State>, mut incoming: Incoming) {
                     }
                 }
                 IncomingRequest::Input => {}
+                IncomingRequest::Push(channel) => {
+                    if let Ok(file) = channel.receive(&handler.events) {
+                        handler.receive(file, socket);
+                    }
+                }
                 IncomingRequest::Transfer(file) => handler.receive(*file, socket),
                 IncomingRequest::Pairing(PairingResult::Paired) => handler.report(Event::Paired),
                 IncomingRequest::Pairing(PairingResult::StoreFailed) => {

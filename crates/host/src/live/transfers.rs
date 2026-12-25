@@ -6,7 +6,9 @@ mod desk;
 mod pull;
 mod receive;
 mod saved;
+mod vault;
 pub use saved::SavedFile;
+pub(super) use vault::recover_files;
 #[cfg(test)]
 mod tests;
 
@@ -85,14 +87,39 @@ pub struct Transfer {
     pub saved_path: Option<Arc<Path>>,
     pub deadline: Instant,
     pub(super) bundle: Option<IncomingBundle>,
-    pull: Option<super::plugins::PluginKey>,
+    file: Option<Delivery>,
     remote: TransferId,
 }
 
+#[derive(Clone, Debug)]
+struct Delivery {
+    owner: super::plugins::PluginKey,
+    file_id: RequestId,
+    requested: bool,
+}
+
+impl Delivery {
+    fn new(owner: super::plugins::PluginKey, requested: bool) -> Self {
+        Self {
+            owner,
+            requested,
+            file_id: RequestId::new(),
+        }
+    }
+}
+
 impl Transfer {
+    /// Destination verified against the local installation, independent of the display name.
+    pub fn recipient(&self) -> Option<&PluginId> {
+        self.file.as_ref().map(|f| &f.owner.id)
+    }
+
     /// The initiating panel already shows this request's progress and outcome.
     pub fn requested_by(&self) -> Option<&PluginId> {
-        self.pull.as_ref().map(|key| &key.id)
+        self.file
+            .as_ref()
+            .filter(|f| f.requested)
+            .map(|f| &f.owner.id)
     }
 
     pub fn is_plugin(&self) -> bool {

@@ -63,15 +63,6 @@ fn inbox_path(directory: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
-pub(super) fn stage(directory: &Path) -> std::io::Result<(PathBuf, tempfile::TempDir)> {
-    let inbox = inbox_path(directory)?;
-    fs::create_dir_all(&inbox)?;
-    let area = tempfile::Builder::new()
-        .prefix("incoming-")
-        .tempdir_in(&inbox)?;
-    Ok((inbox, area))
-}
-
 impl Host {
     fn inbox_root(&self) -> Result<PathBuf> {
         let directory = self

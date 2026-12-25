@@ -10,8 +10,10 @@ fn stalled_subscriber_gets_authoritative_approval_and_revocation_state() -> Resu
     let package = plugin_fixture(dir.path(), "@acme/note", "1.0.0", &[])?;
     let fresh = install(&b, &package)?;
     b.manage_plugin(Consent(fresh.key, vec![]))?;
-    b.manage_plugin(Enable(card(&b, |p| p.approved).key))?;
-    let running = card(&b, |p| p.active);
+    b.manage_plugin(Enable(
+        card(&b, |p| p.key.id.as_str() == "@acme/note" && p.approved).key,
+    ))?;
+    let running = card(&b, |p| p.key.id.as_str() == "@acme/note" && p.active);
 
     let slow = b.subscribe();
     let before = slow.try_recv()?;
@@ -41,7 +43,13 @@ fn stalled_subscriber_gets_authoritative_approval_and_revocation_state() -> Resu
     let row = latest.transfers.iter().find(|r| r.id == id).unwrap();
     assert_eq!(row.status, Received);
     assert_eq!(row.received, row.total);
-    assert!(!latest.plugins.installed[0].approved);
+    assert!(
+        latest
+            .plugins
+            .installed
+            .iter()
+            .any(|p| p.key.id.as_str() == "@acme/note" && !p.approved)
+    );
     assert!(Arc::ptr_eq(&latest.plugins, &b.snapshot().plugins));
     assert!(b.transfer(Act::Accept(id)).is_err());
     Ok(())

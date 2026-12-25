@@ -5,10 +5,13 @@ fn pending() -> (Desk, Transfer, Cancellation) {
     let desk = Desk::new(async_channel::bounded(1).0, super::super::Alerts::load(&[]));
     let socket = Cancellation::new();
     let mut request = task();
-    request.pull = Some(PluginKey {
-        id: synra_protocol::PluginId::parse("@test/pull").unwrap(),
-        revision: 1,
-    });
+    request.file = Some(super::super::Delivery::new(
+        PluginKey {
+            id: synra_protocol::PluginId::parse("@test/pull").unwrap(),
+            revision: 1,
+        },
+        true,
+    ));
     request.status = Requesting;
     assert!(desk.register(request.clone(), socket.clone()));
     (desk, request, socket)
