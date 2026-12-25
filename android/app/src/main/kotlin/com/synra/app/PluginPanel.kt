@@ -1,6 +1,7 @@
 package com.synra.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -10,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.synra.app.bindings.validPluginText
 import com.synra.app.bindings.Control
 import com.synra.app.bindings.ControlKind
+import com.synra.app.bindings.ControlStyle
 import com.synra.app.bindings.PanelTree
 import com.synra.app.bindings.TouchOffer
 
@@ -19,7 +21,23 @@ internal fun PluginPanel(
     enabled: Boolean,
     send: (String, UInt, String?) -> Unit,
     offer: (String, UInt) -> TouchOffer?,
-) = key(tree.token) {
+) {
+    // Keep the viewport for this panel. Presses, editors and gesture offers
+    // must still belong to one exact publication.
+    val scroll = rememberScrollState()
+    key(tree.token) {
+        PanelContent(tree, enabled, send, offer, scroll)
+    }
+}
+
+@Composable
+private fun PanelContent(
+    tree: PanelTree,
+    enabled: Boolean,
+    send: (String, UInt, String?) -> Unit,
+    offer: (String, UInt) -> TouchOffer?,
+    scroll: ScrollState,
+) {
     val surface = remember { tree.nodes.singleOrNull { it.kind is ControlKind.GestureSurface } }
     var finished by remember { mutableStateOf(false) }
     // Keep session status and stop outside guest layout, including nested grids.
@@ -29,16 +47,16 @@ internal fun PluginPanel(
     if (request != null) {
         GestureArea(request) { finished = true }
     } else {
-        GuestControls(tree, enabled, send)
+        GuestControls(tree, enabled, send, scroll)
     }
 }
 
 @Composable
-private fun GuestControls(tree: PanelTree, enabled: Boolean, send: (String, UInt, String?) -> Unit) {
+private fun GuestControls(tree: PanelTree, enabled: Boolean, send: (String, UInt, String?) -> Unit, scroll: ScrollState) {
     val controls = remember(tree) { tree.nodes.associateBy { it.id } }
     Column(
         Modifier.fillMaxWidth().timeFirstDraw(tree.token)
-            .verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+            .verticalScroll(scroll).padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         RenderNode(tree.root, controls, enabled) { id, value -> send(tree.token, id, value) }
@@ -53,7 +71,19 @@ private fun RenderNode(
     submit: (UInt, String?) -> Unit,
 ) {
     val spacing = Arrangement.spacedBy(8.dp)
-    when (val node = controls.getValue(id).kind) {
+    val control = controls.getValue(id)
+    val style = control.style
+    val group = control.kind as? ControlKind.Column
+    if (group != null && style != null) {
+        val children = group.children.map(controls::getValue)
+        if (style == ControlStyle.Section) {
+            PluginSection(children) { RenderNode(it.id, controls, enabled, submit) }
+        } else {
+            PluginActionRow(style, children, enabled) { submit(it, null) }
+        }
+        return
+    }
+    when (val node = control.kind) {
         is ControlKind.Column -> Column(verticalArrangement = spacing) {
             node.children.forEach { child -> RenderNode(child, controls, enabled, submit) }
         }

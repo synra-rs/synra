@@ -4,6 +4,14 @@ use super::{peers::*, *};
 use std::{path::Path, time::Instant};
 
 fn check(a: &MobileHost, panel: &Panel, expected: &str) -> PanelTree {
+    assert!(
+        panel
+            .tree()
+            .unwrap()
+            .nodes
+            .iter()
+            .all(|node| node.style.is_none())
+    );
     let prior = a.host.plugin_events().unwrap().1.delivered;
     let token = panel.tree().unwrap().token;
     block_on(panel.dispatch(token, 120, None)).unwrap();

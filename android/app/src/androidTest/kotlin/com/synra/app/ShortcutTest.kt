@@ -59,8 +59,10 @@ class ShortcutTest : AppUiFixture() {
                 click(inbox)
                 node("刷新")
                 click("返回")
-                node("返回插件")
                 node(inbox)
+                runner.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                node("快捷操作")
+                node(home)
             }
         }
     }

@@ -147,7 +147,7 @@ Starter 在 Windows 上的选区共享需要在接收端单独授权 `platform:r
 { "headless": { "artifact": "plugin.wasm", "stateful": true }, "view": { "protocol": 1, "components": { "desktop": ["selectFile"], "mobile": ["selectFile"] }, "entry": "counter", "bindings": ["increment", "attach", "checkPeer", "syncPeer"] } }
 ```
 
-上面是清单的 `runtime` 字段。入口和本地事件名由插件声明。使用 `synra_plugin_sdk::export!(Guest, views)`，实现打开、读取、交互和关闭。无页面插件沿用 `export!(Guest)`，SDK 自动给出不可用的页面响应。只有交互可以调用产生外部效果的宿主能力，仍需相应权限。
+上面是清单的 `runtime` 字段。可在 `headless.hints` 中声明[分组、操作行和进度等布局提示](crates/host/VIEW-HINTS.md)。入口和本地事件名由插件声明。使用 `synra_plugin_sdk::export!(Guest, views)`，实现打开、读取、交互和关闭。无页面插件沿用 `export!(Guest)`，SDK 自动给出不可用的页面响应。只有交互可以调用产生外部效果的宿主能力，仍需相应权限。
 
 后台事件或动作执行后，宿主通知该插件的可见页面合并重读。撤权直接中断页面等待，重开后的页面忽略旧通知和点击。设备变更仍须声明事件并获得对应权限。发送进度只通知有 `file:transfer:read` 的当前发送插件。页面内容没变时保留原有控件。前台文件选择和确认优先，后台通知不会替用户操作。刷新出错时可手动重试。
 

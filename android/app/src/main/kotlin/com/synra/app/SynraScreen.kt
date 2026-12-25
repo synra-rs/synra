@@ -45,7 +45,11 @@ fun SynraScreen(
             files -> files = false
             pluginState.keys != null -> plugins.publishers.back()
             pluginState.audit != null -> plugins.audit.back()
-            pluginState.opened != null -> plugins.closePanel()
+            pluginState.opened != null -> {
+                val fromHome = plugins.openedFromHome
+                plugins.closePanel()
+                if (fromHome) navigate(Page.Home)
+            }
             else -> navigate(Page.Home)
         }
     }
@@ -78,8 +82,18 @@ fun SynraScreen(
                     if (allowed && home != null && !files) {
                         TransferBanner(home, inbox, pluginState.opened?.id)
                     }
-                    if (files || detail) {
-                        TextButton(::back) { Text(if (files) "返回" else "返回插件") }
+                    val panel = pluginState.opened?.let { key ->
+                        state.catalog?.installed?.find { it.key == key && it.active }
+                    }
+                    if (!files && panel?.inboxAction != null && allowed && home != null) {
+                        PluginHeader(
+                            panel, home.inbox.pendingFiles, pluginState.tree != null,
+                            !pluginState.busy && pluginState.offer == null &&
+                                state.catalog?.ready == true && !state.catalog.failed,
+                            plugins.openedFromHome, ::back,
+                        ) { files = true }
+                    } else if (files || detail) {
+                        TextButton(::back) { Text(if (files) "返回" else if (plugins.openedFromHome) "返回首页" else "返回插件") }
                     } else if (page != Page.Plugins && notice != null && allowed && home != null) {
                         SynraOutline({ navigate(Page.Plugins) }) { Text("插件 · $notice") }
                         Spacer(Modifier.height(8.dp))
@@ -101,16 +115,14 @@ fun SynraScreen(
                                     Overview(home, state, ::navigate, { files = true }) {
                                         HomeActions(state.catalog, pluginState, plugins::change) { plugin ->
                                             navigate(Page.Plugins)
-                                            plugins.open(plugin)
+                                            plugins.open(plugin, fromHome = true)
                                         }
                                     }
                                 }
                                 Page.Devices -> Devices(home, state, model)
                                 Page.Plugins -> {
                                     if (state.catalog == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                                    else PluginScreen(home, state.catalog, pluginState, external, plugins) {
-                                        files = true
-                                    }
+                                    else PluginScreen(home, state.catalog, pluginState, external, plugins)
                                 }
                                 Page.Settings -> Settings(home, appearance, changeTheme) { model.editName(home) }
                             }

@@ -1,7 +1,9 @@
 package com.synra.app
 
 import android.content.Intent
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import com.synra.app.bindings.ControlKind
@@ -61,18 +63,22 @@ internal fun SharedFileEntry(catalog: PluginCatalog, state: PluginState, model: 
         file == null -> "请先选择在线电脑，或等待当前传输完成。"
         else -> "系统分享 · 待发送 ${batch.entries.size} 个文件"
     }
-    Text(note)
-    if (ready && item != null && plugin == null && candidates.size > 1 && state.canManage) {
-        candidates.forEach { candidate ->
-            TextButton({ model.open(candidate) }) { Text("${candidate.title} · ${candidate.key.id}") }
-        }
-    }
-    Row {
-        if (item != null && panel != null && file != null) {
-            SynraButton({ model.sendShared(panel.token, file.id, item) }, enabled = !state.busy) {
-                Text("发送分享的文件")
+    SynraPanel(Modifier.fillMaxWidth().padding(vertical = 8.dp), raised = true) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionTitle(R.drawable.ic_folder, note)
+            if (ready && item != null && plugin == null && candidates.size > 1 && state.canManage) {
+                candidates.forEach { candidate ->
+                    TextButton({ model.open(candidate) }) { Text("${candidate.title} · ${candidate.key.id}") }
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (item != null && panel != null && file != null) {
+                    SynraButton({ model.sendShared(panel.token, file.id, item) }, enabled = !state.busy) {
+                        Text("发送分享的文件")
+                    }
+                }
+                TextButton(model.shared::dismiss, enabled = !state.busy) { Text("取消分享") }
             }
         }
-        TextButton(model.shared::dismiss, enabled = !state.busy) { Text("取消分享") }
     }
 }

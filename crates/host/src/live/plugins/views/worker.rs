@@ -105,7 +105,12 @@ impl Manager {
             dark: state.appearance.dark(),
         };
         match page.read(self, call) {
-            Ok(frame) => {
+            Ok(mut frame) => {
+                frame.presentation = manifest
+                    .runtime
+                    .headless
+                    .as_ref()
+                    .map(|r| crate::presentation::Presentation::parse(&r.hints));
                 self.pages.insert(id.clone(), page);
                 Ok(frame)
             }

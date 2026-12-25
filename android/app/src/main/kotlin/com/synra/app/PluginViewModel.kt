@@ -101,9 +101,13 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun open(plugin: Extension) {
+    var openedFromHome = false
+        private set
+
+    fun open(plugin: Extension, fromHome: Boolean = false) {
         if (!foreground || !state.value.canManage || page != null) return
         val session = PanelSession(viewModelScope, plugin.key, state, PanelClipboard(owner), ::closePanel)
+        openedFromHome = fromHome
         page = session
         session.open { owner.host().openPanel(plugin.key) }
     }
@@ -144,6 +148,7 @@ class PluginViewModel(app: Application) : AndroidViewModel(app) {
     fun closePanel(error: String? = null) {
         page?.dispose()
         page = null
+        openedFromHome = false
         state.value = PluginState(error = error)
     }
 

@@ -20,7 +20,6 @@ internal fun ColumnScope.PluginScreen(
     state: PluginState,
     external: ExternalBatch,
     model: PluginViewModel,
-    openInbox: () -> Unit = {},
 ) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importPackage(uri)
@@ -36,7 +35,13 @@ internal fun ColumnScope.PluginScreen(
     state.offer?.let { ConfirmSync(it, error, model::resolve) }
     SharedFileEntry(catalog, state, model)
     state.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-    if (state.busy && state.importPhase == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (state.opened != null) {
+        Box(Modifier.fillMaxWidth().height(4.dp)) {
+            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    } else if (state.busy && state.importPhase == null) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
     state.importPhase?.let { phase ->
         Text(phase.description, Modifier.padding(vertical = 8.dp))
         if (phase == PackagePhase.READING) {
@@ -72,15 +77,8 @@ internal fun ColumnScope.PluginScreen(
     if (state.opened != null) {
         val plugin = catalog.installed.find { it.key == state.opened && it.active }
         if (plugin != null) {
-            Text(plugin.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val action = plugin.inboxAction
-            if (action != null && state.tree != null && plugin.hasView && catalog.ready && !catalog.failed) {
-                val count = home.inbox.pendingFiles
-                TextButton(openInbox, enabled = !state.busy && state.offer == null) {
-                    ShortcutIconView(action.icon)
-                    Text(if (count == 0u) action.title else "${action.title} · $count 个待接收")
-                }
-            } else {
+            if (plugin.inboxAction == null) {
+                Text(plugin.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(plugin.key.id, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             state.tree?.let { PluginPanel(it, !state.busy && state.offer == null, model::submit, model::touchOffer) }

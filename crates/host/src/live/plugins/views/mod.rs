@@ -30,6 +30,7 @@ pub(crate) use worker::Page;
 type Lease = Arc<Signal>;
 
 struct Frame {
+    presentation: Option<crate::presentation::Presentation>,
     sync: Option<Box<PluginSyncPlan>>,
     revision: u64,
     view: Arc<View>,
@@ -275,6 +276,9 @@ impl PluginPage {
         self.session
             .publish_shared(ticket, Ok(frame.view))
             .map_err(|_| anyhow::anyhow!("页面响应已过期"))?;
+        if let Some(presentation) = frame.presentation {
+            self.session.presentation = presentation;
+        }
         self.revision = frame.revision;
         Ok((true, plan))
     }

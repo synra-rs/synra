@@ -9,7 +9,7 @@ use parking_lot::Mutex;
 use std::sync::Arc;
 use synra_host::{PageChanges, PageUpdate, PluginPage, RequestId};
 pub use touch::*;
-pub use tree::{Control, ControlKind, PanelTree};
+pub use tree::{Control, ControlKind, ControlStyle, PanelTree};
 
 struct Publication {
     page: PluginPage,

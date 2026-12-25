@@ -6,7 +6,7 @@ use crate::viewport;
 pub(crate) use editors::Editors;
 use gpui::{AnyElement, App, Div, Focusable, Window, div, prelude::*, px};
 use synra_host::view::{Component, View};
-use synra_host::{Activation, Language, ViewSession};
+use synra_host::{Activation, Language, ViewRole, ViewSession};
 use synra_ui::{Tone, column, palette::Palette, row};
 pub(crate) use updates::observe;
 
@@ -64,6 +64,38 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
         let lang = self.lang;
         let id = ("plugin-node", node);
         Some(match self.view.component(node)? {
+            Component::Column(children) if self.session.role(node) == Some(ViewRole::Section) => {
+                let (&heading, content) = children.split_first()?;
+                let Component::Text(title) = self.view.component(heading)? else {
+                    return None;
+                };
+                column()
+                    .id(id)
+                    .w_full()
+                    .gap(px(10.))
+                    .p(px(16.))
+                    .rounded(px(14.))
+                    .bg(gpui::rgb(ui.surface))
+                    .border_1()
+                    .border_color(gpui::rgb(ui.line))
+                    .child(
+                        ui.text(title.clone())
+                            .text_size(px(17.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD),
+                    )
+                    .children(content.iter().filter_map(|&child| {
+                        match self.view.component(child)? {
+                            Component::Status(label) => Some(
+                                ui.caption(label.clone())
+                                    .text_color(gpui::rgb(ui.primary))
+                                    .mt(px(4.))
+                                    .into_any_element(),
+                            ),
+                            _ => self.node(child, window, cx),
+                        }
+                    }))
+                    .into_any_element()
+            }
             Component::Column(children) => column()
                 .id(id)
                 .items_start()

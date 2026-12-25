@@ -41,6 +41,7 @@ enum State {
 pub struct ViewSession {
     state: State,
     snapshot: Option<Arc<View>>,
+    pub(crate) presentation: crate::presentation::Presentation,
 }
 
 impl ViewSession {
@@ -91,6 +92,10 @@ impl ViewSession {
         self.snapshot = Some(result.map_err(PublicationError::Invalid)?);
         self.state = State::Active(publication);
         Ok(())
+    }
+
+    pub fn role(&self, id: u32) -> Option<crate::ViewRole> {
+        self.presentation.role(self.view()?, id)
     }
 
     pub fn view(&self) -> Option<&View> {

@@ -1,7 +1,7 @@
 //! Transport the already validated tree once. Never expose bindings or file targets.
 use super::MobileError;
 use synra_host::{
-    PluginPage,
+    PluginPage, ViewRole, ViewSession,
     view::{Component, View},
 };
 
@@ -17,6 +17,36 @@ pub struct PanelTree {
 pub struct Control {
     pub id: u32,
     pub kind: ControlKind,
+    pub style: Option<ControlStyle>,
+}
+
+#[derive(uniffi::Enum)]
+pub enum ControlStyle {
+    Section,
+    Device,
+    Action,
+    Copy,
+    Paste,
+    Download,
+    Upload,
+    Feedback,
+    Progress { percent: u8 },
+}
+
+impl From<ViewRole> for ControlStyle {
+    fn from(role: ViewRole) -> Self {
+        match role {
+            ViewRole::Section => Self::Section,
+            ViewRole::Device => Self::Device,
+            ViewRole::Action => Self::Action,
+            ViewRole::Copy => Self::Copy,
+            ViewRole::Paste => Self::Paste,
+            ViewRole::Download => Self::Download,
+            ViewRole::Upload => Self::Upload,
+            ViewRole::Feedback => Self::Feedback,
+            ViewRole::Progress(percent) => Self::Progress { percent },
+        }
+    }
 }
 
 #[derive(uniffi::Enum)]
@@ -37,12 +67,10 @@ impl PanelTree {
         token: &str,
         sync_offer: Option<crate::SyncOffer>,
     ) -> Result<Self, MobileError> {
-        let view = page
-            .session()
-            .and_then(|s| s.view())
-            .ok_or(MobileError::Stale)?;
+        let session = page.session().ok_or(MobileError::Stale)?;
+        let view = session.view().ok_or(MobileError::Stale)?;
         let mut nodes = Vec::new();
-        visit(view, view.root(), &mut nodes)?;
+        visit(session, view, view.root(), &mut nodes)?;
         Ok(Self {
             token: token.to_owned(),
             root: view.root(),
@@ -52,7 +80,12 @@ impl PanelTree {
     }
 }
 
-fn visit(view: &View, id: u32, nodes: &mut Vec<Control>) -> Result<(), MobileError> {
+fn visit(
+    session: &ViewSession,
+    view: &View,
+    id: u32,
+    nodes: &mut Vec<Control>,
+) -> Result<(), MobileError> {
     let component = view.component(id).ok_or(MobileError::Page)?;
     let kind = match component {
         Component::Column(ids) => ControlKind::Column {
@@ -85,10 +118,14 @@ fn visit(view: &View, id: u32, nodes: &mut Vec<Control>) -> Result<(), MobileErr
         Component::SelectFile { .. } => ControlKind::File,
         Component::GestureSurface { limit, .. } => ControlKind::GestureSurface { limit: *limit },
     };
-    nodes.push(Control { id, kind });
+    nodes.push(Control {
+        id,
+        kind,
+        style: session.role(id).map(Into::into),
+    });
     if let Component::Column(children) | Component::Grid { children, .. } = component {
         for &child in children {
-            visit(view, child, nodes)?;
+            visit(session, view, child, nodes)?;
         }
     }
     Ok(())

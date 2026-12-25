@@ -140,6 +140,7 @@ fn accept_file(host: &MobileHost, name: &str, data: &[u8]) {
     assert!(reader.next_chunk().unwrap().is_empty());
 }
 
+mod layout;
 mod pull;
 
 fn run(panel: &Panel, node: u32, success: &str) {
@@ -211,20 +212,7 @@ fn synra_exchanges_text_and_files() {
     a.host.discover_local(&b.host).unwrap();
     let panel = block_on(a.open_panel(key)).unwrap();
     assert!(panel.attach_clipboard(Box::new(Phone(memory.clone()))));
-    let labels: Vec<_> = panel
-        .tree()
-        .unwrap()
-        .nodes
-        .into_iter()
-        .filter_map(|n| match n.kind {
-            ControlKind::Button {
-                label,
-                enabled: true,
-            } => Some(label),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(labels, ["复制电脑选中", "发送复制内容", "获取电脑选中文件"]);
+    layout::check(&panel.tree().unwrap(), Path::new(&path));
     run(&panel, 20, "已复制到手机");
     assert_eq!(memory.reads.load(Ordering::SeqCst), 0);
     run(&panel, 21, "已写入剪贴板并发送粘贴快捷键");
