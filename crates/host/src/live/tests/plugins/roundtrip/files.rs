@@ -9,7 +9,9 @@ fn invoke(host: &Host, key: &PluginKey, action: &str, id: impl ToString) -> Resu
 
 fn prepare_file(dir: &tempfile::TempDir) -> Result<(Host, Host, PluginKey, std::path::PathBuf)> {
     let (a, b) = hosts(dir)?;
-    let key = run(&a, install(&a, &prepare(dir.path())?)?, "none")?.key;
+    let package = prepare(dir.path())?;
+    let key = run(&a, install(&a, &package)?, "none")?.key;
+    run(&b, install(&b, &package)?, "none")?;
     let path = dir.path().join("给朋友的笔记.txt");
     fs::write(&path, "传输测试\n".repeat(80_000))?;
     Ok((a, b, key, path))
@@ -62,15 +64,20 @@ fn one_use_file_is_bound_to_its_plugin_and_peer_and_only_exposes_acknowledged_co
     assert_eq!(&*task.file_name, "给朋友的笔记.txt");
     assert_eq!(task.received, 0);
     let size = fs::metadata(&path)?.len();
-    assert_eq!(
-        invoke(&a, &key, "fileStatus", id)?,
-        json!({"state":"transferring","acknowledged":0,"total":size})
-    );
+    let sending = invoke(&a, &key, "fileStatus", id)?;
+    assert_eq!(sending["id"], id);
+    assert_eq!(sending["state"], "transferring");
+    assert_eq!(sending["acknowledged"], 0);
+    assert_eq!(sending["total"], size);
+    assert_eq!(sending["direction"], "send");
     b.transfer(TransferAction::Accept(task.id))?;
     wait(&b, |s| s.transfers[0].status == Received);
     state(&a).outbound_workers.lock().join(LIMIT)?;
-    let completed = json!({"state":"completed","acknowledged":size,"total":size});
-    assert_eq!(invoke(&a, &key, "fileStatus", id)?, completed);
+    let completed = invoke(&a, &key, "fileStatus", id)?;
+    assert_eq!(completed["state"], "completed");
+    assert_eq!(completed["acknowledged"], size);
+    assert_eq!(completed["total"], size);
+    assert_eq!(completed["cancellable"], false);
     let saved = b.snapshot().transfers[0].saved_path.clone().unwrap();
     assert_eq!(fs::read(saved)?, fs::read(path)?);
     invoke(&a, &key, "cancelFile", id)?;
@@ -92,7 +99,7 @@ fn guest_cancellation_dismisses_the_remote_prompt_without_a_file() -> Result<()>
     state(&a).outbound_workers.lock().join(LIMIT)?;
     wait(&b, |s| s.transfers[0].status == Cancelled);
     assert!(b.transfer(TransferAction::Accept(row.id)).is_err());
-    assert!(!dir.path().join("receiver/inbox").exists());
+    assert!(!dir.path().join("receiver/plugin-files").exists());
     let status = invoke(&a, &key, "fileStatus", &id)?;
     assert_eq!(status["state"], "cancelled");
     assert_eq!(status["acknowledged"], 0);
@@ -186,7 +193,7 @@ fn decline_does_not_create_a_file_and_an_empty_transfer_still_needs_consent() ->
     b.transfer(TransferAction::Decline(pending(&b).id))?;
     state(&a).outbound_workers.lock().join(LIMIT)?;
     assert_eq!(invoke(&a, &key, "fileStatus", id)?["state"], "cancelled");
-    assert!(!dir.path().join("receiver/inbox").exists());
+    assert!(!dir.path().join("receiver/plugin-files").exists());
     let id = submit(&a, &b, &key, &path)?;
     let offer = pending(&b);
     b.transfer(TransferAction::Accept(offer.id))?;
@@ -196,9 +203,9 @@ fn decline_does_not_create_a_file_and_an_empty_transfer_still_needs_consent() ->
             .iter()
             .any(|t| t.id == offer.id && t.status == Received)
     });
-    assert_eq!(
-        invoke(&a, &key, "fileStatus", id)?,
-        json!({"state":"completed","total":0,"acknowledged":0})
-    );
+    let done = invoke(&a, &key, "fileStatus", id)?;
+    assert_eq!(done["state"], "completed");
+    assert_eq!(done["acknowledged"], 0);
+    assert_eq!(done["total"], 0);
     Ok(())
 }

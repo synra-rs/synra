@@ -32,6 +32,18 @@
       "cap": "file:transfer:send"
     },
     {
+      "cap": "file:transfer:receive"
+    },
+    {
+      "cap": "file:transfer:cancel"
+    },
+    {
+      "cap": "file:private:list"
+    },
+    {
+      "cap": "file:private:remove"
+    },
+    {
       "cap": "file:transfer:read"
     },
     {

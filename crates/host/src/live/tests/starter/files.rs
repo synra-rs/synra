@@ -1,4 +1,4 @@
-//! Only the sender installs Starter. The destination is an empty host.
+//! Two Starter installations transfer files without any other plugin.
 mod receipts;
 
 use super::*;
@@ -61,10 +61,11 @@ fn offer(page: &mut PluginPage, receiver: &Host, path: &Path) -> Result<RequestI
 
 #[test]
 #[ignore = "requires scripts/starter.ps1"]
-fn sender_can_reopen_cancel_and_send_again_to_a_bare_host() -> Result<()> {
+fn sender_can_reopen_cancel_and_send_again_to_starter() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (a, b) = hosts(&dir)?;
     let key = start(&a, true)?;
+    let receiver = start(&b, true)?;
     discover(&a, &b)?;
     let file = dir.path().join("旅行清单.synra");
     fs::write(&file, "test only")?;
@@ -94,8 +95,15 @@ fn sender_can_reopen_cancel_and_send_again_to_a_bare_host() -> Result<()> {
     panel::result(&mut page, &changes, 88, "已送达")?;
     assert!(text(&page, 88).contains("9 / 9"));
     assert!(page.session().unwrap().activation(89).is_none());
-    let (saved, _) = b.open_saved_file(second)?;
-    assert_eq!(std::io::read_to_string(saved)?, "test only");
-    assert!(b.snapshot().plugins.installed.is_empty());
+    let saved = b
+        .snapshot()
+        .transfers
+        .iter()
+        .find(|file| file.id == second)
+        .unwrap()
+        .clone();
+    assert_eq!(saved.recipient(), Some(&receiver.id));
+    assert_eq!(fs::read_to_string(saved.saved_path.unwrap())?, "test only");
+    assert_eq!(b.snapshot().plugins.installed.len(), 1);
     Ok(())
 }

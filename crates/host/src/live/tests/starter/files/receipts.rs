@@ -106,6 +106,27 @@ async fn forward_replies(mut from: &Socket, mut to: &Socket, at: Pause) -> Resul
                 }
             }
             to.write_all(&FrameEncoder::encode_to_vec(&frame)?).await?;
+            if matches!(frame.body, FrameBody::Chunk(_)) {
+                // The file channel has completed pairing. Forward approval, then
+                // optionally the empty file's one block acknowledgement. Leave the
+                // next record unread to model a stalled connection.
+                let count = match at {
+                    Pause::FirstBlock => 1,
+                    Pause::Receipt => 2,
+                };
+                for _ in 0..count {
+                    let mut header = [0; 2];
+                    from.read_exact(&mut header).await?;
+                    let mut record = vec![0; usize::from(u16::from_be_bytes(header))];
+                    from.read_exact(&mut record).await?;
+                    to.write_all(&header).await?;
+                    to.write_all(&record).await?;
+                }
+                // Wait until the next record actually arrives before pausing.
+                let mut next = [0; 2];
+                from.read_exact(&mut next).await?;
+                return Ok(true);
+            }
         }
     }
 }
@@ -116,6 +137,7 @@ fn late_cancellation_cannot_promise_the_recipient_has_no_copy() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let (a, b) = hosts(&dir)?;
     let key = start(&a, true)?;
+    start(&b, true)?;
     let relay = pause(&a, &b, Pause::Receipt)?;
     let mut page = block_on(a.open_plugin_page(key.clone()))?;
     let changes = page.take_changes().unwrap();
@@ -126,11 +148,14 @@ fn late_cancellation_cannot_promise_the_recipient_has_no_copy() -> Result<()> {
     b.transfer(TransferAction::Accept(id))?;
     let socket = relay.join().unwrap()?;
     wait(&b, |s| s.transfers[0].status == TransferState::Received);
-    assert_eq!(b.open_saved_file(id)?.0.metadata()?.len(), 0);
+    assert_eq!(
+        fs::metadata(b.snapshot().transfers[0].saved_path.as_ref().unwrap())?.len(),
+        0
+    );
 
     press(&mut page, 89)?;
     panel::result(&mut page, &changes, 88, "未确认送达")?;
-    assert!(text(&page, 88).contains("收件箱"));
+    assert!(text(&page, 88).contains("我的文件"));
     assert!(page.session().unwrap().activation(89).is_none());
     drop(socket);
     drop(page);
@@ -201,6 +226,7 @@ fn a_new_endpoint_stops_a_partial_file_without_reusing_approval() -> Result<()> 
     let dir = tempfile::tempdir()?;
     let (a, b) = hosts(&dir)?;
     let key = start(&a, true)?;
+    start(&b, true)?;
     let relay = pause(&a, &b, Pause::FirstBlock)?;
     let mut page = block_on(a.open_plugin_page(key))?;
     let changes = page.take_changes().unwrap();
@@ -222,7 +248,7 @@ fn a_new_endpoint_stops_a_partial_file_without_reusing_approval() -> Result<()> 
     assert_eq!(stopped.transfers.len(), 1);
     assert!(stopped.transfers[0].received > 0);
     assert!(stopped.transfers[0].saved_path.is_none());
-    assert!(b.open_saved_file(id).is_err());
+    assert!(!dir.path().join("receiver/inbox").exists());
     assert!(b.transfer(TransferAction::Accept(id)).is_err());
     Ok(())
 }

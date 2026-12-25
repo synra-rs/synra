@@ -29,7 +29,9 @@ fn start_with(host: &Host, network: bool, actions: &[ReviewAction]) -> Result<Pl
         .capabilities
         .iter()
         .filter(|c| {
-            (network && !c.name.starts_with("platform:"))
+            (network
+                && !c.name.starts_with("platform:")
+                && c.kind != crate::CapabilityKind::Unavailable)
                 || actions.iter().any(|action| action.capability() == c.name)
         })
         .map(|c| c.name.clone())
