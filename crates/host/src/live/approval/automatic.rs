@@ -23,7 +23,7 @@ impl State {
         self.action_grant(plugin, revision, "platform:share-selection")
     }
 
-    fn action_grant(&self, plugin: &PluginId, revision: i64, name: &str) -> bool {
+    pub(super) fn action_grant(&self, plugin: &PluginId, revision: i64, name: &str) -> bool {
         self.db
             .lock()
             .plugin_ui_snapshot(plugin.as_str())

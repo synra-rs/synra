@@ -39,8 +39,8 @@ impl Window {
         Some((target, label))
     }
 
-    pub(super) fn executable(&self) -> Option<&str> {
-        std::path::Path::new(&self.image).file_name()?.to_str()
+    pub(super) fn image(&self) -> &str {
+        &self.image
     }
 
     pub(super) fn bind() -> Option<Self> {

@@ -18,6 +18,7 @@ pub const MAX_APPLICATIONS: usize = 32;
 pub struct AppName {
     pub id: RequestId,
     pub name: String,
+    pub file_manager: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -26,6 +27,9 @@ pub(super) struct Application {
     pub(super) id: RequestId,
     path: PathBuf,
     digest: [u8; 32],
+    // Selection access never grants discovery or launch permissions.
+    #[serde(default)]
+    file_manager: bool,
 }
 
 impl Application {
@@ -69,15 +73,18 @@ impl Catalog {
         let mut names = Vec::<AppName>::new();
         for app in &entries {
             if !executable::valid_path(&app.path)
-                || names
-                    .iter()
-                    .any(|entry| entry.id == app.id || entry.name.eq_ignore_ascii_case(app.name()))
+                || names.iter().any(|entry| {
+                    entry.id == app.id
+                        || (entry.file_manager == app.file_manager
+                            && entry.name.eq_ignore_ascii_case(app.name()))
+                })
             {
                 return None;
             }
             names.push(AppName {
                 id: app.id,
                 name: app.name().to_owned(),
+                file_manager: app.file_manager,
             });
         }
         Some(Self {
@@ -90,14 +97,23 @@ impl Catalog {
         let id = argument.strip_prefix("synra-app://synra-app-")?;
         self.entries
             .iter()
-            .find(|app| app.id.to_string() == id)
+            .find(|app| !app.file_manager && app.id.to_string() == id)
             .cloned()
     }
 
     pub(super) fn labels(&self) -> impl Iterator<Item = String> + '_ {
         self.names
             .iter()
+            .filter(|app| !app.file_manager)
             .map(|app| format!("synra-app:synra-app-{}\t{}", app.id, app.name))
+    }
+
+    #[cfg(windows)]
+    pub(super) fn file_manager(&self, image: &str) -> Option<Application> {
+        self.entries
+            .iter()
+            .find(|app| app.file_manager && app.path().eq_ignore_ascii_case(image))
+            .cloned()
     }
 }
 
@@ -130,6 +146,15 @@ impl State {
 impl Host {
     /// Called by the local settings worker after a native file selection.
     pub fn register_application(&self, path: PathBuf) -> Result<()> {
+        self.register_program(path, false)
+    }
+
+    #[cfg(windows)]
+    pub fn register_file_manager(&self, path: PathBuf) -> Result<()> {
+        self.register_program(path, true)
+    }
+
+    fn register_program(&self, path: PathBuf, file_manager: bool) -> Result<()> {
         {
             let running = self.running.lock();
             running
@@ -147,6 +172,7 @@ impl Host {
             id: RequestId::new(),
             path,
             digest,
+            file_manager,
         });
         state.save_applications(entries)
     }

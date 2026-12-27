@@ -7,6 +7,7 @@ use synra_host::{MAX_APPLICATIONS, PointerPhase, RequestId};
 #[derive(Default)]
 pub(crate) struct Applications {
     pub candidate: Option<PathBuf>,
+    pub file_manager: bool,
     picker: Option<Task<()>>,
 }
 
@@ -28,7 +29,12 @@ impl Workspace {
             })
     }
 
-    pub(crate) fn pick_application(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn pick_application(
+        &mut self,
+        file_manager: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.can_edit_applications()
             || self.settings.applications.candidate.is_some()
             || self
@@ -40,6 +46,7 @@ impl Workspace {
             return;
         }
         let lang = crate::language::language(cx);
+        self.settings.applications.file_manager = file_manager;
         self.settings.error = None;
         self.focus_page(window, cx);
         let files = cx.prompt_for_paths(PathPromptOptions {
@@ -47,8 +54,12 @@ impl Workspace {
             directories: false,
             multiple: false,
             prompt: Some(
-                lang.text("选择本机应用 (.exe)", "Choose a local app (.exe)")
-                    .into(),
+                if file_manager {
+                    lang.text("选择文件管理器 (.exe)", "Choose a file manager (.exe)")
+                } else {
+                    lang.text("选择本机应用 (.exe)", "Choose a local app (.exe)")
+                }
+                .into(),
             ),
         });
         self.settings.applications.picker = Some(cx.spawn(async move |weak, cx| {
@@ -88,10 +99,18 @@ impl Workspace {
             return;
         };
         let path = path.to_owned();
+        let file_manager = self.settings.applications.file_manager;
         let slot = slot.clone();
         let lang = crate::language::language(cx);
         let job = cx.background_executor().spawn(async move {
-            slot.get().and_then(|host|host.register_application(path).ok())
+            slot.get()
+                .and_then(|host| {
+                    if file_manager {
+                        host.register_file_manager(path).ok()
+                    } else {
+                        host.register_application(path).ok()
+                    }
+                })
                 .ok_or_else(|| anyhow::anyhow!(lang.text(
                     "登记失败。请检查文件是否可读、名称是否重复，并选择固定磁盘上不超过 512 MiB 的 .exe。",
                     "Could not register. Choose a readable .exe on a fixed drive, up to 512 MiB, with a unique name."
@@ -106,16 +125,18 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_edit_applications()
-            || self.settings.applications.candidate.is_some()
-            || self
-                .live
-                .snapshot
-                .as_ref()
-                .is_none_or(|s| !s.applications.iter().any(|a| a.id == id))
-        {
+        if !self.can_edit_applications() || self.settings.applications.candidate.is_some() {
             return;
         }
+        let Some(entry) = self
+            .live
+            .snapshot
+            .as_ref()
+            .and_then(|s| s.applications.iter().find(|a| a.id == id))
+        else {
+            return;
+        };
+        self.settings.applications.file_manager = entry.file_manager;
         let Source::Live(_, slot) = &self.source else {
             return;
         };

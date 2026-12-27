@@ -1,5 +1,5 @@
 //! A direct request binds to the requesting peer and to one foreground
-//! Explorer window. No path, file name or bytes cross the Wasm boundary.
+//! file manager. No path, file name or bytes cross the Wasm boundary.
 use super::{CallError, Effect, Granted, Network, PluginKey, ReviewAction, State};
 use crate::live::attachments::Recipient;
 use std::{
@@ -10,13 +10,16 @@ use std::{
 use synra_core::listener::{FileIssue, MAX_REQUESTED_FILE};
 use synra_protocol::{PluginId, RequestId};
 
-type Read = Box<dyn FnOnce() -> Result<PathBuf, FileIssue> + Send>;
+#[cfg(windows)]
+mod windows;
+
+type Read = Box<dyn FnOnce(&Arc<State>, bool, Instant) -> Result<PathBuf, FileIssue> + Send>;
 pub(super) type Source = Arc<dyn Fn() -> Option<Read> + Send + Sync>;
 
 pub(super) fn source(_network: Network) -> Option<Source> {
     #[cfg(windows)]
     if _network != Network::Loopback {
-        return Some(Arc::new(explorer));
+        return Some(Arc::new(windows::capture));
     }
     None
 }
@@ -43,7 +46,9 @@ impl super::Host {
         );
         *state.approval.file_source.lock() = Some(Arc::new(move || {
             let read = provider.clone();
-            Some(Box::new(move || read().ok_or(FileIssue::NoSelection)))
+            Some(Box::new(move |_, _, _| {
+                read().ok_or(FileIssue::NoSelection)
+            }))
         }));
         Ok(())
     }
@@ -78,13 +83,17 @@ impl State {
             .clone()
             .ok_or_else(denied)?;
         let read = source();
+        let copy = self.action_grant(plugin, ticket.revision(), "platform:simulate-keys");
         let state = Arc::downgrade(self);
         let sender = plugin.clone();
         let deadline = Instant::now() + Duration::from_secs(2);
         let effect = Effect::Apply(Box::new(move |_| {
+            let Some(host) = state.upgrade() else {
+                return false;
+            };
             let selection = read
                 .ok_or(FileIssue::NoSelection)
-                .and_then(|read| read())
+                .and_then(|read| read(&host, copy, deadline))
                 .and_then(validate);
             let path = match selection {
                 Ok(path) => path,
@@ -96,9 +105,6 @@ impl State {
             if Instant::now() >= deadline {
                 return false;
             }
-            let Some(host) = state.upgrade() else {
-                return false;
-            };
             let Ok(file) = recipient.choose(&path).and_then(|s| s.approve()) else {
                 link.decline_file(FileIssue::Unreadable);
                 return false;
@@ -130,48 +136,4 @@ fn validate(path: PathBuf) -> Result<PathBuf, FileIssue> {
         return Err(FileIssue::TooLarge);
     }
     Ok(path)
-}
-
-#[cfg(windows)]
-fn explorer() -> Option<Read> {
-    use super::{foreground::Window, fresh};
-    use clipboard_win::{formats, raw};
-    use std::path::{Component, Prefix};
-    use uiautomation::UIAutomation;
-    use winsafe::{self as w, co};
-    let (target, _) = Window::capture()?;
-    if !target.executable()?.eq_ignore_ascii_case("explorer.exe")
-        || target.window.GetClassName().ok()? != "CabinetWClass"
-    {
-        return None;
-    }
-    Some(Box::new(move || {
-        let _com =
-            w::CoInitializeEx(co::COINIT::MULTITHREADED).map_err(|_| FileIssue::Unreadable)?;
-        let client = UIAutomation::new_direct().map_err(|_| FileIssue::Unreadable)?;
-        let deadline = Instant::now() + Duration::from_secs(1);
-        fresh::read(&client, &target, deadline, || {
-            if raw::size(formats::CF_HDROP)?.get() > 65536 {
-                return None;
-            }
-            let mut files = Vec::new();
-            match raw::get_file_list_path(&mut files).ok()? {
-                0 => return None,
-                1 => {}
-                _ => return Some(Err(FileIssue::Multiple)),
-            }
-            let path = files.pop()?;
-            let Component::Prefix(prefix) = path.components().next()? else {
-                return None;
-            };
-            Some(
-                if path.is_absolute() && matches!(prefix.kind(), Prefix::Disk(_)) {
-                    Ok(path)
-                } else {
-                    Err(FileIssue::NotFile)
-                },
-            )
-        })
-        .unwrap_or(Err(FileIssue::NoSelection))
-    }))
 }

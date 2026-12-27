@@ -97,7 +97,7 @@ fn editor(client: &UIAutomation, target: &Window) -> Option<String> {
     }
 }
 
-fn safe_element(element: &uiautomation::UIElement, pid: u32) -> bool {
+pub(super) fn safe_element(element: &uiautomation::UIElement, pid: u32) -> bool {
     element.get_process_id().ok() == Some(pid)
         && element.is_password().ok() == Some(false)
         && element.is_enabled().ok() == Some(true)

@@ -41,8 +41,8 @@ impl Capability {
                 "Paste received text into the foreground window without pressing Enter.",
             ),
             SendSelection => lang.text(
-                "允许已配对设备请求资源管理器中选中的单个文件，无需再次确认。连接未加密。",
-                "Send one selected Explorer file to a requesting paired device without further prompts. Connections are unencrypted.",
+                "允许已配对设备直接获取前台文件管理器中选中的一个文件，无需再次确认。已授权快捷键时，必要时会按 Ctrl+C 并替换剪贴板。仅在可信网络中使用。",
+                "Allow paired devices to get one selected file without confirmation. With shortcut permission, Ctrl+C may replace the clipboard. Use only on trusted networks.",
             ),
             ShareSelection => lang.text(
                 "允许已配对设备直接获取前台窗口选中的文字，无需逐次确认。连接未加密。",

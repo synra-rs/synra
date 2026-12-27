@@ -12,6 +12,7 @@ fn only_a_registered_identifier_can_select_the_local_program() -> Result<()> {
         id,
         path: path.clone(),
         digest,
+        file_manager: false,
     };
     assert!(Catalog::build(vec![app.clone(), app.clone()]).is_none());
     let entries = serde_json::to_string(&vec![app])?;
@@ -37,6 +38,42 @@ fn only_a_registered_identifier_can_select_the_local_program() -> Result<()> {
     );
     fs::write(path, b"MZ changed bytes")?;
     assert!(target.verified().is_none());
+    Ok(())
+}
+
+#[test]
+#[cfg(windows)]
+fn selection_authorization_is_separate_from_launch_and_bound_to_file() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("Files.exe");
+    fs::write(&path, b"MZ fixture")?;
+    let (_, digest) = executable::inspect(&path)?;
+    let id = RequestId::new();
+    let app = Application {
+        id,
+        path: path.clone(),
+        digest,
+        file_manager: true,
+    };
+    let rows = [ConfigRow {
+        key: KEY.into(),
+        value: serde_json::to_string(&[app])?,
+        updated_ms: 1,
+    }];
+    let catalog = Catalog::load(&rows);
+    assert_eq!(catalog.labels().count(), 0);
+    assert!(
+        catalog
+            .find(&format!("synra-app://synra-app-{id}"))
+            .is_none()
+    );
+    assert!(catalog.file_manager("Files.exe").is_none());
+    let entry = catalog
+        .file_manager(path.to_str().unwrap())
+        .context("manager")?;
+    assert!(entry.verified().is_some());
+    fs::write(&path, b"MZ changed")?;
+    assert!(entry.verified().is_none());
     Ok(())
 }
 
