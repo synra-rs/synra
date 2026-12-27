@@ -2,6 +2,60 @@ use super::*;
 use crate::diagnostics::Event;
 
 #[test]
+fn a_plugin_with_a_retired_action_can_be_removed_and_reinstalled() -> Result<()> {
+    use synra_store::{DB_FILE_NAME, SynraDb, sqlite::PluginVersionRecord};
+
+    let dir = tempfile::tempdir()?;
+    let config = profile(&dir, "retired-action");
+    let package = plugin_fixture(dir.path(), ID, "1.0.0", &[])?;
+    let host = Host::start(config.clone())?;
+    let first = install(&host, &package)?;
+    host.shutdown(LIMIT)?;
+
+    // Simulate upgrading the app with the previous manifest on disk and in SQLite.
+    let path = first.directory.join("manifest.json");
+    let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
+    old["contributes"] = serde_json::json!({"plugin.actions": [{
+        "id": "inbox", "title": "Files", "icon": "inbox",
+        "platforms": ["mobile"], "command": "host.openInbox"
+    }]});
+    let text = old.to_string();
+    fs::write(&path, &text)?;
+    let db = SynraDb::open(&config.directory.join(DB_FILE_NAME))?;
+    let active = db.active_plugin(ID)?.unwrap();
+    db.record_plugin_version(&PluginVersionRecord {
+        plugin_id: ID,
+        version: &active.version,
+        artifact: &active.artifact,
+        digest: &active.digest,
+        manifest: &text,
+        ..Default::default()
+    })?;
+    drop(db);
+
+    let host = Host::start(config.clone())?;
+    let failed = card(&host, |_| true);
+    assert!(failed.failure.as_deref().unwrap().contains("inbox"));
+    assert!(!failed.enabled && !failed.active);
+    host.manage_plugin(Remove(failed.key))?;
+    wait(&host, |s| s.plugins.installed.is_empty());
+    assert!(!first.directory.exists());
+    host.shutdown(LIMIT)?;
+
+    let restarted = Host::start(config)?;
+    assert!(
+        wait(&restarted, |s| s.plugins.ready)
+            .plugins
+            .installed
+            .is_empty()
+    );
+    let fresh = install(&restarted, &package)?;
+    assert!(fresh.failure.is_none() && !fresh.approved && !fresh.enabled);
+    restarted.shutdown(LIMIT)?;
+    Ok(())
+}
+
+#[test]
 fn interrupted_uninstall_restores_the_disabled_package_and_allows_retry() -> Result<()> {
     use crate::{Language, Locale};
     let dir = tempfile::tempdir()?;
