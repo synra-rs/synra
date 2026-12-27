@@ -14,12 +14,18 @@ if ($folder.Parent.FullName -ne $base -or $folder.Name -notmatch '^test-[0-9a-f]
 $setup = Join-Path $Session 'isolated.exe'
 $install = Join-Path $Session '临时 Synra'
 $app = Join-Path $install 'synra-desktop.exe'
+$old = "$app.old"
+$staged = "$app.new"
 $marker = Join-Path $install 'synra-install.ini'
 $remove = Join-Path $install 'Uninstall.exe'
 
 $logs = @{
     RedirectStandardOutput = Join-Path $Session 'child.out'
     RedirectStandardError = Join-Path $Session 'child.err'
+}
+$demoLogs = @{
+    RedirectStandardOutput = Join-Path $Session 'demo.out'
+    RedirectStandardError = Join-Path $Session 'demo.err'
 }
 
 function Invoke-SynraInstaller([string]$File, [string]$Arguments, [int]$Status) {
@@ -77,7 +83,7 @@ public static class SynraDemoWindow {
 }
 
 function Test-SynraWindow {
-    $child = Start-Process -FilePath $app -ArgumentList '--demo 8' -WindowStyle Hidden -PassThru @logs
+    $child = Start-Process -FilePath $app -ArgumentList '--demo 8' -WindowStyle Hidden -PassThru @demoLogs
     try {
         $timer = [Diagnostics.Stopwatch]::StartNew()
         do {
@@ -91,6 +97,8 @@ function Test-SynraWindow {
         }
         $children = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($child.Id)"
         if ($children.Name -match 'webview|webkit|cef|electron') { throw 'Unexpected browser process' }
+        Invoke-SynraInstaller $setup '/S' 1
+        Assert-SynraPayload
         if (![SynraDemoWindow]::Check($child.Id, $true) -or !$child.WaitForExit(12000) -or $child.ExitCode) {
             throw 'Demo failed to close'
         }
@@ -115,19 +123,74 @@ function Test-SynraMissingRuntime {
     }
 }
 
+function Assert-SynraPayload {
+    if ((Get-FileHash -LiteralPath $app).Hash -ne $Expected) { throw 'Wrong installed executable' }
+    if ((Test-Path -LiteralPath $old) -or (Test-Path -LiteralPath $staged)) { throw 'Unexpected pending update' }
+}
+
+function Test-SynraInstallRecovery {
+    # A previous update replaced the executable but could not delete the backup.
+    [IO.File]::WriteAllText($old, 'previous version')
+    $lock = [IO.File]::OpenRead($old)
+    try {
+        Invoke-SynraInstaller $setup '/S' 1
+        if ((Get-FileHash -LiteralPath $app).Hash -ne $Expected) { throw 'Changed a busy installation' }
+    } finally {
+        $lock.Dispose()
+    }
+    Invoke-SynraInstaller $setup '/S' 0
+    Assert-SynraPayload
+
+    # Interrupted between renames. Force a rollback after recovery by locking
+    # the uninstaller. The previous version must survive the failed attempt.
+    Move-Item -LiteralPath $app -Destination $old
+    [IO.File]::WriteAllText($staged, 'partial download')
+    $lock = [IO.File]::OpenRead($remove)
+    try {
+        Invoke-SynraInstaller $setup '/S' 1
+    } finally {
+        $lock.Dispose()
+    }
+    Assert-SynraPayload
+
+    # Never mistake an active installer's .new file for stale state.
+    [IO.File]::WriteAllText($staged, 'in progress')
+    $mutex = [Threading.Mutex]::new($false, 'Local\Synra.Native.Desktop.IsolatedSetup')
+    try {
+        Invoke-SynraInstaller $setup '/S' 1
+        if ([IO.File]::ReadAllText($staged) -ne 'in progress') { throw 'Concurrent installer interfered' }
+    } finally {
+        $mutex.Dispose()
+    }
+    Invoke-SynraInstaller $setup '/S' 0
+    Assert-SynraPayload
+
+    # First installation was interrupted after writing its ID and part of the payload.
+    Remove-Item -LiteralPath $app, $remove
+    [IO.File]::WriteAllText($marker, "[app]`r`nid=Synra.Native.Desktop`r`n")
+    [IO.File]::WriteAllText($staged, 'incomplete')
+    Invoke-SynraInstaller $setup '/S' 0
+    Assert-SynraPayload
+    'OK: active app, busy backup, interrupted install and update, rollback and concurrent install'
+}
+
 if (Test-Path -LiteralPath $install) { throw 'Expected an empty test session' }
 Test-SynraMissingRuntime
 if (Test-Path -LiteralPath $install) { throw 'Runtime check created an installation' }
 Invoke-SynraInstaller $setup '/S' 0
 if ((Get-FileHash -LiteralPath $app).Hash -ne $Expected) { throw 'Wrong installed executable' }
 Test-SynraWindow
+Test-SynraInstallRecovery
 
 $sentinel = Join-Path $install '保留我的文件.txt'
 Set-Content -LiteralPath $sentinel -Value 'preserve'
 $identity = [IO.File]::ReadAllBytes($marker)
 [IO.File]::WriteAllText($marker, '[other]')
+[IO.File]::WriteAllText($old, 'foreign backup')
 Invoke-SynraInstaller $setup '/S' 1
 if ([IO.File]::ReadAllText($marker) -ne '[other]') { throw 'Overwrote a foreign installation' }
+if ([IO.File]::ReadAllText($old) -ne 'foreign backup') { throw 'Removed a foreign backup' }
+Remove-Item -LiteralPath $old
 [IO.File]::WriteAllBytes($marker, $identity)
 
 # Replace a simulated older payload and verify failure leaves it untouched.
@@ -144,12 +207,15 @@ if ([IO.File]::ReadAllText($app) -ne 'old payload') { throw 'Locked update damag
 Invoke-SynraInstaller $setup '/S' 0
 if ((Get-FileHash -LiteralPath $app).Hash -ne $Expected) { throw 'Update did not restore payload' }
 
+[IO.File]::WriteAllText($old, 'backup')
+[IO.File]::WriteAllText($staged, 'partial')
 Invoke-SynraInstaller $remove "/S _?=$install" 0
+if ((Test-Path -LiteralPath $old) -or (Test-Path -LiteralPath $staged)) { throw 'Stale files after uninstall' }
 if ((Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $marker)) { throw 'Incomplete uninstall' }
 if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -ne 'preserve') { throw 'Lost unknown file' }
 "OK: isolated install, foreign owner, locked update, replacement, login and URL ownership fixtures and uninstall"
 # _?= keeps the running uninstaller on disk. Clean only the known fixtures.
-foreach ($file in $remove, $sentinel, $setup, $logs.RedirectStandardOutput, $logs.RedirectStandardError) {
+foreach ($file in @($remove, $sentinel, $setup) + $logs.Values + $demoLogs.Values) {
     if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }
 }
 [IO.Directory]::Delete($install)

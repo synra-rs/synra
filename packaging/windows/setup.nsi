@@ -40,6 +40,7 @@ UninstPage instfiles
 
 !include "login.nsh"
 !include "link.nsh"
+!include "recovery.nsh"
 
 !macro RequireLibrary dll message
     !ifdef TEST_DIR
@@ -82,13 +83,22 @@ Section "Synra"
     !ifdef NEED_ICU
         !insertmacro RequireLibrary "icuuc.dll" "未找到 Windows 系统组件 icuuc.dll。请更新或修复 Windows，再重试安装 Synra。"
     !endif
+    !insertmacro LockSetup
     IfFileExists "$INSTDIR\*.*" 0 fresh
     !insertmacro CheckOwner
+    !insertmacro RecoverInstall
+    Goto stage
     fresh:
-    SetOutPath "$INSTDIR"
-    IfFileExists "$INSTDIR\synra-desktop.exe.new" conflict
-    IfFileExists "$INSTDIR\synra-desktop.exe.old" conflict
+    ; Establish ownership before extraction so even a first install can resume.
     ClearErrors
+    CreateDirectory "$INSTDIR"
+    IfErrors failed
+    WriteINIStr "$INSTDIR\synra-install.ini" "app" "id" "${ID}"
+    IfErrors failed
+    stage:
+    ClearErrors
+    SetOutPath "$INSTDIR"
+    IfErrors failed
     File /oname=synra-desktop.exe.new "${PAYLOAD}"
     IfErrors failed
     IfFileExists "$INSTDIR\synra-desktop.exe" 0 replace
@@ -102,7 +112,7 @@ Section "Synra"
     WriteINIStr "$INSTDIR\synra-install.ini" "app" "id" "${ID}"
     WriteINIStr "$INSTDIR\synra-install.ini" "app" "version" "${VERSION}"
     IfErrors rollback
-    Delete "$INSTDIR\synra-desktop.exe.old"
+    !insertmacro RemoveStaged "synra-desktop.exe.old"
     !ifndef TEST_DIR
         Call RegisterLink
         Call RegisterShell
@@ -115,8 +125,6 @@ Section "Synra"
     failed:
     Delete "$INSTDIR\synra-desktop.exe.new"
     !insertmacro Fail "Unable to update Synra. Close the application and retry."
-    conflict:
-    !insertmacro Fail "An interrupted installation needs attention. Check the installation folder."
     done:
 SectionEnd
 
@@ -124,7 +132,9 @@ Section "Uninstall"
     ${If} $INSTDIR != "${HOME}"
         !insertmacro Fail "Unexpected installation folder."
     ${EndIf}
+    !insertmacro LockSetup
     !insertmacro CheckOwner
+    !insertmacro RecoverInstall
     ClearErrors
     Delete "$INSTDIR\synra-desktop.exe"
     IfFileExists "$INSTDIR\synra-desktop.exe" 0 removed
