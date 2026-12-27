@@ -57,7 +57,7 @@ impl CapabilityKind {
             Self::ControlPointer => state.pointer_receiver().is_some(),
             Self::OpenApplication => state.approval.available(ReviewAction::OpenApplication),
             Self::OpenUrl => state.approval.available(ReviewAction::OpenUrl),
-            Self::ReadClipboard => state.mobile_input(),
+            Self::ReadClipboard => state.mobile_input() || cfg!(windows),
             Self::PasteClipboard => {
                 !state.mobile_input()
                     && state.approval.available(ReviewAction::SimulateKeys)

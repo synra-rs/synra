@@ -23,7 +23,7 @@ internal fun transferSize(bytes: ULong) = when {
 internal val IncomingTransfer.summary get() = when (status) {
     TransferStatus.PENDING -> if (packageOffer) "待审核插件包" else "待接收"
     TransferStatus.REVIEWING -> "待确认安装"
-    TransferStatus.REQUEST_FAILED -> "未能获取文件，请检查电脑选区、插件和连接"
+    TransferStatus.REQUEST_FAILED -> "未能获取文件，请检查对方选择的文件、插件和连接"
     TransferStatus.REQUESTING -> "等待设备响应"
     TransferStatus.RECEIVING -> when {
         review != null -> "正在安装"

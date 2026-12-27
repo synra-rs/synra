@@ -172,6 +172,12 @@ impl State {
             .events
             .prepare_action(plugin, action)
             .map_err(|_| denied())?;
+        if action == ReviewAction::WriteClipboard
+            && let Some(written) =
+                self.write_clipboard_response(plugin, approval.peer(), approval.revision(), text)
+        {
+            return written.then(|| "null".to_owned()).ok_or_else(denied);
+        }
         if matches!(
             action,
             ReviewAction::WriteClipboard | ReviewAction::OpenUrl | ReviewAction::SimulateKeys

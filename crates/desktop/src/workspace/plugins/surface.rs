@@ -67,6 +67,8 @@ impl Workspace {
                 }
                 match result {
                     Ok(page) if page.session().is_some() => {
+                        #[cfg(windows)]
+                        page.attach_system_clipboard();
                         #[cfg(feature = "smoke")]
                         ticket.timeline.verified();
                         let source = this.source.clone();

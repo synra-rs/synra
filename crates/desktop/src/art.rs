@@ -66,7 +66,7 @@ fn phone(platform: &str) -> bool {
     )
 }
 
-fn hardware(ui: &Palette, platform: &str, large: bool) -> Div {
+pub(crate) fn hardware(ui: &Palette, platform: &str, large: bool) -> Div {
     let mobile = phone(platform);
     let s = if large { 4. } else { 1. };
     let ink = if large { ui.illustration } else { ui.lilac };

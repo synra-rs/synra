@@ -1,4 +1,5 @@
 //! Exercise GPUI's actual key-down/key-up pairing over successive validated trees.
+mod devices;
 mod navigation;
 
 use gpui::{

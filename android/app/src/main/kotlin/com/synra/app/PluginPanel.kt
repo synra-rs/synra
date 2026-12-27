@@ -70,7 +70,7 @@ private fun GuestControls(tree: PanelTree, enabled: Boolean, send: (String, UInt
             .verticalScroll(scroll).padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        RenderNode(tree.root, controls, enabled) { id, value -> send(tree.token, id, value) }
+        RenderNode(tree.root, controls, enabled, { id, value -> send(tree.token, id, value) })
     }
 }
 
@@ -80,6 +80,7 @@ private fun RenderNode(
     controls: Map<UInt, Control>,
     enabled: Boolean,
     submit: (UInt, String?) -> Unit,
+    inList: Boolean = false,
 ) {
     val spacing = Arrangement.spacedBy(8.dp)
     val control = controls.getValue(id)
@@ -87,19 +88,21 @@ private fun RenderNode(
     val group = control.kind as? ControlKind.Column
     if (group != null && style != null) {
         val children = group.children.map(controls::getValue)
+        val pair = if (style == ControlStyle.Device) devicePair(children, controls) else null
         when {
+            pair != null -> DeviceCards(pair, enabled) { submit(it, null) }
             style == ControlStyle.ItemList -> SynraPanel(Modifier.fillMaxWidth()) {
                 Column {
                     children.forEachIndexed { index, child ->
                         if (index > 0) HorizontalDivider()
-                        RenderNode(child.id, controls, enabled, submit)
+                        RenderNode(child.id, controls, enabled, submit, inList = true)
                     }
                 }
             }
             style == ControlStyle.Section && children.firstOrNull()?.kind is ControlKind.Text ->
                 PluginSection(children) { RenderNode(it.id, controls, enabled, submit) }
             style != ControlStyle.Menu && style != ControlStyle.Section && children.canRenderRow() ->
-                PluginActionRow(style, children, enabled) { submit(it, null) }
+                PluginActionRow(style, children, enabled, inList && style.isTransferRow()) { submit(it, null) }
             else -> Column(verticalArrangement = spacing) {
                 children.forEach { RenderNode(it.id, controls, enabled, submit) }
             }

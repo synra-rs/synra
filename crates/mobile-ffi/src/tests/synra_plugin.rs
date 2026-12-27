@@ -40,7 +40,7 @@ fn verify_review_after_revocation(panel: &Panel, computer: &MobileHost, memory: 
     let stopped = card(computer, |p| !p.enabled);
     computer.manage(stopped.key, Consent { grants }).unwrap();
     card(computer, |p| p.active);
-    run(panel, 20, "请在电脑上确认分享");
+    run(panel, 20, "请在目标设备上确认");
     let snapshot = computer.host.snapshot();
     let prompt = snapshot.approval.as_ref().unwrap();
     assert_eq!(prompt.action, ReviewAction::ReadSelection);
@@ -63,8 +63,9 @@ fn synra_sync_accepts_after_user_review() {
     assert_eq!(mobile.home_action.unwrap().id, "transfer");
     assert_eq!(mobile.toolbar_action.unwrap().id, "files");
     let desktop = card(&computer, |p| p.active);
-    assert!(desktop.home_action.is_none() && desktop.toolbar_action.is_some());
-    assert!(desktop.home_position.is_none());
+    assert_eq!(desktop.home_action.unwrap().id, "transfer");
+    assert!(desktop.toolbar_action.is_some());
+    assert_eq!(desktop.home_position, Some(0));
 
     for selected in [false, true] {
         phone
@@ -151,10 +152,11 @@ fn accept_file(host: &MobileHost, name: &str, data: &[u8]) {
 }
 
 mod layout;
+mod peer_transfer;
 mod pull;
 
 fn run(panel: &Panel, node: u32, success: &str) {
-    let tree = panel.tree().unwrap();
+    let tree = layout::direction(panel, node != 21);
     let result = block_on(panel.dispatch(tree.token, node, None)).unwrap();
     wait_status(panel, result, success);
 }
@@ -223,7 +225,7 @@ fn synra_exchanges_text_and_files() {
     let panel = block_on(a.open_panel(key)).unwrap();
     assert!(panel.attach_clipboard(Box::new(Phone(memory.clone()))));
     layout::check(&panel.tree().unwrap());
-    run(&panel, 20, "已复制到手机");
+    run(&panel, 20, "已复制到本设备");
     assert_eq!(memory.reads.load(Ordering::SeqCst), 0);
     run(&panel, 21, "已写入剪贴板并发送粘贴快捷键");
     assert_eq!(memory.reads.load(Ordering::SeqCst), 1);
@@ -232,7 +234,7 @@ fn synra_exchanges_text_and_files() {
     b.host
         .record_action(ReviewAction::SimulateKeys, Arc::new(|_| false))
         .unwrap();
-    run(&panel, 21, "已写入剪贴板，未确认粘贴，请检查电脑");
+    run(&panel, 21, "已写入剪贴板，未确认粘贴，请检查目标设备");
     assert_eq!(
         *desktop.lock().unwrap(),
         [" 手机\ntext ", "Ctrl+V", " 手机\ntext "]
@@ -253,7 +255,7 @@ fn synra_exchanges_text_and_files() {
             Some("late text".into())
         }))
         .unwrap();
-    let before = panel.tree().unwrap();
+    let before = layout::direction(&panel, true);
     block_on(panel.dispatch(before.token, 20, None)).unwrap();
     start.recv_timeout(Duration::from_secs(5)).unwrap();
     panel.hide();
@@ -263,7 +265,7 @@ fn synra_exchanges_text_and_files() {
     assert_eq!(*memory.writes.lock().unwrap(), ["电脑选中\n第二行"]);
     pull::receive(&panel, &a);
     pull::fail_and_cancel(&panel, &a, &b, &dir);
-    let token = panel.tree().unwrap().token;
+    let token = layout::direction(&panel, false).token;
     let picker = panel.begin_file(token, 23).unwrap();
     panel
         .append_file(picker.token.clone(), b"phone sample".to_vec())

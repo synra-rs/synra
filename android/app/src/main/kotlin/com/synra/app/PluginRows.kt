@@ -29,6 +29,11 @@ private fun Control.label() = when (val item = kind) {
     else -> error("Unexpected row child")
 }
 
+internal fun ControlStyle.isTransferRow() = when (this) {
+    ControlStyle.Copy, ControlStyle.Paste, ControlStyle.Upload, ControlStyle.Download -> true
+    else -> false
+}
+
 @Composable
 internal fun PluginSection(children: List<Control>, content: @Composable (Control) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -69,6 +74,7 @@ internal fun PluginActionRow(
     style: ControlStyle,
     children: List<Control>,
     enabled: Boolean,
+    inList: Boolean = false,
     press: (UInt) -> Unit,
 ) {
     val main = children.first()
@@ -105,7 +111,8 @@ internal fun PluginActionRow(
                     tint = palette.onPrimaryContainer)
             }
             Column(Modifier.weight(1f).alpha(opacity), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(main.label(), style = MaterialTheme.typography.titleMedium)
+                val title = if (inList && main.kind == ControlKind.File) "发送文件" else main.label()
+                Text(title, style = MaterialTheme.typography.titleMedium)
                 if (extras.none { it.style is ControlStyle.Progress }) {
                     PluginDetail(detail)
                 } else {
@@ -115,7 +122,7 @@ internal fun PluginActionRow(
             }
             if (side != null) RowButton(side, enabled, press)
             else if (interactive) {
-                val arrow = when (style) {
+                val arrow = if (inList) R.drawable.ic_next else when (style) {
                     ControlStyle.Copy, ControlStyle.Download -> R.drawable.ic_down
                     ControlStyle.Paste -> R.drawable.ic_up
                     else -> R.drawable.ic_next

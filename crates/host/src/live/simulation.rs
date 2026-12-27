@@ -14,6 +14,7 @@ pub(super) type HeldEvent = (synra_core::plugin_events::DeviceEvent, String);
 #[derive(Default)]
 pub(super) struct Simulation {
     controller: AtomicBool,
+    pub(super) mobile_peer: Mutex<Option<String>>,
     keys: Mutex<Option<Vec<String>>>,
     #[cfg(test)]
     pub messages: Mutex<Option<Vec<Option<HeldEvent>>>>,
@@ -105,6 +106,13 @@ impl Host {
             .unwrap()
             .controller
             .store(enabled, Ordering::Release);
+        Ok(())
+    }
+
+    /// Model the other end of a mobile pairing in a desktop loopback test.
+    pub fn emulate_mobile_peer(&self, peer: crate::DeviceId) -> Result<()> {
+        let state = self.loopback_state()?;
+        *state.simulation.as_ref().unwrap().mobile_peer.lock() = Some(peer.to_string());
         Ok(())
     }
 

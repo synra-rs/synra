@@ -1,5 +1,5 @@
-//! A phone gesture can consume one read or authorize one response from the
-//! computer contacted by that press. Hidden and reopened pages lose the grant.
+//! A foreground gesture can consume one clipboard operation or authorize one
+//! response from the contacted peer. Hidden and reopened pages lose the grant.
 use super::{PluginPage, input};
 use crate::{DeviceId, ReviewAction, live::State};
 use parking_lot::Mutex;
@@ -22,6 +22,23 @@ pub(super) struct Bridge {
 }
 
 impl PluginPage {
+    #[cfg(windows)]
+    pub fn attach_system_clipboard(&self) {
+        self.attach_clipboard(
+            || {
+                use clipboard_win::{Clipboard, formats, raw};
+                let _lock = Clipboard::new_attempts(5).ok()?;
+                if raw::is_format_avail(formats::CF_HDROP)
+                    || raw::size(formats::CF_UNICODETEXT)?.get() > 4096
+                {
+                    return None;
+                }
+                clipboard_win::get(formats::Unicode).ok()
+            },
+            |text| clipboard_win::set_clipboard_string(&text).is_ok(),
+        );
+    }
+
     pub fn attach_clipboard(
         &self,
         read: impl Fn() -> Option<String> + Send + Sync + 'static,
@@ -100,33 +117,61 @@ pub(in crate::live::plugins) fn access(
     if !crate::live::approval::clipboard_text(text) {
         return Err(denied());
     }
+    // A local confirmation can accept incoming text without authorizing
+    // future writes from the sender. Never use this path on a background event.
+    if let Some(result) = input::with_press(id, |lease, generation| {
+        let adapter = lease.clipboard.adapter.get().ok_or_else(denied)?;
+        if !matches!(lease.clipboard.pending.lock().take(), Some(Gesture::Press))
+            || !lease.current(generation)
+        {
+            return Err(denied());
+        }
+        (adapter.write)(text.to_owned())
+            .then_some(None)
+            .ok_or_else(denied)
+    }) {
+        return result;
+    }
     let incoming = state
         .events
         .prepare_action(id, ReviewAction::WriteClipboard)
         .map_err(|_| denied())?;
-    let lease = state
-        .views
-        .lease(id, incoming.revision())
-        .ok_or_else(denied)?;
-    let adapter = lease.clipboard.adapter.get().ok_or_else(denied)?;
-    let mut pending = lease.clipboard.pending.lock();
-    let Some(Gesture::Awaiting {
-        peer,
-        generation,
-        start,
-    }) = pending.as_ref()
-    else {
-        return Err(denied());
-    };
-    if *peer != incoming.peer()
-        || start.elapsed() > Duration::from_secs(40)
-        || !lease.current(*generation)
-    {
-        return Err(denied());
-    }
-    pending.take();
-    drop(pending);
-    (adapter.write)(text.to_owned())
+    state
+        .write_clipboard_response(id, incoming.peer(), incoming.revision(), text)
+        .unwrap_or(false)
         .then_some(None)
         .ok_or_else(denied)
+}
+
+impl State {
+    // Return None for an unsolicited write, which on desktop still has to
+    // follow the ordinary remote action policy. A reply must never paste.
+    pub(in crate::live) fn write_clipboard_response(
+        &self,
+        id: &PluginId,
+        peer_id: DeviceId,
+        revision: i64,
+        text: &str,
+    ) -> Option<bool> {
+        let lease = self.views.lease(id, revision)?;
+        let adapter = lease.clipboard.adapter.get()?;
+        let mut pending = lease.clipboard.pending.lock();
+        let Some(Gesture::Awaiting {
+            peer,
+            generation,
+            start,
+        }) = pending.as_ref()
+        else {
+            return None;
+        };
+        if *peer != peer_id {
+            return None;
+        }
+        let valid = start.elapsed() <= Duration::from_secs(40)
+            && lease.current(*generation)
+            && crate::live::approval::clipboard_text(text);
+        pending.take();
+        drop(pending);
+        Some(valid && (adapter.write)(text.to_owned()))
+    }
 }

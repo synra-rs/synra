@@ -1,6 +1,8 @@
 //! Exhaustive mapping into the same controls used by the device screen.
 mod action;
+mod devices;
 mod editors;
+mod rows;
 mod updates;
 use crate::viewport;
 pub(crate) use editors::Editors;
@@ -63,6 +65,12 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
         let ui = self.ui;
         let lang = self.lang;
         let id = ("plugin-node", node);
+        if let Some(pair) = self.device_pair(node, window, cx) {
+            return Some(pair);
+        }
+        if let Some(list) = self.action_list(node, window, cx) {
+            return Some(list);
+        }
         Some(match self.view.component(node)? {
             Component::Navigation { .. } => return None,
             Component::Feedback(label) => ui

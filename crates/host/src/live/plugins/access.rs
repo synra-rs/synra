@@ -126,7 +126,19 @@ impl Host for NativeAccess {
 
     fn devices(&self, id: &PluginId) -> Reply<Vec<DeviceTarget>> {
         let state = self.state()?;
-        synra_core::plugin::device_targets(&state.db, Some(&state.kernel), id)
+        let targets = synra_core::plugin::device_targets(&state.db, Some(&state.kernel), id)?;
+        #[cfg(any(test, feature = "test-peer"))]
+        if let Some(sim) = &state.simulation {
+            let mut targets = targets;
+            let peer = sim.mobile_peer.lock().clone();
+            for target in &mut targets {
+                if peer.as_ref() == Some(&target.id) {
+                    target.platform = synra_plugin_api::DevicePlatform::Android;
+                }
+            }
+            return Ok(targets);
+        }
+        Ok(targets)
     }
 
     fn input_session(&self, id: &PluginId, request: &str) -> Reply<String> {
@@ -207,10 +219,8 @@ impl Host for NativeAccess {
         action: PlatformAction,
         argument: &str,
     ) -> Reply<Option<String>> {
-        if matches!(
-            action,
-            PlatformAction::ReadClipboard | PlatformAction::WriteClipboard
-        ) && self.state()?.mobile_input()
+        if action == PlatformAction::ReadClipboard
+            || (action == PlatformAction::WriteClipboard && self.state()?.mobile_input())
         {
             if !self.can(id, action.capability()) {
                 return Err(CallError::new(

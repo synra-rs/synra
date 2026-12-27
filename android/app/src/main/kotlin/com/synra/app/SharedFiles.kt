@@ -59,7 +59,7 @@ internal fun SharedFileEntry(catalog: PluginCatalog, state: PluginState, model: 
         !ready -> "等待插件就绪…"
         candidates.isEmpty() -> "请启用声明支持文件分享的插件，并允许发送文件。"
         plugin == null || state.opened != plugin.key -> "请打开要用来发送文件的插件。"
-        file == null -> "请先选择在线电脑，或等待当前传输完成。"
+        file == null -> "请选中在线设备并打开插件的发送入口，或等待当前传输完成。"
         else -> "系统分享 · 待发送 ${batch.entries.size} 个文件"
     }
     SynraPanel(Modifier.fillMaxWidth().padding(vertical = 8.dp), raised = true) {

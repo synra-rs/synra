@@ -1,0 +1,112 @@
+//! Present lists of typed actions with the same activation and focus rules as buttons.
+use super::{Component, Renderer, ViewRole};
+use gpui::{AnyElement, App, FontWeight, SharedString, Window, prelude::*, px, rgb};
+use synra_host::Activation;
+use synra_ui::{column, row};
+
+fn glyph(role: ViewRole) -> Option<&'static [u8]> {
+    Some(match role {
+        ViewRole::Copy => include_bytes!("../../assets/icons/copy.svg"),
+        ViewRole::Paste => include_bytes!("../../assets/icons/paste.svg"),
+        ViewRole::Upload => include_bytes!("../../assets/icons/file-up.svg"),
+        ViewRole::Download => include_bytes!("../../assets/icons/file-down.svg"),
+        _ => return None,
+    })
+}
+
+impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F> {
+    pub(super) fn action_list(&self, id: u32, window: &mut Window, cx: &App) -> Option<AnyElement> {
+        if self.session.role(id) != Some(ViewRole::ItemList) {
+            return None;
+        }
+        let Component::Group { children, .. } = self.view.component(id)? else {
+            return None;
+        };
+        // Check the whole shape before allocating per-control state. Mixed lists
+        // must fall back without rendering the first row twice.
+        let rows = children
+            .iter()
+            .map(|&child| {
+                let icon = glyph(self.session.role(child)?)?;
+                let Component::Group { children, .. } = self.view.component(child)? else {
+                    return None;
+                };
+                let &[main, detail, ref extra @ ..] = children.as_ref() else {
+                    return None;
+                };
+                let title: SharedString = match self.view.component(main)? {
+                    Component::Button { label, .. }
+                    | Component::RequestFile { label, .. }
+                    | Component::Text(label) => label.clone().into(),
+                    Component::SelectFile { .. } => self.lang.text("发送文件", "Send file").into(),
+                    _ => return None,
+                };
+                let (description, feedback) = match self.view.component(detail)? {
+                    Component::Text(value) => (value, false),
+                    Component::Feedback(value) => (value, true),
+                    _ => return None,
+                };
+                Some((main, title, description, feedback, icon, extra))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let ui = self.ui;
+        let mut list = column()
+            .id(("plugin-node", id))
+            .w_full()
+            .border_1()
+            .border_color(rgb(ui.line))
+            .rounded(px(16.))
+            .bg(rgb(ui.surface));
+        for (index, (main, title, detail, feedback, icon, extras)) in rows.into_iter().enumerate() {
+            let tile = row()
+                .size(px(42.))
+                .flex_none()
+                .justify_center()
+                .rounded(px(12.))
+                .bg(rgb(ui.selected))
+                .child(
+                    gpui::svg()
+                        .data(icon)
+                        .size(px(23.))
+                        .text_color(rgb(ui.lilac)),
+                );
+            let labels = column()
+                .min_w_0()
+                .flex_1()
+                .gap(px(3.))
+                .child(ui.text(title.clone()).font_weight(FontWeight::SEMIBOLD))
+                .child(
+                    ui.caption(detail.clone())
+                        .when(feedback, |el| el.text_color(rgb(ui.primary))),
+                );
+            let body = row()
+                .w_full()
+                .gap(px(14.))
+                .px(px(16.))
+                .py(px(13.))
+                .child(tile)
+                .child(labels)
+                .when(self.session.activation(main).is_some(), |el| {
+                    el.child(ui.caption("›").text_size(px(22.)))
+                });
+            let item = self.quiet_control(main, title, body, window, cx)?;
+            let mut cell = column()
+                .w_full()
+                .when(index > 0, |el| el.border_t_1().border_color(rgb(ui.line)))
+                .child(item);
+            if !extras.is_empty() {
+                cell = cell.child(
+                    column()
+                        .w_full()
+                        .px(px(16.))
+                        .pb(px(12.))
+                        .gap(px(8.))
+                        .items_start()
+                        .children(extras.iter().filter_map(|&id| self.node(id, window, cx))),
+                );
+            }
+            list = list.child(cell);
+        }
+        Some(list.into_any_element())
+    }
+}
