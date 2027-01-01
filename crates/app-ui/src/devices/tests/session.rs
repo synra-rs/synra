@@ -187,5 +187,10 @@ fn real_scan_pair_decline_stale_approval_and_unpair() {
     let target = state.review_for(Some(to.local_id)).unwrap();
     Command::Change(target).execute(&a, from.epoch).unwrap();
     wait(&a, |s| s.paired_count == 0);
-    assert_eq!(b.snapshot().paired_count, 1);
+    wait(&b, |s| s.paired_count == 0);
+    let next = offer();
+    Command::Pair(Accept(next)).execute(&b, to.epoch).unwrap();
+    for host in [&a, &b] {
+        wait(host, |s| s.pairing.is_none() && s.paired_count == 1);
+    }
 }

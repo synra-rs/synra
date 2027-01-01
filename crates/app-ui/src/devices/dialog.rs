@@ -49,7 +49,7 @@ impl DevicePage {
             Review::One(_, name, Filter::Paired) => (
                 "解除配对？",
                 name.clone(),
-                "本机将移除配对关系并中断与该设备的传输。重新配对前请在对方设备上也解除配对。",
+                "这会中断相关传输，并通知对方解除配对。若对方离线，将在重新发现后重试。",
                 "解除配对",
             ),
             Review::One(_, name, Filter::Blocked) => (

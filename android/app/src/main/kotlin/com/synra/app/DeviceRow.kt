@@ -83,7 +83,7 @@ fun DeviceRow(device: Device, enabled: Boolean, pair: () -> Unit, remove: (Devic
             title = { Text("确认$label？") },
             text = {
                 val effect = when (group) {
-                    DeviceGroup.PAIRED -> "这会中断相关传输。对端仍保留配对记录。"
+                    DeviceGroup.PAIRED -> "这会中断相关传输，并通知对方解除配对。若对方离线，将在重新发现后重试。"
                     DeviceGroup.HISTORY -> "仅移除本机上的这条发现记录。再次发现该设备时，它会重新出现在附近。"
                     else -> "解除屏蔽后可再次收到配对请求。"
                 }
@@ -115,7 +115,12 @@ private fun PairDetails(prompt: PairPrompt, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun PairDialog(prompt: PairPrompt, enabled: Boolean, send: (DeviceAction, String) -> Unit) {
+fun PairDialog(
+    prompt: PairPrompt,
+    enabled: Boolean,
+    replacing: Boolean = false,
+    send: (DeviceAction, String) -> Unit,
+) {
     var blocking by remember(prompt.request) { mutableStateOf(false) }
     if (blocking) {
         AlertDialog(
@@ -137,7 +142,7 @@ fun PairDialog(prompt: PairPrompt, enabled: Boolean, send: (DeviceAction, String
     fun decline() { if (enabled) send(refuse, prompt.request) }
     AlertDialog(
         onDismissRequest = ::decline,
-        title = { Text(if (prompt.incoming) "核对配对码" else "等待对方确认") },
+        title = { Text(if (replacing) "对方请求重新配对" else if (prompt.incoming) "核对配对码" else "等待对方确认") },
         text = {
             PairDetails(prompt) {
                 Text(prompt.code, fontFamily = FontFamily.Monospace, fontSize = 32.sp, letterSpacing = 4.sp)
@@ -161,7 +166,9 @@ fun PairDialog(prompt: PairPrompt, enabled: Boolean, send: (DeviceAction, String
         },
         confirmButton = {
             if (prompt.incoming) {
-                SynraButton({ send(DeviceAction.ACCEPT, prompt.request) }, enabled = enabled) { Text("确认配对") }
+                SynraButton({ send(DeviceAction.ACCEPT, prompt.request) }, enabled = enabled) {
+                    Text(if (replacing) "数字一致，替换原配对" else "确认配对")
+                }
             } else {
                 TextButton(::decline, enabled = enabled) { Text("撤回请求") }
             }

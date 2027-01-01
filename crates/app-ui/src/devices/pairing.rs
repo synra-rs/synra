@@ -16,7 +16,10 @@ impl DevicePage {
             Pairing::Outgoing(offer) => (&offer.peer_name, offer.code, offer.peer, false),
         };
         let id = pair.id();
-        let title = if incoming {
+        let replacing = matches!(pair, Pairing::Incoming(ask) if ask.replacing.is_some());
+        let title = if replacing {
+            "对方请求重新配对"
+        } else if incoming {
             "收到配对请求"
         } else {
             "等待对方确认"
@@ -80,7 +83,11 @@ impl DevicePage {
         if incoming {
             modal = modal
                 .child(button(
-                    "数字一致，确认配对",
+                    if replacing {
+                        "数字一致，替换原配对"
+                    } else {
+                        "数字一致，确认配对"
+                    },
                     Accept(id),
                     &self.apply,
                     Primary,

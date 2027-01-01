@@ -16,6 +16,7 @@ mod pointer;
 mod profile;
 mod projection;
 mod recovery;
+mod revocations;
 mod scan;
 mod signals;
 pub use recovery::Recovery;
@@ -111,6 +112,7 @@ struct State {
     directory: PathBuf,
     discovery: Arc<Mutex<DiscoveryService>>,
     scan: scan::Scan,
+    revocations: revocations::Queue,
     stop: Cancellation,
     signals: signals::Signals,
     transfers: transfers::Desk,
@@ -196,6 +198,7 @@ impl Running {
 
     fn stop(&self) {
         self.state.stop.cancel();
+        self.state.revocations.close();
         self.state.stop_pointer();
         self.state.events.stop();
         self.state.outgoing.close();

@@ -83,7 +83,9 @@ impl Host {
         }
         let (commands, requests) = async_channel::bounded(8);
         let (gestures, samples) = plugins::Gestures::new();
+        let (revocations, wake) = super::revocations::Queue::load(&db.lock())?;
         let state = Arc::new(State {
+            revocations,
             gestures,
             plugin_commands: commands.downgrade(),
             plugins_paused: recovery.plugins_paused(),
@@ -134,6 +136,7 @@ impl Host {
             projection::run(&state, &changes, &publisher)
         })?;
         running.spawn("listener", move |state| network::listen(&state, incoming))?;
+        running.spawn("revocations", move |state| state.deliver_pending(&wake))?;
         running.spawn("discovery", network::discover)?;
         running.spawn("gestures", move |state| state.gestures.run(&samples))?;
         running.spawn("plugins", move |state| plugins::run(&state, &requests))?;

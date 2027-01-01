@@ -28,8 +28,8 @@ impl Workspace {
             Some(Change::Forget) => (
                 lang.text("解除设备配对？", "Unpair this device?"),
                 lang.text(
-                    "本机将移除配对记录，并中断与这台设备的传输。再次配对前，请在对方设备上也移除配对记录。",
-                    "Synra will remove the local pairing and interrupt transfers with this device. Remove the pairing on the other device before pairing again.",
+                    "这会中断相关传输，并通知对方解除配对。若对方离线，将在重新发现后重试。",
+                    "Synra will stop transfers and notify the other device to unpair. If it’s offline, Synra will retry when it’s discovered again.",
                 ),
                 lang.text("解除配对", "Unpair"),
             ),

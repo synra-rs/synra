@@ -66,9 +66,10 @@ impl Command {
             Self::Scan => host.scan().map_err(|_| "扫描启动失败，请重试"),
             Self::CancelScan(id) => host.cancel_scan(id).map_err(|_| "本轮扫描已结束"),
             Self::Retry => host.retry_devices().map_err(|_| "设备列表暂时不可用"),
-            Self::Pair(action) => host
-                .pairing(action)
-                .map_err(|_| "配对操作失败，请检查设备状态后重试"),
+            Self::Pair(action) => host.pairing(action).map_err(|_| match action {
+                PairingAction::Start(_) => "暂时无法发起配对，请稍后重新扫描设备",
+                _ => "配对请求已变化，请重新核对",
+            }),
             Self::Change(Review::All(rows)) => host
                 .clear_seen_history(&rows)
                 .map_err(|_| "清空失败，请重新核对曾见记录"),

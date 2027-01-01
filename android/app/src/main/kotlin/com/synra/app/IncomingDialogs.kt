@@ -35,7 +35,8 @@ internal fun IncomingDialogs(
     val row = home.incoming.firstOrNull { it.token == request && it.awaiting }
     when {
         presented && pair != null && pair.request == request -> key(request) {
-            PairDialog(pair, !state.sending) { action, id -> model.send(home.epoch, action, id) }
+            val replacing = pair.incoming && home.devices.any { it.id == pair.peerId && it.group == DeviceGroup.PAIRED }
+            PairDialog(pair, !state.sending, replacing) { action, id -> model.send(home.epoch, action, id) }
         }
         presented && row != null -> key(request, row.status) {
             val error = if (screen.failedRequest == row.token) "操作未完成，请核对请求后重试。" else null

@@ -92,6 +92,7 @@ impl Workspace {
             Pairing::Outgoing(offer) => (&offer.peer_name, offer.code, offer.peer, false),
             Pairing::Incoming(ask) => (&ask.peer_name, ask.code, ask.peer, true),
         };
+        let replacing = matches!(pending, Pairing::Incoming(ask) if ask.replacing.is_some());
         let info = div()
             .id(format!("pairing-details-{}", pending.id()))
             .flex()
@@ -100,7 +101,9 @@ impl Workspace {
             .min_h_0()
             .gap(px(10.))
             .overflow_y_scroll()
-            .child(ui.caption(if incoming {
+            .child(ui.caption(if replacing {
+                lang.text("对方请求重新配对", "Request to pair again")
+            } else if incoming {
                 lang.text("收到配对请求", "Pairing request")
             } else {
                 lang.text("等待对方确认", "Waiting for confirmation")
@@ -131,7 +134,11 @@ impl Workspace {
         let body = detail.child(info);
         if incoming {
             body.child(self.operation(
-                lang.text("数字一致，确认配对", "Codes match, pair"),
+                if replacing {
+                    lang.text("数字一致，替换原配对", "Codes match, replace pairing")
+                } else {
+                    lang.text("数字一致，确认配对", "Codes match, pair")
+                },
                 Accept(pending.id()),
                 true,
                 cx,

@@ -49,6 +49,9 @@ pub(super) fn discover(state: Arc<State>) {
                     .lock()
                     .recent_address(candidate.device_id, now)
                     .is_some();
+                if online {
+                    state.revocations.discovered(candidate.device_id);
+                }
                 if let Some(to_store) = sightings.observe(row, online) {
                     changed = true;
                     // Only a live announcement can create history. A delayed
@@ -137,6 +140,12 @@ pub(super) fn listen(state: &Arc<State>, mut incoming: Incoming) {
                 }
                 IncomingRequest::Transfer(file) => handler.receive(*file, socket),
                 IncomingRequest::Pairing(PairingResult::Paired) => handler.report(Event::Paired),
+                IncomingRequest::Pairing(PairingResult::Unpaired(peer)) => {
+                    handler.end_relationship(peer, Event::Forgotten);
+                }
+                IncomingRequest::Pairing(PairingResult::Repaired(peer)) => {
+                    handler.end_relationship(peer, Event::Paired);
+                }
                 IncomingRequest::Pairing(PairingResult::StoreFailed) => {
                     handler.report(Event::PairStore)
                 }

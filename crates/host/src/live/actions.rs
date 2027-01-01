@@ -63,12 +63,12 @@ impl Host {
                     .context("请求已失效")?;
                 let accept = matches!(action, PairingAction::Accept(_));
                 if accept {
+                    let current = state.db.lock().paired_device(&ask.peer.to_string())?;
                     ensure!(
-                        state
-                            .db
-                            .lock()
-                            .paired_device(&ask.peer.to_string())?
-                            .is_none(),
+                        match current {
+                            None => ask.replacing.is_none(),
+                            Some(row) => !row.blocked && ask.replacing == Some(row.paired_at_ms),
+                        },
                         "设备关系已变化"
                     );
                 }
@@ -83,7 +83,7 @@ impl Host {
                         address: None,
                         paired_at_ms: now_ms(),
                     })?;
-                    state.report(Event::Blocked);
+                    state.end_relationship(ask.peer, Event::Blocked);
                 } else if !accept {
                     state.report(Event::Declined);
                 }
@@ -154,6 +154,7 @@ impl Host {
             state.report(Event::HistoryRemoved);
             return Ok(());
         }
+        let local = kernel.device_id();
         drop(kernel);
         let db = state.db.lock();
         let id = peer.to_string();
@@ -163,16 +164,24 @@ impl Host {
                 .is_some_and(|row| row.blocked == blocked && row.display_name == name),
             "设备关系或名称已变化，请重新确认"
         );
-        ensure!(db.unpair_device(&id)?, "设备记录已移除");
-        state.transfers.interrupt(Some(peer));
-        drop(db);
-        state.approval.discard_if(|request| request.peer == peer);
-        state.stop_pointer_if(|request| request.peer == peer);
-        state.report(if blocked {
-            Event::Unblocked
+        if let Some(keys) = db.channel_keys(&id)? {
+            ensure!(
+                synra_core::listener::revocation::enqueue(&db, local, peer, &keys)?,
+                "设备关系已变化，请重新确认"
+            );
+            state.revocations.schedule(peer);
         } else {
-            Event::Forgotten
-        });
+            ensure!(db.unpair_device(&id)?, "设备记录已移除");
+        }
+        drop(db);
+        state.end_relationship(
+            peer,
+            if blocked {
+                Event::Unblocked
+            } else {
+                Event::Forgotten
+            },
+        );
         Ok(())
     }
 }
@@ -193,6 +202,11 @@ impl Running {
                 entry.platform.unwrap_or(PlatformKind::Desktop),
             )
         };
+        // The verified code is not visible yet while the handshake is in progress.
+        // Repeated taps on the same device must not start a second connection.
+        if desk.offer().is_some_and(|offer| offer.peer == peer) {
+            return Ok(());
+        }
         let known = self
             .state
             .db
@@ -205,6 +219,7 @@ impl Running {
             .map_err(|_| anyhow::anyhow!("当前已有配对请求"))?;
         let id = offer.id;
         if let Err(error) = self.spawn("pair", move |state| {
+            state.deliver_revocation(peer, address);
             let outcome = pairing_dial::dial(&state.kernel, address, &offer, &state.directory);
             match outcome {
                 Ok(Finished::Paired) => state.report(Event::Paired),
