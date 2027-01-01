@@ -35,38 +35,44 @@ jobs:
         working-directory: synra
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out synra
+        uses: actions/checkout@v4
         with:
           path: synra
           persist-credentials: false
       - name: Read pinned native revisions
         id: revisions
         run: ./scripts/native-revisions.ps1 -GitHubOutput
-      - uses: actions/checkout@v4
+      - name: Check out synra-core
+        uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-core
           ref: ${{ steps.revisions.outputs.core }}
           path: synra-core
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Check out synra-plugin-starter
+        uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-plugin-starter
           ref: ${{ steps.revisions.outputs.starter }}
           path: synra-plugin-starter
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Check out synra-plugin-hotkey
+        uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-plugin-hotkey
           ref: ${{ steps.revisions.outputs.hotkey }}
           path: synra-plugin-hotkey
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Check out synra-plugin-touchpad
+        uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-plugin-touchpad
           ref: ${{ steps.revisions.outputs.touchpad }}
           path: synra-plugin-touchpad
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Check out synra-plugin-synra
+        uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-plugin-synra
           ref: ${{ steps.revisions.outputs.synra }}
@@ -92,14 +98,14 @@ jobs:
           cargo fmt -p synra-host -p synra-mobile -p synra-bindings -p synra-app-ui -p synra-ui -p synra-android --check
           if ($LASTEXITCODE) { throw 'format' }
           cargo test --locked -p synra-mobile -- --test-threads=1
-      - name: Exercise Starter, Touchpad, signed Hotkey and SDK guest sync
+      - name: Test plugin permissions, transfers and device input
         run: |
           rustup target add --toolchain 1.99.1 wasm32-unknown-unknown
           if ($LASTEXITCODE) { throw 'Wasm target' }
           rustup component add --toolchain 1.99.1 clippy rustfmt
           if ($LASTEXITCODE) { throw 'Wasm toolchain' }
           ./scripts/android-plugins.ps1 -WithHostTests
-      - name: Build both ABIs and verify APK contents
+      - name: Build and verify Android APK (arm64-v8a and x86_64)
         run: .\scripts\android.ps1
       - name: Android unit tests and lint
         working-directory: synra/android

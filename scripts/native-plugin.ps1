@@ -3,7 +3,9 @@ param(
     [ValidateSet('starter','hotkey','touchpad','synra')][string]$Name,
     [string]$Plugin,
     [switch]$HostOnly,
-    [switch]$PackageOnly
+    [switch]$PackageOnly,
+    # Android runs these once with all packages and the signed Hotkey fixture.
+    [switch]$DeferMobileTests
 )
 
 $ErrorActionPreference = 'Stop'
@@ -83,7 +85,7 @@ try {
         $env:CARGO_TARGET_DIR = $saved['CARGO_TARGET_DIR']
         Pop-Location
     }
-    if ($PackageOnly) { return }
+    if ($PackageOnly -or ($DeferMobileTests -and $Name -eq 'synra')) { return }
     if ($Name -eq 'synra') {
         cargo test --locked -p synra-mobile --lib tests::synra_plugin:: -- --ignored --test-threads=1
         Assert-PluginStep 'Synra clipboard and file exchange'
@@ -97,10 +99,12 @@ try {
         $env:SYNRA_TOUCHPAD_WASM = (Resolve-Path "$source/dist/plugin.wasm").Path
         cargo test --locked -p synra-host --lib -- surface:: live::tests::pointer:: --include-ignored --test-threads=1
         Assert-PluginStep 'Gesture replay and TCP cancellation'
-        cargo test --locked -p synra-mobile --lib tests::touchpad:: -- --ignored --test-threads=1
-        Assert-PluginStep 'Mobile foreground control'
+        if (!$DeferMobileTests) {
+            cargo test --locked -p synra-mobile --lib tests::touchpad:: -- --ignored --test-threads=1
+            Assert-PluginStep 'Mobile foreground control'
+        }
     }
-    cargo test --locked -p synra-host --all-features "live::tests::${Name}::" -- --ignored --nocapture --test-threads=1
+    cargo test --locked -p synra-host --all-features "live::tests::${Name}::" -- --ignored --test-threads=1
     Assert-PluginStep 'Two loopback hosts'
     if (!$HostOnly -and $IsWindows -and $Name -eq 'hotkey') {
         cargo test --locked -p synra-app-ui --features smoke -- live::surface_tests::shortcut_review --ignored --test-threads=1

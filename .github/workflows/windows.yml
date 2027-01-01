@@ -35,14 +35,16 @@ jobs:
     env:
       CARGO_INCREMENTAL: '0'
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out synra
+        uses: actions/checkout@v4
         with:
           path: synra
           persist-credentials: false
       - name: Read pinned native revisions
         id: revisions
         run: ./scripts/native-revisions.ps1 -GitHubOutput
-      - uses: actions/checkout@v4
+      - name: Check out synra-core
+        uses: actions/checkout@v4
         with:
           repository: synra-rs/synra-core
           ref: ${{ steps.revisions.outputs.core }}
