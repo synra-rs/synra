@@ -4,7 +4,6 @@ use std::time::Duration;
 
 #[derive(Default)]
 struct Display {
-    open: bool,
     page: Option<Page>,
     last: Option<String>,
     expired: bool,
@@ -32,6 +31,9 @@ impl Display {
 
 #[derive(IntoElement)]
 pub(in crate::screen) struct Feedback {
+    pub(super) request_visible: bool,
+    pub(super) guest: bool,
+    pub(super) opened: std::rc::Rc<std::cell::Cell<bool>>,
     pub(super) page: Page,
     pub(super) failure: Option<String>,
     pub(super) notice: Option<String>,
@@ -45,15 +47,16 @@ pub(in crate::screen) struct Feedback {
 impl RenderOnce for Feedback {
     fn render(self, w: &mut Window, cx: &mut App) -> impl IntoElement {
         let ui = current(cx);
+        let top = f32::from(w.viewport_size().height) < 330. && !self.guest;
         let display = w.use_keyed_state("feedback", cx, |_, _| Display::default());
         display.update(cx, |s, cx| {
             if s.page != Some(self.page) {
                 s.page = Some(self.page);
-                s.open = false;
+                self.opened.set(false);
             }
             s.observe(self.notice, cx);
             if s.last.is_none() && self.failure.is_none() && self.tasks.is_empty() {
-                s.open = false;
+                self.opened.set(false);
             }
         });
         let state = display.read(cx);
@@ -67,13 +70,14 @@ impl RenderOnce for Feedback {
             ui.muted
         };
         let available = self.failure.is_some() || state.last.is_some() || !self.tasks.is_empty();
-        let open = available && state.open;
+        let open = available && self.opened.get();
         let line = ui
             .caption(message.clone())
             .text_color(rgb(color))
             .flex_1()
             .min_w_0()
             .truncate();
+        let toast = visible.filter(|_| self.failure.is_none() && !open && !self.request_visible);
         let mut area = row().relative().flex_1().min_w_0().gap(px(8.)).child(
             div()
                 .id("status-line")
@@ -82,8 +86,29 @@ impl RenderOnce for Feedback {
                 .flex_1()
                 .min_w_0()
                 .overflow_hidden()
-                .child(line),
+                .when(toast.is_none(), |el| el.child(line)),
         );
+        if let Some(message) = toast {
+            area = area.child(
+                div()
+                    .absolute()
+                    .when_else(top, |el| el.top(px(48.)), |el| el.bottom(px(48.)))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(
+                        ui.text(message.clone())
+                            .truncate()
+                            .px_3()
+                            .py_2()
+                            .bg(rgb(ui.ink))
+                            .text_color(rgb(ui.surface))
+                            .rounded(px(10.))
+                            .shadow_lg(),
+                    ),
+            );
+        }
         if !available {
             return area.into_any_element();
         }
@@ -108,12 +133,10 @@ impl RenderOnce for Feedback {
             .aria_expanded(open)
             .flex_none()
             .on_click({
-                let state = display.clone();
+                let opened = self.opened.clone();
                 move |_, _, cx| {
-                    state.update(cx, |s, cx| {
-                        s.open = !open;
-                        cx.notify()
-                    })
+                    opened.set(!open);
+                    cx.refresh_windows();
                 }
             });
         area = area.child(toggle);
@@ -129,7 +152,9 @@ impl RenderOnce for Feedback {
                     column()
                         .id("feedback-items")
                         .overflow_y_scroll()
-                        .max_h(px(244.))
+                        .max_h(px(
+                            (f32::from(w.viewport_size().height) - 204.).clamp(46., 244.)
+                        ))
                         .gap_3()
                         .when_some(error, |el, text| {
                             el.child(ui.text(text).text_color(rgb(ui.danger)))
@@ -139,7 +164,7 @@ impl RenderOnce for Feedback {
                 );
             let popup = div()
                 .absolute()
-                .bottom(px(44.))
+                .when_else(top, |el| el.top(px(44.)), |el| el.bottom(px(44.)))
                 .right_0()
                 .w_full()
                 .max_w(px(440.))
@@ -147,12 +172,10 @@ impl RenderOnce for Feedback {
                 .debug_selector(|| "activity".into())
                 .occlude()
                 .on_mouse_down_out({
-                    let state = display.clone();
+                    let opened = self.opened.clone();
                     move |_, _, cx| {
-                        state.update(cx, |s, cx| {
-                            s.open = false;
-                            cx.notify()
-                        })
+                        opened.set(false);
+                        cx.refresh_windows();
                     }
                 })
                 .child(details);
@@ -162,16 +185,6 @@ impl RenderOnce for Feedback {
             .id("window-feedback")
             .flex_1()
             .min_w_0()
-            .on_key_down(move |ev, w, cx| {
-                if open && ev.keystroke.key == "escape" {
-                    display.update(cx, |s, cx| {
-                        s.open = false;
-                        cx.notify()
-                    });
-                    cx.stop_propagation();
-                    w.prevent_default();
-                }
-            })
             .child(area)
             .into_any_element()
     }

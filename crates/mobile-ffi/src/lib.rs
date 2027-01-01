@@ -94,8 +94,32 @@ pub fn start_mobile_host(directory: String) -> Result<Arc<MobileHost>, MobileErr
     MobileHost::start(path, Network::Lan)
 }
 
+#[uniffi::export]
+pub fn start_localized_host(
+    directory: String,
+    tags: String,
+) -> Result<Arc<MobileHost>, MobileError> {
+    let path = PathBuf::from(directory);
+    if !path.is_absolute() {
+        return Err(MobileError::Profile);
+    }
+    MobileHost::localized(
+        path,
+        Network::Lan,
+        synra_host::Language::detect(tags.split(',')),
+    )
+}
+
 impl MobileHost {
     fn start(directory: PathBuf, network: Network) -> Result<Arc<Self>, MobileError> {
+        Self::localized(directory, network, Default::default())
+    }
+
+    fn localized(
+        directory: PathBuf,
+        network: Network,
+        system_language: synra_host::Language,
+    ) -> Result<Arc<Self>, MobileError> {
         let imports = package::Imports::new(directory.join("mobile-imports"));
         let mut profile = Profile::claim(HostConfig {
             directory: directory.clone(),
@@ -105,7 +129,13 @@ impl MobileHost {
         .map_err(|_| MobileError::Profile)?
         .ok_or(MobileError::InUse)?;
         imports.clear_abandoned()?;
-        let host = profile.start().map_err(|_| MobileError::Start)?;
+        let host = profile
+            .start_with_preferences(synra_host::StartupPreferences {
+                system_language,
+                system_dark: true,
+                ..Default::default()
+            })
+            .map_err(|_| MobileError::Start)?;
         Ok(Arc::new(Self {
             host: Arc::new(host),
             directory,
@@ -117,6 +147,10 @@ impl MobileHost {
 
 #[uniffi::export]
 impl MobileHost {
+    pub fn language_code(&self) -> String {
+        self.host.language().code().to_owned()
+    }
+
     pub fn snapshot(&self) -> Home {
         Home::from(self.host.snapshot().as_ref())
     }
@@ -160,7 +194,11 @@ impl MobileHost {
         let presenter = Arc::<dyn PlatformPresenter>::from(presenter);
         let notify = presenter.clone();
         let save = presenter.clone();
+        let text = presenter.clone();
         let dialogs = synra_android::SystemDialogs {
+            save_text: Arc::new(move |name, body| {
+                text.export_file(Arc::new(FileExport::text(name, body)))
+            }),
             notifications: Arc::new(move || notify.notifications()),
             export: Arc::new(move |action| save.export_file(Arc::new(FileExport::new(action)))),
         };

@@ -5,6 +5,7 @@ import android.content.Intent
 import com.synra.app.bindings.Documents
 import com.synra.app.bindings.incomingDocuments
 import com.synra.app.bindings.incomingLink
+import com.synra.app.bindings.incomingText
 import dev.gpui.mobile.copyDocument
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -19,7 +20,21 @@ internal object Intents {
         runCatching {
             val links = DeviceLinks()
             if (links.receive(intent)) {
-                incomingLink(links.screen.value?.id?.let(::deviceLink).orEmpty())
+                incomingLink(links.rawLink.orEmpty())
+                return
+            }
+            if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain" &&
+                !intent.hasExtra(Intent.EXTRA_STREAM) && intent.hasExtra(Intent.EXTRA_TEXT)
+            ) {
+                require(intent.data == null && intent.selector == null)
+                val text = requireNotNull(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)).toString()
+                intent.clipData?.let { data ->
+                    require(data.itemCount == 1)
+                    val item = data.getItemAt(0)
+                    require(item.uri == null && item.intent == null && item.text?.toString() == text)
+                }
+                require(text.length <= 4096)
+                incomingText(text)
                 return
             }
             val files = SharedFiles()

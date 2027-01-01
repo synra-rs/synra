@@ -22,6 +22,15 @@ class DeviceLinkIntentTest {
         .setPackage(runner.targetContext.packageName)
 
     @Test
+    fun systemRoutesOnlySupportedSynraLinkHosts() {
+        val packages = runner.targetContext.packageManager
+        fun resolve(raw: String) = view(peer).setData(Uri.parse(raw)).resolveActivity(packages)
+        assertEquals(MainActivity::class.java.name, resolve("synra://share?text=test")?.className)
+        assertNull(resolve("synra://unknown?text=test"))
+        assertNull(resolve("https://share?text=test"))
+    }
+
+    @Test
     fun mixedPayloadsCannotBecomeDeviceOrPackageActions() {
         val links = DeviceLinks()
         val file = Uri.parse("content://com.example.files/1")
@@ -46,11 +55,27 @@ class DeviceLinkIntentTest {
         val intent = view(peer).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         assertEquals(MainActivity::class.java.name, intent.resolveActivity(runner.targetContext.packageManager)?.className)
         ActivityScenario.launch<MainActivity>(intent).use { activity ->
-            DevicePageTest.await(ui, "尚未发现链接中的设备")
+            DevicePageTest.await(ui, "扫描查找")
             activity.recreate()
+            DevicePageTest.tap(ui, "扫描查找")
+            DevicePageTest.await(ui, "扫描中")
             DevicePageTest.tap(ui, "忽略")
             DevicePageTest.tap(ui, "=设备")
             DevicePageTest.await(ui, "扫描设备")
+        }
+    }
+
+    @Test
+    fun sharedTextRequiresExplicitPreviewAndBackOnlyHidesThePreview() {
+        val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "https://example.test/review")
+            .setPackage(runner.targetContext.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ActivityScenario.launch<MainActivity>(intent).use {
+            DevicePageTest.tap(ui, "=查看")
+            DevicePageTest.await(ui, "复制全文")
+            runner.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            DevicePageTest.await(ui, "=查看")
+            DevicePageTest.tap(ui, "=忽略")
         }
     }
 }

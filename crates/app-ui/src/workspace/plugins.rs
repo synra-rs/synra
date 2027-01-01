@@ -156,7 +156,6 @@ impl Workspace {
         );
     }
 
-    #[cfg(any(windows, feature = "smoke"))]
     pub(crate) fn review_plugin(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.plugin_command(PluginAction::Review(path), cx);
     }

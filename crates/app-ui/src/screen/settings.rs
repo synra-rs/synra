@@ -23,9 +23,7 @@ impl Workspace {
             crate::language::language(cx).text("设备 ID", "Device ID"),
             id.to_string(),
         );
-        #[cfg(windows)]
-        let details = details.child(self.copy_link_button(id, cx));
-        details
+        details.child(self.copy_link_button(id, cx))
     }
 
     pub(super) fn settings_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -60,8 +58,14 @@ impl Workspace {
         if let Some(log) = &self.settings.diagnostics {
             return panel(ui)
                 .flex_1()
-                .p(px(20.))
-                .gap(px(16.))
+                .p(px(if self.layout.short {
+                    4.
+                } else if self.layout.compact {
+                    12.
+                } else {
+                    20.
+                }))
+                .gap(px(if self.layout.short { 4. } else { 12. }))
                 .child(
                     row()
                         .gap(px(12.))
@@ -85,7 +89,9 @@ impl Workspace {
                             .on_click(cx.listener(|this, _, w, cx| this.close_diagnostics(w, cx))),
                         ),
                 )
-                .child(health(ui, snapshot, lang))
+                .when(!self.layout.short, |el| {
+                    el.child(health(ui, snapshot, lang).flex_wrap())
+                })
                 .child(log.clone());
         }
         if self

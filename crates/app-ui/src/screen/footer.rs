@@ -64,7 +64,7 @@ impl Workspace {
             .filter(|controls| self.page == Page::Home || !controls.shortcut || !controls.tray)
             .map_or(help, |controls| controls.hint(lang));
         let footer = row()
-            .h(px(if self.layout.compact { 40. } else { 50. }))
+            .h(px(if self.layout.compact { 46. } else { 50. }))
             .flex_none()
             .gap(px(10.))
             .child(self.feedback(help, cx));

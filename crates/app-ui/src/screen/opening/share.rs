@@ -17,9 +17,7 @@ impl Workspace {
         id: RequestId,
         cx: &mut Context<Self>,
     ) -> Option<String> {
-        if self.expanded_share != Some(id)
-            || self.controls.as_ref().is_some_and(|c| c.signals.stopping())
-        {
+        if self.expanded_share != Some(id) || self.stopping() {
             return None;
         }
         let Source::Live(_, slot) = &self.source else {
@@ -106,6 +104,8 @@ impl Workspace {
                         .p(px(10.))
                         .max_h(px(104.))
                         .overflow_y_scroll()
+                        .role(gpui::Role::Label)
+                        .aria_label(content.clone())
                         .child(ui.text(content)),
                 )
             })

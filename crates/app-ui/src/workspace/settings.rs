@@ -27,6 +27,7 @@ pub(crate) struct Settings {
     pub diagnostics: Option<Entity<Diagnostics>>,
     pub event: Option<EventLayer>,
     inspection: Option<Subscription>,
+    diagnostics_feedback: Option<Subscription>,
     pub editor: Option<profile::ProfileEditor>,
     pub destination: Option<Target>,
     pub error: Option<String>,
@@ -90,12 +91,18 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let entering = self.settings.diagnostics.is_none();
         let log = self.settings.diagnostics.get_or_insert_with(|| {
             let log = cx.new(|cx| Diagnostics::new(journal, cx));
             self.settings.inspection = Some(cx.subscribe_in(&log, window, Self::inspect_event));
+            self.settings.diagnostics_feedback = Some(cx.observe(&log, |_, _, cx| cx.notify()));
             log
         });
-        log.read(cx).search.focus_handle(cx).focus(window, cx);
+        if entering && synra_ui::metrics::touch(window, cx) {
+            self.settings_focus.focus(window, cx);
+        } else {
+            log.read(cx).search.focus_handle(cx).focus(window, cx);
+        }
         cx.notify();
     }
 
@@ -158,6 +165,7 @@ impl Workspace {
     pub(crate) fn close_diagnostics(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settings.inspection = None;
         self.settings.event = None;
+        self.settings.diagnostics_feedback = None;
         self.settings.diagnostics = None;
         if self.live.incoming.is_none() {
             self.focus_page(window, cx);

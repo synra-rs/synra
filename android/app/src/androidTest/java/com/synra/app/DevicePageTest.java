@@ -93,4 +93,48 @@ public final class DevicePageTest {
             await(automation, "工作");
         }
     }
+
+    @Test public void mouseHoverAndSystemBackStayOnDevices() {
+        var runner = InstrumentationRegistry.getInstrumentation();
+        UiAutomation ui = runner.getUiAutomation();
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            tap(ui, "=设备");
+            Rect trigger = await(ui, "更多设备操作");
+            screen.onActivity(activity -> {
+                View surface = surfaceOf(activity.findViewById(android.R.id.content));
+                assertNotNull(surface);
+                int[] offset = new int[2];
+                surface.getLocationOnScreen(offset);
+                long time = SystemClock.uptimeMillis();
+                for (int action : new int[]{ MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE }) {
+                    MotionEvent event = MotionEvent.obtain(time, time, action,
+                            trigger.exactCenterX() - offset[0], trigger.exactCenterY() - offset[1], 0);
+                    event.setSource(InputDevice.SOURCE_MOUSE);
+                    try {
+                        assertTrue(surface.dispatchGenericMotionEvent(event));
+                    } finally {
+                        event.recycle();
+                    }
+                }
+            });
+            await(ui, "=清空失效");
+            runner.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            SystemClock.sleep(500);
+            await(ui, "扫描设备");
+            assertNull(find(ui.getRootInActiveWindow(), "=清空失效"));
+            runner.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            await(ui, "管理设备");
+        }
+    }
+
+    private static View surfaceOf(View view) {
+        if (view instanceof android.view.SurfaceView) return view;
+        if (view instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = surfaceOf(group.getChildAt(i));
+                if (child != null) return child;
+            }
+        }
+        return null;
+    }
 }

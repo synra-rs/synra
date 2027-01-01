@@ -9,9 +9,16 @@ pub trait Documents: Send + Sync {
 
 #[uniffi::export]
 pub fn incoming_link(link: String) -> bool {
-    let intent =
-        synra_host::rules::parse_device_link(&link).map_or(Intent::Invalid, Intent::Device);
-    synra_android::requests().send(vec![intent])
+    synra_android::requests().send(vec![if link.is_empty() {
+        Intent::Invalid
+    } else {
+        Intent::Link(link)
+    }])
+}
+
+#[uniffi::export]
+pub fn incoming_text(text: String) -> bool {
+    synra_android::requests().send(vec![Intent::Text(text)])
 }
 
 #[uniffi::export]

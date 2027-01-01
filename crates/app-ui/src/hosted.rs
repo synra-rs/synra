@@ -17,7 +17,9 @@ pub fn open_hosted(cx: &mut App, options: WindowOptions, config: HostConfig, own
         ..Default::default()
     };
     crate::initialize(cx, language::Startup(startup));
-    let source = Source::Live(config, Arc::new(HostSlot::attached(owner)));
+    let slot = Arc::new(HostSlot::attached(owner));
+    cx.set_global(crate::handoff::Links(slot.opens.clone()));
+    let source = Source::Live(config, slot);
     let open = cx.open_window(options, move |w, cx| {
         cx.new(|cx| Workspace::new(source, w, cx))
     });

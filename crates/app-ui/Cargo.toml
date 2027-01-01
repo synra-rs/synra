@@ -9,6 +9,8 @@ smoke = ["gpui/test-support", "synra-host/test-peer"]
 test-support = []
 
 [dependencies]
+percent-encoding = "2.3"
+serde = { version = "1", features = ["derive"] }
 anyhow.workspace = true
 async-channel.workspace = true
 futures-lite = "2"
@@ -21,7 +23,6 @@ synra-host = { workspace = true, features = ["registry"] }
 synra-ui.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-percent-encoding = "2.3"
 winreg = "0.56"
 uuid = { version = "1", features = ["v5"] }
 global-hotkey = "0.8"
@@ -30,7 +31,6 @@ tray-icon = { version = "0.25", default-features = false }
 winsafe = { version = "0.0.29", features = ["user", "advapi", "shell"] }
 interprocess = "2.4.5"
 widestring = "1"
-serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
 
 [dev-dependencies]

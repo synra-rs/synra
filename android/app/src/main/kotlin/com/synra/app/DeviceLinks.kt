@@ -18,6 +18,9 @@ internal class DeviceLinks {
     private val pending = MutableStateFlow<DeviceLink?>(null)
     val screen = pending.asStateFlow()
 
+    var rawLink: String? = null
+        private set
+
     fun receive(intent: Intent): Boolean {
         if (intent.action != Intent.ACTION_VIEW || !intent.scheme.equals("synra", ignoreCase = true)) {
             return false
@@ -30,6 +33,7 @@ internal class DeviceLinks {
         } catch (_: RuntimeException) {
             null
         }
+        rawLink = raw
         offer(raw?.let(::parseDeviceLink))
         return true
     }

@@ -9,12 +9,12 @@ mod home;
 mod incoming;
 pub(crate) use incoming::Incoming;
 mod navigation;
-#[cfg(windows)]
 mod opening;
 mod pairing;
 mod plugins;
 mod pointer;
 mod recovery;
+mod requests;
 mod search;
 mod settings;
 mod transfer;
@@ -87,6 +87,7 @@ impl Render for Workspace {
         }
         let width = f32::from(window.viewport_size().width);
         let navigation = self.sidebar(width, cx);
+        let tiny = self.layout.height < 330.;
         let mut root = column()
             .when(cfg!(windows), |el| el.font_family("Microsoft YaHei UI"))
             .flex_1()
@@ -108,15 +109,16 @@ impl Render for Workspace {
             }))
             .bg(rgb(ui.screen))
             .text_color(rgb(ui.ink))
-            .when(!self.layout.short || self.layout.height >= 320., |el| {
-                el.child(self.heading(cx))
+            .child(if tiny {
+                row()
+                    .child(self.heading(cx).flex_1().min_w_0())
+                    .child(self.footer(lang, cx).flex_1().min_w_0())
+            } else {
+                self.heading(cx)
             })
-            .children(self.recovery_banner(cx))
-            .children(self.external_banner(cx));
-        #[cfg(windows)]
-        if matches!(self.source, crate::Source::Live(..)) {
-            root = root.children(self.open_banner(cx));
-        }
+            .children(self.recovery_banner(cx));
+        self.refresh_open(cx);
+        let request = self.request_layer(cx);
         if self.page == Page::Home {
             root = root.child(self.home(compact || window.viewport_size().height < px(706.), cx));
             if !self.home_model.marked_ready
@@ -158,9 +160,11 @@ impl Render for Workspace {
                     .min_h_0()
                     .flex_1()
                     .justify_center()
-                    .child(root.when(self.layout.height >= 390., |body| {
-                        body.child(self.footer(lang, cx))
-                    })),
+                    .child(
+                        root.relative()
+                            .children(request)
+                            .when(!tiny, |body| body.child(self.footer(lang, cx))),
+                    ),
             );
         let root = self.workspace_actions(root, cx);
         #[cfg(windows)]

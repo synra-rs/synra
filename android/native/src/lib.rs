@@ -2,6 +2,7 @@
 #![cfg(target_os = "android")]
 #![deny(unsafe_op_in_unsafe_fn)]
 mod bridge;
+mod pointer;
 
 use std::sync::{Arc, OnceLock, Weak};
 pub use synra_app_ui::handoff;

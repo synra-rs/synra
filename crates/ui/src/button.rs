@@ -205,6 +205,9 @@ impl Styled for Button {
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let mut body = self.body;
+        if metrics::touch(window, cx) {
+            body = body.min_h(px(metrics::TOUCH_HEIGHT));
+        }
         let ready = !self.disabled && self.loading.is_none();
         if let Some(message) = self.loading {
             // Keep the original label in layout to avoid moving adjacent actions.

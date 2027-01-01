@@ -1,5 +1,6 @@
 pub(crate) mod actions;
 mod appearance;
+mod back;
 pub(crate) mod device;
 #[cfg(all(test, feature = "smoke"))]
 mod gpui_regression;
@@ -48,6 +49,7 @@ pub struct Workspace {
     pub(crate) embedded: Option<Entity<Workspace>>,
     pub(crate) guest: Option<crate::guest::Guest>,
     pub(super) page: Page,
+    pub(crate) activity_open: std::rc::Rc<std::cell::Cell<bool>>,
     pub(crate) layout: crate::layout::Layout,
     pub(crate) device_detail: Option<DeviceId>,
     pub(crate) plugin_detail_key: Option<synra_host::PluginKey>,
@@ -68,9 +70,7 @@ pub struct Workspace {
     pub(super) controls: Option<crate::resident::Controls>,
     #[cfg(windows)]
     pub(super) drop_error: Option<String>,
-    #[cfg(windows)]
     pub(super) expanded_share: Option<synra_host::RequestId>,
-    #[cfg(windows)]
     pub(super) open_timer: Option<(synra_host::RequestId, Task<()>)>,
     pub(super) source: Source,
     pub(super) live: Live,
@@ -110,7 +110,6 @@ impl Workspace {
         .detach();
         view.focus_page(window, cx);
         view.refresh(cx);
-        #[cfg(windows)]
         view.refresh_open(cx);
         view
     }
@@ -139,11 +138,10 @@ impl Workspace {
             controls: None,
             #[cfg(windows)]
             drop_error: None,
-            #[cfg(windows)]
             expanded_share: None,
-            #[cfg(windows)]
             open_timer: None,
             page,
+            activity_open: Default::default(),
             layout: Default::default(),
             device_detail: None,
             plugin_detail_key: None,

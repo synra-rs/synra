@@ -52,6 +52,7 @@ extern "system" fn Java_com_synra_app_MainActivity_attach(mut env: EnvUnowned, a
                     .get_or_init(synra_app_ui::handoff::channel)
                     .1,
             );
+            super::pointer::listen(cx);
             cx.set_global(synra_app_ui::SingleWindow);
             cx.set_global(synra_app_ui::RootBack(background));
             synra_app_ui::open_hosted(cx, Default::default(), config, owner);

@@ -1,57 +1,25 @@
 //! OS intents carry capabilities, never a path or URI supplied to a plugin.
 //! Resolving a document requires a fresh click and a live, unambiguous handler.
 use crate::{Workspace, model::search::Target, workspace::Page};
-use gpui::{App, Context, Div, Global, Window, prelude::*, px};
-use std::{collections::VecDeque, path::PathBuf};
-use synra_host::{Activation, DeviceId, PluginCard, PluginKey, RequestId};
+use gpui::{App, Context, Div, Window, prelude::*, px};
+use std::path::PathBuf;
+use synra_host::{Activation, PluginCard, PluginKey, RequestId};
 use synra_ui::{ButtonStyle, palette::current, row};
 
 pub type Import = Box<dyn FnOnce() -> Option<PathBuf> + Send>;
 
 pub enum Intent {
-    Device(DeviceId),
+    Link(String),
+    Text(String),
     Install(Import),
     Share(Import),
     Invalid,
 }
 
-#[derive(Default)]
-struct Pending(VecDeque<(RequestId, Intent)>);
-impl Global for Pending {}
-
-#[derive(Clone)]
-pub struct Sender(async_channel::Sender<Vec<Intent>>);
-
-impl Sender {
-    pub fn send(&self, batch: Vec<Intent>) -> bool {
-        (1..=8).contains(&batch.len()) && self.0.try_send(batch).is_ok()
-    }
-}
-
-pub struct Receiver(async_channel::Receiver<Vec<Intent>>);
-
-pub fn channel() -> (Sender, Receiver) {
-    let (tx, rx) = async_channel::bounded(8);
-    (Sender(tx), Receiver(rx))
-}
-
-pub fn listen(cx: &mut App, receiver: &Receiver) {
-    let rx = receiver.0.clone();
-    cx.spawn(async move |cx| {
-        while let Ok(batch) = rx.recv().await {
-            cx.update(|cx| {
-                let pending = &mut cx.default_global::<Pending>().0;
-                if pending.len() + batch.len() <= 8 {
-                    pending.extend(batch.into_iter().map(|intent| (RequestId::new(), intent)));
-                } else if !pending.iter().any(|(_, v)| matches!(v, Intent::Invalid)) {
-                    pending.push_back((RequestId::new(), Intent::Invalid));
-                }
-                cx.refresh_windows();
-            });
-        }
-    })
-    .detach();
-}
+mod queue;
+pub(crate) use queue::Links;
+use queue::Pending;
+pub use queue::{Receiver, Sender, channel, listen};
 
 fn handler(card: &PluginCard) -> bool {
     card.active
@@ -64,11 +32,7 @@ fn handler(card: &PluginCard) -> bool {
 }
 
 fn take(cx: &mut App, id: RequestId) -> Option<Intent> {
-    let queue = &mut cx.global_mut::<Pending>().0;
-    if queue.front()?.0 != id {
-        return None;
-    }
-    let result = queue.pop_front()?.1;
+    let result = cx.global_mut::<Pending>().consume(id)?;
     cx.refresh_windows();
     Some(result)
 }
@@ -76,7 +40,7 @@ fn take(cx: &mut App, id: RequestId) -> Option<Intent> {
 #[derive(Clone)]
 enum Action {
     Review,
-    Show(DeviceId),
+
     Open(Option<PluginKey>),
     Send(Activation),
 }
@@ -94,8 +58,8 @@ impl Workspace {
     }
 
     pub(crate) fn external_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let queue = &cx.try_global::<Pending>()?.0;
-        let (id, intent) = queue.front()?;
+        let queue = cx.try_global::<Pending>()?.visible()?;
+        let (id, intent, _) = queue.front()?;
         if !self.accepts_handoff() {
             return None;
         }
@@ -103,24 +67,7 @@ impl Workspace {
         let lang = crate::language::language(cx);
         let snapshot = self.live.snapshot.as_ref()?;
         let guest = self.guest.is_some();
-        let (text, action) = match intent {
-            Intent::Device(device) if !guest => {
-                if let Some(card) = snapshot.devices.iter().find(|d| d.device_id == *device) {
-                    (
-                        card.display_name.clone(),
-                        Some((lang.text("查看设备", "View device"), Action::Show(*device))),
-                    )
-                } else {
-                    (
-                        lang.text(
-                            "尚未发现链接中的设备，请先扫描。",
-                            "Scan to find the linked device.",
-                        )
-                        .into(),
-                        None,
-                    )
-                }
-            }
+        let (text, action): (String, _) = match intent {
             Intent::Install(_) if !guest => (
                 lang.text("外部插件包", "External package").into(),
                 Some((lang.text("审核", "Review"), Action::Review)),
@@ -212,8 +159,8 @@ impl Workspace {
         if !self.accepts_handoff()
             || cx
                 .global::<Pending>()
-                .0
-                .front()
+                .visible()
+                .and_then(|q| q.front())
                 .is_none_or(|item| item.0 != id)
         {
             return;
@@ -225,11 +172,6 @@ impl Workspace {
                     self.open_surface(key, w, cx);
                 } else {
                     self.follow_target(Target::Page(Page::Plugins), w, cx);
-                }
-            }
-            Action::Show(device) if self.guest.is_none() => {
-                if let Some(Intent::Device(_)) = take(cx, id) {
-                    self.follow_target(Target::Device(device), w, cx);
                 }
             }
             Action::Review if self.guest.is_none() => {

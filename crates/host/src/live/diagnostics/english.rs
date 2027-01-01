@@ -10,7 +10,7 @@ impl Event {
         let (message, detail) = match self {
             Self::HomeReady => (
                 "Home ready",
-                "Desktop rendered a host snapshot without waiting for the plugin catalog.",
+                "Rendered a host snapshot without waiting for the plugin catalog.",
             ),
             Self::Started => (
                 "Host started",

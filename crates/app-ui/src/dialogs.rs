@@ -7,6 +7,8 @@ use synra_host::FileAction;
 #[derive(Clone)]
 pub struct SystemDialogs {
     pub notifications: Arc<dyn Fn() + Send + Sync>,
+    /// Freeze the contents before presenting a system-owned document picker.
+    pub save_text: Arc<dyn Fn(String, String) -> Option<bool> + Send + Sync>,
     /// True for success, false for failure, None for cancellation.
     pub export: Arc<dyn Fn(FileAction) -> Option<bool> + Send + Sync>,
 }

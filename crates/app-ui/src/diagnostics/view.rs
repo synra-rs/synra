@@ -1,6 +1,6 @@
 use gpui::{Context, Window, div, list, prelude::*, px, rgb};
 use synra_host::diagnostics::{Entry, Level};
-use synra_ui::{ButtonStyle, Tone, column, palette::*, row};
+use synra_ui::{ButtonStyle, column, palette::*, row};
 
 use super::{
     Diagnostics,
@@ -16,7 +16,7 @@ fn choice(active: bool) -> ButtonStyle {
 }
 
 impl Diagnostics {
-    fn tools(&self, cx: &mut Context<Self>) -> gpui::Div {
+    fn tools(&self, narrow: bool, short: bool, cx: &mut Context<Self>) -> gpui::Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let levels = [
@@ -25,25 +25,24 @@ impl Diagnostics {
             Some(Level::Warning),
             Some(Level::Error),
         ];
-        row()
-            .gap(px(6.))
-            .child(
-                div()
-                    .min_w_0()
-                    .flex_1()
-                    .mr(px(8.))
-                    .child(self.search.clone()),
+        let search = div().min_w_0().flex_1().child(self.search.clone());
+        let filters = row().gap(px(4.)).children(levels.map(|level| {
+            let name = level.map_or(lang.text("全部", "All"), |level| label(level, lang));
+            ui.button(
+                format!("log-{level:?}"),
+                name,
+                choice(self.rows.level == level),
             )
-            .children(levels.map(|level| {
-                let name = level.map_or(lang.text("全部", "All"), |level| label(level, lang));
-                ui.button(
-                    format!("log-{level:?}"),
-                    name,
-                    choice(self.rows.level == level),
-                )
-                .on_click(cx.listener(move |this, _, _, cx| this.refilter(level, cx)))
-            }))
-            .child(div().w(px(1.)).h(px(20.)).bg(rgb(ui.line)))
+            .on_click(cx.listener(move |this, _, _, cx| this.refilter(level, cx)))
+        }));
+        let mut tools = row().gap(px(4.)).child(search);
+        let filters = if narrow {
+            Some(filters)
+        } else {
+            tools = tools.child(filters);
+            None
+        };
+        let tools = tools
             .child(
                 ui.button(
                     "pause-log",
@@ -54,6 +53,7 @@ impl Diagnostics {
                     },
                     choice(self.paused),
                 )
+                .px(px(6.))
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_pause(cx))),
             )
             .child(
@@ -62,11 +62,16 @@ impl Diagnostics {
                     lang.text("跟随最新", "Follow latest"),
                     choice(self.following),
                 )
+                .px(px(6.))
                 .on_click(cx.listener(|this, _, _, cx| this.follow(cx))),
-            )
+            );
+        column()
+            .gap(px(if short { 2. } else { 6. }))
+            .child(tools)
+            .children(filters)
     }
 
-    fn item(&self, entry: Entry, cx: &Context<Self>) -> gpui::Div {
+    fn item(&self, entry: Entry, narrow: bool, cx: &Context<Self>) -> gpui::Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let id = entry.id;
@@ -79,18 +84,23 @@ impl Diagnostics {
         };
         let line = row()
             .gap(px(12.))
-            .child(ui.caption(format!("#{id}")).w(px(68.)).truncate())
+            .when(!narrow, |el| {
+                el.child(ui.caption(format!("#{id}")).w(px(68.)).truncate())
+            })
             .child(
                 ui.caption(format!("+{}", elapsed(entry.elapsed_ms)))
                     .w(px(112.)),
             )
             .child(
                 ui.caption(label(info.level, lang))
-                    .w(px(68.))
+                    .w(px(if narrow { 56. } else { 68. }))
                     .flex_none()
                     .text_color(rgb(color)),
             )
-            .child(ui.text(info.message).min_w_0().flex_1().truncate())
+            .when(!narrow, |el| {
+                el.child(ui.text(info.message).min_w_0().flex_1().truncate())
+            })
+            .when(narrow, |el| el.child(div().flex_1()))
             .child(
                 ui.icon_button(
                     format!("event-{id}"),
@@ -114,11 +124,13 @@ impl Diagnostics {
             .hover(|el| el.bg(rgb(ui.row_hover)))
             .when(expanded, |el| el.bg(rgb(ui.raised)))
             .child(line)
+            .when(narrow, |el| el.child(ui.text(info.message)))
             .when(expanded, |el| {
                 el.child(
                     row()
                         .gap(px(12.))
-                        .pl(px(92.))
+                        .pl(px(if narrow { 0. } else { 92. }))
+                        .when(narrow, |el| el.flex_col())
                         .pb(px(8.))
                         .child(ui.caption(info.detail).flex_1().min_w_0())
                         .child(
@@ -133,7 +145,7 @@ impl Diagnostics {
             })
     }
 
-    fn footer(&self, cx: &mut Context<Self>) -> gpui::Div {
+    fn footer(&self, narrow: bool, cx: &mut Context<Self>) -> gpui::Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let count = self.rows.visible.len();
@@ -161,15 +173,12 @@ impl Diagnostics {
         row()
             .gap(px(10.))
             .child(ui.caption(summary).min_w_0().flex_1().truncate())
-            .when(merged > 0, |el| {
+            .when(merged > 0 && !narrow, |el| {
                 el.child(ui.caption(crate::localized!(
                     lang,
                     "已合并 {merged} 份快照",
                     "{merged} snapshots coalesced"
                 )))
-            })
-            .when_some(self.feedback, |el, message| {
-                el.child(ui.status(message, Tone::Neutral))
             })
             .child(
                 ui.button(
@@ -207,9 +216,11 @@ impl Diagnostics {
 }
 
 impl Render for Diagnostics {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let lang = crate::language::language(cx);
         let ui = current(cx);
+        let narrow = f32::from(window.viewport_size().width) < 1000.;
+        let short = f32::from(window.viewport_size().height) < 520.;
         let content = if self.rows.visible.is_empty() {
             row()
                 .flex_1()
@@ -219,12 +230,13 @@ impl Render for Diagnostics {
             div().flex_1().min_h_0().overflow_hidden().child(
                 list(
                     self.list.clone(),
-                    cx.processor(|this, index: usize, _, cx| {
+                    cx.processor(move |this, index: usize, _, cx| {
                         #[cfg(all(windows, feature = "smoke"))]
                         if let Some(built) = &mut this.built {
                             built.push(index);
                         }
-                        this.item(this.rows.visible[index], cx).into_any_element()
+                        this.item(this.rows.visible[index], narrow, cx)
+                            .into_any_element()
                     }),
                 )
                 .size_full(),
@@ -233,9 +245,9 @@ impl Render for Diagnostics {
         column()
             .min_h_0()
             .flex_1()
-            .gap(px(12.))
-            .child(self.tools(cx))
+            .gap(px(if short { 3. } else { 12. }))
+            .child(self.tools(narrow, short, cx))
             .child(content)
-            .child(self.footer(cx))
+            .child(self.footer(narrow, cx))
     }
 }

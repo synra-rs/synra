@@ -33,7 +33,9 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="synra" android:host="device"/>
+                <data android:scheme="synra"/>
+                <data android:host="device"/>
+                <data android:host="share"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>

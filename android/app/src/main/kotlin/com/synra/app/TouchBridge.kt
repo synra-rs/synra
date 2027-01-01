@@ -62,10 +62,10 @@ internal class TouchBridge : PlatformPresenter, DefaultLifecycleObserver {
     private inner class Capture(val owner: MainActivity, val offer: TouchOffer) {
         private val frame = FrameLayout(owner)
         private val dialog = AlertDialog.Builder(owner)
-            .setTitle(offer.name().ifBlank { "触摸区域" })
+            .setTitle(offer.name().ifBlank { owner.label("触摸区域", "Touch area") })
             .setView(frame)
-            .setNegativeButton("停止", null)
-            .setPositiveButton("连接", null)
+            .setNegativeButton(owner.label("停止", "Stop"), null)
+            .setPositiveButton(owner.label("连接", "Connect"), null)
             .create()
         private val focus = ViewTreeObserver.OnWindowFocusChangeListener { if (!it) stop() }
         private var task: Job? = null
@@ -73,7 +73,8 @@ internal class TouchBridge : PlatformPresenter, DefaultLifecycleObserver {
         fun show() {
             frame.addView(TextView(owner).apply {
                 setPadding(40, 30, 40, 30)
-                text = owner.getString(R.string.touch_target, offer.target())
+                text = owner.label(owner.getString(R.string.touch_target, offer.target()),
+                    offer.target() + "\n\nControl traffic is unencrypted. Use only on a trusted network.")
             })
             dialog.setOnDismissListener { stop() }
             dialog.show()
@@ -82,7 +83,7 @@ internal class TouchBridge : PlatformPresenter, DefaultLifecycleObserver {
                 setOnClickListener {
                     if (task != null || current !== this@Capture || !frame.hasWindowFocus()) return@setOnClickListener
                     isEnabled = false
-                    text = "连接中…"
+                    text = owner.label("连接中…", "Connecting…")
                     task = owner.lifecycleScope.launch { connect() }
                 }
             }
@@ -113,7 +114,7 @@ internal class TouchBridge : PlatformPresenter, DefaultLifecycleObserver {
                         TouchPhase.PENDING -> delay(180)
                         TouchPhase.ACTIVE -> {
                             if (!capturing) {
-                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = "已连接"
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = owner.label("已连接", "Connected")
                                 dialog.window?.setLayout(MATCH_PARENT, MATCH_PARENT)
                                 frame.removeAllViews()
                                 frame.addView(TouchCaptureView(owner, link, ::stop), MATCH_PARENT, MATCH_PARENT)

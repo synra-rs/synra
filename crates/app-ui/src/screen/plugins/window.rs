@@ -25,7 +25,6 @@ impl Workspace {
             );
         }
 
-        let root = root.children(self.external_banner(cx));
         let mut area = panel(ui)
             .flex_1()
             .gap(px(14.))
@@ -45,6 +44,8 @@ impl Workspace {
             area = area.child(self.surface(card, session, window, cx));
         }
         root.child(area)
-            .child(row().flex_none().h(px(42.)).child(self.feedback("", cx)))
+            .relative()
+            .children(self.request_layer(cx))
+            .child(row().flex_none().h(px(46.)).child(self.feedback("", cx)))
     }
 }

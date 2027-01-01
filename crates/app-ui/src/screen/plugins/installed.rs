@@ -15,20 +15,23 @@ impl Workspace {
         } else {
             crate::localized!(lang, "{count} / {total} 个", "{count} of {total}")
         };
+        let short = self.layout.short;
         let mut area = panel(ui)
             .when_else(
                 self.layout.compact,
                 |el| el.flex_1().min_w_0(),
                 |el| el.w(px(300.)).flex_none(),
             )
-            .p(px(18.))
-            .gap(px(12.))
-            .child(
-                row()
-                    .justify_between()
-                    .child(ui.section_heading(lang.text("插件库", "Library")))
-                    .child(ui.caption(summary)),
-            );
+            .p(px(if short { 6. } else { 18. }))
+            .gap(px(if short { 4. } else { 12. }))
+            .when(!short, |area| {
+                area.child(
+                    row()
+                        .justify_between()
+                        .child(ui.section_heading(lang.text("插件库", "Library")))
+                        .child(ui.caption(summary)),
+                )
+            });
         if !library.ready {
             return area;
         }
@@ -73,7 +76,15 @@ impl Workspace {
                     },
                 )
                 .on_click(cx.listener(|this, _, w, cx| this.toggle_discovery(w, cx)));
-            area = area.child(row().gap(px(6.)).child(pick.flex_1()).child(toggle));
+            area = area.child(
+                row()
+                    .gap(px(6.))
+                    .child(pick.flex_1())
+                    .child(toggle)
+                    .when(short && self.layout.width >= 560., |row| {
+                        row.child(div().flex_1().child(self.installed.field.clone()))
+                    }),
+            );
         }
         if discovering && total == 0 {
             return area.child(ui.caption(lang.text(
@@ -89,14 +100,15 @@ impl Workspace {
                 )))
                 .child(self.installed_rows(cx));
         }
-        area.child(self.installed.field.clone())
-            .child(self.installed_filters(cx))
-            .child(self.installed_rows(cx))
-            .when(!self.layout.compact, |el| {
-                el.child(
-                    ui.caption(lang.text("Ctrl+F 搜索 · ↑↓ 选择", "Ctrl+F Search · ↑↓ Select")),
-                )
-            })
+        area.when(
+            !short || self.layout.width < 560. || self.live.recovery.plugins_paused(),
+            |area| area.child(self.installed.field.clone()),
+        )
+        .child(self.installed_filters(cx))
+        .child(self.installed_rows(cx))
+        .when(!self.layout.compact, |el| {
+            el.child(ui.caption(lang.text("Ctrl+F 搜索 · ↑↓ 选择", "Ctrl+F Search · ↑↓ Select")))
+        })
     }
 
     fn installed_filters(&self, cx: &mut Context<Self>) -> Div {

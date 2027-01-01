@@ -75,7 +75,16 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if event.keystroke.key == "escape" && self.stop_remote_pointer(cx) {
+        if event.keystroke.key == "escape"
+            && (event.is_held
+                || self.stop_remote_pointer(cx)
+                || (self.live.incoming.is_none()
+                    && self.live.confirm.is_none()
+                    && self.settings.event.is_none()
+                    && self.palette.is_none()
+                    && (synra_ui::dismiss_menu(window, cx) || self.activity_open.replace(false))))
+        {
+            cx.notify();
             window.prevent_default();
             cx.stop_propagation();
         }
@@ -126,14 +135,10 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
-        if self.page == Page::Plugins
-            && key.key == "escape"
-            && self.cancel_package_review(event.is_held, window, cx)
-        {
-            cx.stop_propagation();
-            return;
-        }
-        if key.key == "escape" && !event.is_held && self.back_to_list(window, cx) {
+        if key.key == "escape" {
+            if !event.is_held {
+                self.back(event, window, cx);
+            }
             cx.stop_propagation();
             return;
         }
@@ -162,58 +167,8 @@ impl Workspace {
                 cx.notify();
             }
             "enter" if searching && !event.is_held => self.search_plugins(false, window, cx),
-            #[cfg(windows)]
-            "escape" if self.settings.system => self.show_system(false, window, cx),
-            "escape" if self.settings.editor.is_some() || self.settings.updates.is_some() => {
-                if !event.is_held {
-                    self.back_from_edit(window, cx);
-                }
-            }
-            "escape" if self.settings.publishers.is_some() => self.back_from_publishers(window, cx),
-            "escape" if self.settings.diagnostics.is_some() => self.close_diagnostics(window, cx),
             "f" if self.settings.diagnostics.is_some() && key.modifiers.secondary(cx) => {
                 self.open_diagnostics(window, cx)
-            }
-            "escape" if self.page == Page::Plugins && self.plugins.download.is_some() => {
-                if !event.is_held
-                    && let Some(download) = &self.plugins.download
-                {
-                    self.cancel_download(&download.ticket, window, cx);
-                }
-            }
-            "escape" if self.page == Page::Plugins && self.plugins.inspection.is_some() => {
-                if let Some(panel) = &self.plugins.inspection {
-                    self.audit_action(&panel.key.clone(), super::AuditAction::Back, window, cx);
-                }
-            }
-            "escape" if self.page == Page::Plugins && self.plugins.choosing.is_some() => {
-                self.focus_page(window, cx);
-                self.cancel_sync(cx);
-            }
-            "escape"
-                if self.page == Page::Plugins
-                    && self.layout.compact
-                    && !self.showing_plugin()
-                    && !self.plugins.busy() =>
-            {
-                self.navigate(Page::Home, window, cx);
-            }
-            "escape" if self.page == Page::Plugins => {
-                let editing = self.plugins.draft.is_some() || self.plugins.confirm.is_some();
-                self.plugins.clear_draft();
-                if editing || !self.return_to_plugins(window, cx) {
-                    self.focus_page(window, cx);
-                }
-                cx.notify();
-            }
-            "escape" if !event.is_held && self.page != Page::Home && self.layout.compact => {
-                self.navigate(Page::Home, window, cx);
-            }
-            "escape"
-                if !event.is_held
-                    && let Some(back) = cx.try_global::<crate::RootBack>() =>
-            {
-                (back.0)();
             }
             "tab" if key.modifiers.shift => window.focus_prev(cx),
             "tab" => window.focus_next(cx),
@@ -224,7 +179,6 @@ impl Workspace {
                     self.field.focus_handle(cx).focus(window, cx)
                 }
             }
-            "escape" if self.page == Page::Preview => self.navigate(Page::Devices, window, cx),
             "1" if key.modifiers.secondary(cx) => self.navigate(Page::Home, window, cx),
             "2" if key.modifiers.secondary(cx) => self.navigate(Page::Devices, window, cx),
             "3" if key.modifiers.secondary(cx) => self.navigate(Page::Plugins, window, cx),

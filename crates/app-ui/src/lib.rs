@@ -14,7 +14,6 @@ use language::localized;
 mod layout;
 mod live;
 pub mod model;
-#[cfg(windows)]
 mod opening;
 mod preview;
 mod renderer;

@@ -10,6 +10,18 @@ mod share;
 use synra_host::RequestId;
 
 impl Workspace {
+    fn stopping(&self) -> bool {
+        #[cfg(windows)]
+        {
+            self.controls.as_ref().is_some_and(|c| c.signals.stopping())
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
+    }
+
+    #[cfg(windows)]
     pub(super) fn drop_package(&mut self, paths: &[std::path::PathBuf], cx: &mut Context<Self>) {
         let lang = crate::language::language(cx);
         let Source::Live(_, slot) = &self.source else {
@@ -75,7 +87,7 @@ impl Workspace {
                 .snapshot
                 .as_ref()
                 .is_some_and(|s| s.plugins.review.is_none() && s.pairing.is_none())
-            && !self.controls.as_ref().is_some_and(|c| c.signals.stopping())
+            && !self.stopping()
     }
 
     pub(crate) fn resolve_open(
@@ -85,7 +97,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if review && !self.ready_for_package() {
+        if review
+            && (!self.ready_for_package()
+                || self
+                    .external_request()
+                    .is_none_or(|p| p.id != id || !matches!(p.target, Target::Package(_))))
+        {
             return;
         }
         let Source::Live(_, slot) = &self.source else {
@@ -105,6 +122,7 @@ impl Workspace {
         }
     }
 
+    #[cfg(windows)]
     pub(super) fn drop_warning(&self, cx: &mut Context<Self>) -> Option<Div> {
         let lang = crate::language::language(cx);
         let ui = current(cx);

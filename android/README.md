@@ -3,7 +3,7 @@
 默认应用 `:app` 与 Windows 共用 [GPUI 工作区](../crates/app-ui/src)。首页、设备、插件、设置、消息、确认弹窗及插件界面均在同一份 Rust 代码中维护。适配层使用 [GPUI Mobile](./native/Cargo.toml) 托管在 `ComponentActivity` 的 `SurfaceView` 上。
 
 - [SynraApplication](./app/src/main/kotlin/com/synra/app/SynraApplication.kt) 持有唯一的生产宿主。`MobileHost.bindWorkspace` 将同一个宿主交给工作区。窗口重建只重绑表面、输入和系统回调。
-- [MainActivity](./app/src/main/java/com/synra/app/MainActivity.java) 转发窗口、返回键、键盘和原始触摸。输入代理及 AccessKit 回调从锁定的上游源码生成。升级上游时复查 JNI 名称、父类替换和 R8 保留规则。
+- [MainActivity](./app/src/main/java/com/synra/app/MainActivity.java) 转发窗口、返回键、键盘、鼠标和原始触摸。输入代理及 AccessKit 回调从锁定的上游源码生成。升级上游时复查 JNI 名称、父类替换和 R8 保留规则。
 - [Android 适配层](./native/src) 仅负责平台事件及系统能力。主界面、插件内容和审核层由 GPUI 绘制。系统选择器、通知、触点捕获及启动前的权限提示使用 Android 原生组件。
 
 ## Windows 构建
@@ -28,7 +28,11 @@ cargo test --locked -p synra-mobile -- --test-threads=1
 
 ## 本机设置与设备
 
-从「设备」发起扫描，在两端核对配对码。「清空失效」需要确认，范围为全部曾见设备。通过 `synra://device?id=…` 打开设备只提供定位入口。未知设备需要用户自行扫描。
+从「设备」发起扫描，在两端核对配对码。「清空失效」需要确认，范围为全部曾见设备。在设置复制本机设备链接。打开 `synra://device?id=…` 后，已知设备可以查看，未知设备需点击「扫描查找」，不会自动配对。
+
+系统分享纯文字（`text/plain`）和 `synra://share?text=…` 或 `?url=…` 进入与桌面相同的预览。仅在点「查看」后展开，复制与忽略分别执行，不会打开 URL。文字上限为 4096 字节，链接和文字共用 4 项队列，同一文字 2 秒内去重，待处理请求 2 分钟后失效。
+
+「设置 → 运行诊断 → 导出文本」使用系统创建文档，保存点击时的筛选结果。取消后可重新选择位置。
 
 ## 从其他应用打开插件包
 
@@ -36,7 +40,7 @@ cargo test --locked -p synra-mobile -- --test-threads=1
 
 ## 普通附件
 
-普通文件分享单独排队。每次最多 8 个 `content://` 项，同一批次去重。处理插件须启用、有界面、声明支持文件分享且已获发送授权。选择插件、在线设备和发送入口后才能「预览发送」，核对文件与目标后再次确认。传输一份文件的上限为 256 MiB，系统路径和 URI 不提供给 Wasm。
+普通文件与安装包在同一组临时文档队列中按请求类型分别处理。每次最多 8 个 `content://` 项，同一批次去重。处理插件须启用、有界面、声明支持文件分享且已获发送授权。选择插件、在线设备和发送入口后才能「预览发送」，核对文件与目标后再次确认。传输一份文件的上限为 256 MiB，系统路径和 URI 不提供给 Wasm。
 
 ## 获取选中文件
 
@@ -59,6 +63,8 @@ $serial = 'emulator-5580'
 $apk = 'android/app/build/outputs/apk'
 adb -s $serial install -r -t -g "$apk/debug/app-debug.apk"
 adb -s $serial install -r -t "$apk/androidTest/debug/app-debug-androidTest.apk"
+# 下列交互用例使用中文标签。在 API 33 及以上测试机上为测试包指定中文。
+adb -s $serial shell cmd locale set-app-locales com.synra.app.nativepreview --locales zh-CN
 adb -s $serial shell am instrument -w com.synra.app.nativepreview.test/androidx.test.runner.AndroidJUnitRunner
 adb -s $serial shell am start -S -W -n com.synra.app.nativepreview/com.synra.app.MainActivity
 ```

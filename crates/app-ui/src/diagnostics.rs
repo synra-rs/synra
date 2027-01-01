@@ -28,7 +28,7 @@ pub(crate) struct Diagnostics {
     following: bool,
     expanded: Option<u64>,
     lost_anchor: bool,
-    feedback: Option<&'static str>,
+    pub(crate) feedback: Option<Result<&'static str, &'static str>>,
     export: Option<Task<()>>,
 }
 

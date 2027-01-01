@@ -48,12 +48,11 @@ impl Workspace {
         if self.page == Page::Devices {
             self.device_detail = None;
             self.list_focus.focus(window, cx);
-            self.show_selection();
+            self.copied = None;
         } else {
             self.plugin_detail_key = None;
             self.plugins.show_installed();
             self.installed.list.focus(window, cx);
-            self.installed.scroll_to_selection();
         }
         cx.notify();
         true
@@ -63,7 +62,9 @@ impl Workspace {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let compact = self.layout.compact;
-        let height = if compact {
+        let height = if self.layout.short {
+            44.
+        } else if compact {
             54.
         } else if self.layout.height < 690. {
             62.

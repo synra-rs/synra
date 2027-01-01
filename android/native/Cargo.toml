@@ -9,6 +9,8 @@ crate-type = ["rlib"]
 
 [target.'cfg(target_os = "android")'.dependencies]
 gpui.workspace = true
+async-channel.workspace = true
+synra-ui.workspace = true
 gpui-mobile = { git = "https://github.com/itsbalamurali/gpui-mobile", rev = "247d46235e3f5b09db8ef69c216d5ce3b354ce4e", default-features = false }
 jni = "0.22"
 ndk = { version = "0.9", features = ["nativewindow"] }

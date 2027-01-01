@@ -9,7 +9,16 @@ use std::{
     time::Duration,
 };
 use synra_host::{DeviceId, RequestId};
-use winsafe::GetTickCount64;
+#[cfg(windows)]
+use winsafe::GetTickCount64 as now_ms;
+
+#[cfg(not(windows))]
+fn now_ms() -> u64 {
+    static BASE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    BASE.get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis() as u64
+}
 
 mod device;
 mod share;
@@ -21,7 +30,7 @@ mod tests;
 const DUPLICATE_MS: u64 = 2000;
 const CAPACITY: usize = 4;
 pub const HANDOFF_MS: u64 = 3000;
-const VALID_MS: u64 = 120_000;
+pub(crate) const VALID_MS: u64 = 120_000;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -51,6 +60,20 @@ impl Target {
 }
 
 impl Open {
+    pub(crate) fn shared_text(text: String) -> Self {
+        let text = text.trim();
+        let target = if share::valid(text) {
+            Target::Share(text.to_owned())
+        } else {
+            Target::UnknownLink
+        };
+        Self {
+            id: RequestId::new(),
+            created: now_ms(),
+            target,
+        }
+    }
+
     pub fn is_link(value: &std::ffi::OsStr) -> bool {
         value
             .to_str()
@@ -64,7 +87,7 @@ impl Open {
         {
             return Ok(Self {
                 id: RequestId::new(),
-                created: GetTickCount64(),
+                created: now_ms(),
                 target: device::parse(link)
                     .map(Target::Device)
                     .or_else(|| share::parse(link).map(Target::Share))
@@ -81,7 +104,7 @@ impl Open {
         ensure!(valid_path(&package), "请选择本机的 .synra 插件包");
         Ok(Self {
             id: RequestId::new(),
-            created: GetTickCount64(),
+            created: now_ms(),
             target: Target::Package(package),
         })
     }
@@ -90,7 +113,7 @@ impl Open {
         Duration::from_millis(
             self.created
                 .saturating_add(VALID_MS)
-                .saturating_sub(GetTickCount64()),
+                .saturating_sub(now_ms()),
         )
     }
 }
@@ -160,7 +183,7 @@ struct Pending {
 
 impl Inbox {
     pub fn admit(&self, open: Open) -> Result<()> {
-        self.insert(open, GetTickCount64())
+        self.insert(open, now_ms())
     }
 
     fn insert(&self, open: Open, now: u64) -> Result<()> {
@@ -207,7 +230,7 @@ impl Inbox {
     }
 
     pub fn take(&self, id: RequestId) -> Option<Open> {
-        self.take_at(id, GetTickCount64())
+        self.take_at(id, now_ms())
     }
 
     fn take_at(&self, id: RequestId, now: u64) -> Option<Open> {

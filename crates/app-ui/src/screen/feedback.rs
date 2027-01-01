@@ -71,8 +71,17 @@ impl Workspace {
         if !guest && let Some(warning) = self.search_notice {
             failure.get_or_insert_with(|| warning.to_owned());
         }
-        let notice = if (plugin
-            || self.page == Page::Settings && self.settings.publishers.is_some())
+        let diagnostic = self
+            .settings
+            .diagnostics
+            .as_ref()
+            .and_then(|log| log.read(cx).feedback);
+        if let Some(Err(error)) = diagnostic {
+            failure.get_or_insert_with(|| error.to_owned());
+        }
+        let notice = if let Some(Ok(message)) = diagnostic {
+            Some(message.to_owned())
+        } else if (plugin || self.page == Page::Settings && self.settings.publishers.is_some())
             && self.plugins.busy()
             && self.plugins.download.is_none()
         {
@@ -146,6 +155,9 @@ impl Workspace {
             }
         }
         Feedback {
+            guest,
+            request_visible: self.open_timer.is_some(),
+            opened: self.activity_open.clone(),
             page: self.page,
             failure,
             notice,

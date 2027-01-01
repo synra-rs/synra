@@ -65,7 +65,7 @@ impl Diagnostics {
             lang,
             self.rows.visible.iter(),
         )));
-        self.feedback = Some(lang.text("已复制筛选结果", "Filtered results copied"));
+        self.feedback = Some(Ok(lang.text("已复制筛选结果", "Filtered results copied")));
         cx.notify();
     }
 
@@ -76,6 +76,31 @@ impl Diagnostics {
         }
         self.feedback = None;
         let entries = self.rows.visible.clone();
+        if let Some(dialogs) = cx.try_global::<crate::SystemDialogs>() {
+            let save = dialogs.save_text.clone();
+            let job = cx.background_executor().spawn(async move {
+                save("Synra-diagnostics.txt".into(), render(lang, entries.iter()))
+            });
+            self.export = Some(cx.spawn(async move |weak, cx| {
+                let result = job.await;
+                let _ = weak.update(cx, |this, cx| {
+                    this.export = None;
+                    this.feedback = result.map(|ok| {
+                        if ok {
+                            Ok(lang.text("导出完成", "Export complete"))
+                        } else {
+                            Err(lang.text(
+                                "导出失败，请重新选择位置",
+                                "Export failed. Choose another location.",
+                            ))
+                        }
+                    });
+                    cx.notify();
+                });
+            }));
+            cx.notify();
+            return;
+        }
         let folder = dirs::document_dir()
             .or_else(dirs::home_dir)
             .unwrap_or_default();
@@ -87,21 +112,23 @@ impl Diagnostics {
                         .background_executor()
                         .spawn(async move { write(&path, &render(lang, entries.iter())) });
                     match job.await {
-                        Ok(()) => Some(lang.text("导出完成", "Export complete")),
+                        Ok(()) => Some(Ok(lang.text("导出完成", "Export complete"))),
                         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                            Some(lang.text(
+                            Some(Err(lang.text(
                                 "文件已存在，请使用新名称",
                                 "File exists. Choose another name.",
-                            ))
+                            )))
                         }
-                        Err(_) => Some(lang.text(
+                        Err(_) => Some(Err(lang.text(
                             "导出失败，请检查目录权限",
                             "Export failed. Check folder permissions.",
-                        )),
+                        ))),
                     }
                 }
                 Ok(Ok(None)) => None,
-                _ => Some(lang.text("无法打开保存对话框", "Could not open the save dialog")),
+                _ => Some(Err(
+                    lang.text("无法打开保存对话框", "Could not open the save dialog")
+                )),
             };
             let _ = weak.update(cx, |this, cx| {
                 this.feedback = result;

@@ -65,10 +65,13 @@ if (!$shares.Count) { throw "Missing general file sharing filter in $apk" }
 $filters = ($components -join "`n") -split '(?m)^\s*E: intent-filter\b'
 $links = @($filters | Where-Object { $_ -match ':scheme\([^)]+\)="synra"' })
 if ($links.Count -ne 1 -or $links[0] -notmatch ':host\([^)]+\)="device"' -or
+    $links[0] -notmatch ':host\([^)]+\)="share"' -or
+    [regex]::Matches($links[0], ':host\(').Count -ne 2 -or
+    [regex]::Matches($links[0], ':scheme\(').Count -ne 1 -or
     $links[0] -notmatch '="android\.intent\.action\.VIEW"' -or
     $links[0] -notmatch '="android\.intent\.category\.BROWSABLE"' -or
     $links[0] -match ':mimeType\(') {
-    throw "Expected a dedicated synra device link entry in $apk"
+    throw "Expected a dedicated Synra device and share link filter in $apk"
 }
 $zip = [IO.Compression.ZipFile]::OpenRead($apk)
 try {

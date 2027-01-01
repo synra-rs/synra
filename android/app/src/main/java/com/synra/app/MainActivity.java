@@ -23,6 +23,8 @@ public final class MainActivity extends GpuiInputActivity implements SurfaceHold
     private native void active(boolean active);
     private native boolean motion(int action, int id, float x, float y);
     private native void key(int key, int action, int modifiers);
+    private native void pointer(int action, int button, float x, float y, float dx, float dy, int meta);
+    private int pressed;
     private int touchId = -1;
     private SurfaceView content;
 
@@ -62,7 +64,9 @@ public final class MainActivity extends GpuiInputActivity implements SurfaceHold
         frame = new FrameLayout(this);
         content = new SurfaceView(this);
         content.getHolder().addCallback(this);
-        content.setOnTouchListener((view, event) -> touch(event));
+        content.setOnTouchListener((view, event) -> mouse(event) || touch(event));
+        content.setOnHoverListener((view, event) -> mouse(event));
+        content.setOnGenericMotionListener((view, event) -> mouse(event));
         frame.addView(content);
         accessibilityHost = ((SynraApplication) getApplication()).getAccessibilityHost();
         if (accessibilityHost.getParent() instanceof ViewGroup old) old.removeView(accessibilityHost);
@@ -86,10 +90,36 @@ public final class MainActivity extends GpuiInputActivity implements SurfaceHold
         });
     }
 
+    private boolean mouse(MotionEvent event) {
+        if (!event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) return false;
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) {
+            // The first press and final release also arrive as DOWN/UP.
+            return true;
+        }
+        if (action == MotionEvent.ACTION_DOWN) {
+            pressed = event.getButtonState() & 7;
+            if (pressed == 0 && event.getButtonState() != 0) return true;
+            if (pressed == 0) pressed = MotionEvent.BUTTON_PRIMARY;
+        }
+        boolean cancel = action == MotionEvent.ACTION_CANCEL;
+        if ((action == MotionEvent.ACTION_UP || cancel) && pressed == 0) return true;
+        float scale = getResources().getDisplayMetrics().density;
+        pointer(cancel ? MotionEvent.ACTION_UP : action, pressed,
+                cancel ? -1 : event.getX() / scale, cancel ? -1 : event.getY() / scale,
+                event.getAxisValue(MotionEvent.AXIS_HSCROLL),
+                event.getAxisValue(MotionEvent.AXIS_VSCROLL), event.getMetaState());
+        if (action == MotionEvent.ACTION_UP || cancel) pressed = 0;
+        return true;
+    }
+
     // Single-finger controls only. Cancel a tap when a second finger lands.
     private boolean touch(MotionEvent event) {
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) touchId = event.getPointerId(0);
+        if (action == MotionEvent.ACTION_DOWN) {
+            pointer(-1, 0, 0, 0, 0, 0, 0);
+            touchId = event.getPointerId(0);
+        }
         if (touchId < 0) return true;
         int i = event.findPointerIndex(touchId);
         if (action == MotionEvent.ACTION_POINTER_DOWN || i < 0) action = MotionEvent.ACTION_CANCEL;

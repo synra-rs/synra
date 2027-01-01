@@ -4,7 +4,7 @@ mod favorite;
 mod layout;
 mod menu;
 pub use layout::{Disclosure, action_bar, split_view};
-pub use menu::{ActionMenu, MenuEntry};
+pub use menu::{ActionMenu, MenuEntry, dismiss_menu};
 mod input;
 pub mod metrics;
 pub mod overlay;

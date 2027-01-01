@@ -109,7 +109,6 @@ impl Workspace {
         current(cx)
             .button("refresh", label, style)
             .min_w(px(100.))
-            .h(px(if self.layout.compact { 44. } else { 36. }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if retry {
                     this.host_command(synra_host::Host::retry_devices, cx);
@@ -173,13 +172,20 @@ impl Workspace {
         .size_full();
         let count = self.devices.len();
         let scan = self.live.snapshot.as_ref().and_then(|s| s.scan);
+        let inline_search = self.layout.short && self.layout.width >= 520.;
         let content = panel(ui)
             .debug_selector(|| "device-browser".into())
             .flex_1()
             .min_w_0()
             .child(
                 column()
-                    .p(px(if self.layout.compact { 10. } else { 20. }))
+                    .p(px(if self.layout.short {
+                        5.
+                    } else if self.layout.compact {
+                        10.
+                    } else {
+                        20.
+                    }))
                     .gap(px(if self.layout.short { 5. } else { 12. }))
                     .child(
                         row()
@@ -197,13 +203,18 @@ impl Workspace {
                                     self.devices.total()
                                 )
                             }))
-                            .child(div().flex_1())
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .when(inline_search, |el| el.child(self.field.clone())),
+                            )
                             .child(self.refresh_button(cx))
                             .when(self.live.snapshot.is_some(), |bar| {
                                 bar.child(self.device_menu(cx))
                             }),
                     )
-                    .child(self.field.clone())
+                    .when(!inline_search, |el| el.child(self.field.clone()))
                     .child(self.filters(cx)),
             );
         if count == 0 {

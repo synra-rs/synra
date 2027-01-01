@@ -156,8 +156,8 @@ impl Workspace {
             self.plugin_focus.focus(window, cx);
         } else {
             self.installed.list.focus(window, cx);
+            self.installed.scroll_to_selection();
         }
-        self.installed.scroll_to_selection();
         cx.notify();
     }
 

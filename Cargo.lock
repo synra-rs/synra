@@ -6693,6 +6693,7 @@ version = "0.1.0"
 dependencies = [
  "android-activity",
  "android_logger",
+ "async-channel",
  "gpui",
  "gpui-mobile",
  "jni 0.22.5",
@@ -6700,6 +6701,7 @@ dependencies = [
  "ndk",
  "synra-app-ui",
  "synra-host",
+ "synra-ui",
 ]
 
 [[package]]

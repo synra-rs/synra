@@ -85,8 +85,8 @@ impl Event {
         let (level, message, detail) = match self {
             Self::HomeReady => (
                 Info,
-                "桌面首页已就绪",
-                "主窗已用首份宿主快照构建首页，无需等待插件目录。",
+                "首页已就绪",
+                "已用首份宿主快照构建首页，无需等待插件目录。",
             ),
             Self::Started => (Info, "宿主已启动", "本次运行开始，历史记录仅保存在内存中。"),
             Self::Interrupted => (

@@ -50,7 +50,7 @@ internal class WorkspaceSession(private val activity: MainActivity) : DefaultLif
     private fun connect() {
         if (connecting || mounted) return
         if (!allowed()) {
-            retry("需要局域网权限才能发现设备，点此重试") {
+            retry(activity.label("需要局域网权限才能发现设备，点此重试", "Allow local network access to find devices. Tap to retry.")) {
                 permissions.launch(arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK))
             }
             return
@@ -70,7 +70,7 @@ internal class WorkspaceSession(private val activity: MainActivity) : DefaultLif
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                retry("无法启动设备服务，点此重试") { connect() }
+                retry(activity.label("无法启动设备服务，点此重试", "Could not start device services. Tap to retry.")) { connect() }
             } finally {
                 connecting = false
             }

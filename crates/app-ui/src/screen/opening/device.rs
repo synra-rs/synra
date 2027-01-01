@@ -100,7 +100,7 @@ impl Workspace {
             || self.palette.is_some()
             || self.settings.editor.is_some()
             || self.settings.source_edit().is_some()
-            || self.controls.as_ref().is_some_and(|c| c.signals.stopping())
+            || self.stopping()
         {
             return Action::Wait;
         }
@@ -167,6 +167,7 @@ impl Workspace {
             (Action::Scan, Some(Event::ScanFinished)) => {
                 lang.text("列表中暂无该设备", "Device not listed")
             }
+            (Action::Scan, _) => lang.text("尚未发现链接中的设备", "Device not found yet"),
             (Action::Retry, _) => lang.text("读取设备失败", "Device list unavailable"),
             _ => lang.text("外部设备链接", "External device link"),
         };
@@ -193,7 +194,12 @@ impl Workspace {
             .child(
                 column()
                     .gap(px(3.))
-                    .child(ui.text(title))
+                    .child(
+                        ui.text(title)
+                            .id("link-status")
+                            .role(gpui::Role::Status)
+                            .aria_label(title),
+                    )
                     .child(ui.caption(device.to_string())),
             )
             .child(div().flex_1())

@@ -36,12 +36,12 @@ internal class RequestAlerts(private val app: Context, private val activity: Cla
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "待确认请求", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, app.label("待确认请求", "Pending requests"), NotificationManager.IMPORTANCE_DEFAULT))
         val notification = Notification.Builder(app, CHANNEL)
         try {
             manager.notify(ALERT, notification.setSmallIcon(icon)
-                .setContentTitle("Synra 有待确认的请求")
-                .setContentText("打开应用核对来源和请求详情")
+                .setContentTitle(app.label("Synra 有待确认的请求", "Synra has a pending request"))
+                .setContentText(app.label("打开应用核对来源和请求详情", "Open the app to review the source and request"))
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setContentIntent(open).setAutoCancel(true).build())
             shown = request
