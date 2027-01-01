@@ -64,6 +64,20 @@ impl Workspace {
         }
     }
 
+    // Capture before an editor or a modal consumes Escape. Keep focus inside
+    // the active layer while stopping remote input.
+    pub(crate) fn emergency_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if event.keystroke.key == "escape" && self.stop_remote_pointer(cx) {
+            window.prevent_default();
+            cx.stop_propagation();
+        }
+    }
+
     pub(crate) fn key(
         &mut self,
         event: &KeyDownEvent,
@@ -71,13 +85,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let key = &event.keystroke;
-        if key.key == "escape" && self.stop_remote_pointer(cx) {
-            self.focus_page(window, cx);
+        if self.live.incoming.is_some() || self.settings.event.is_some() {
             cx.stop_propagation();
-            return;
-        }
-        if self.settings.event.is_some() {
-            self.event_dialog_key(event, window, cx);
             return;
         }
         if self.live.confirm.is_some() {
@@ -101,27 +110,16 @@ impl Workspace {
                 .snapshot
                 .as_ref()
                 .is_some_and(|s| s.plugins.review.is_none());
-        if (searching
-            && self
-                .plugins
-                .discover
-                .as_ref()
-                .is_some_and(|b| b.field.read(cx).composing()))
-            || (self.page == Page::Plugins && self.installed.composing(window, cx))
-            || (devices && self.field.read(cx).composing())
-            || self.settings.composing(cx)
-            || self.plugins.editors.composing(window, cx)
-        {
+        if self.composing(window, cx) {
             return;
         }
         if !event.is_held
-            && ((key.key == "k" && key.modifiers.secondary(cx))
-                || (key.key == "/"
-                    && key.modifiers == gpui::Modifiers::default()
-                    && !self.typing(window, cx)))
+            && key.key == "/"
+            && key.modifiers == gpui::Modifiers::default()
+            && !self.typing(window, cx)
             && self.can_search()
         {
-            self.open_palette(window, cx);
+            self.search_action(&super::actions::OpenSearch, window, cx);
             cx.stop_propagation();
             return;
         }
@@ -194,9 +192,7 @@ impl Workspace {
             "2" if key.modifiers.secondary(cx) => self.navigate(Page::Devices, window, cx),
             "3" if key.modifiers.secondary(cx) => self.navigate(Page::Plugins, window, cx),
             "4" if key.modifiers.secondary(cx) => self.navigate(Page::Settings, window, cx),
-            "s" if self.page == Page::Settings && key.modifiers.secondary(cx) => {
-                self.save_draft(window, cx);
-            }
+
             "home" | "end" | "pageup" | "pagedown"
                 if key.modifiers == gpui::Modifiers::default()
                     && !self.typing(window, cx)

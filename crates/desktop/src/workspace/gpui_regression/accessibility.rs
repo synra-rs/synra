@@ -211,7 +211,7 @@ fn event_dialog_keeps_one_record_and_returns_to_search(cx: &mut TestAppContext) 
             .update(cx, |view, _, cx| {
                 view.show_diagnostics(false, cx);
                 view.show_diagnostics(true, cx);
-                let id = view.settings.event.as_ref().unwrap().entry.id;
+                let id = view.settings.event.as_ref().unwrap().view.read(cx).entry.id;
                 assert!(journal.after(0).first().unwrap().id > id);
             })
             .unwrap();
@@ -222,7 +222,17 @@ fn event_dialog_keeps_one_record_and_returns_to_search(cx: &mut TestAppContext) 
             focused(&overlay, "gpui_focus")["label"],
             lang.text("复制此事件", "Copy event")
         );
-        visual.simulate_keystrokes("enter");
+        visual.update(|w, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into()));
+            w.dispatch_keystroke(gpui::Keystroke::parse("enter").unwrap(), cx);
+            assert_eq!(cx.read_from_clipboard().unwrap().text().unwrap(), "before");
+            w.dispatch_event(
+                gpui::PlatformInput::KeyUp(gpui::KeyUpEvent {
+                    keystroke: gpui::Keystroke::parse("enter").unwrap(),
+                }),
+                cx,
+            );
+        });
         let copy = visual.update(|_, cx| cx.read_from_clipboard().unwrap().text().unwrap());
         assert_eq!(copy.trim(), captured.trim());
         visual.simulate_keystrokes("escape");

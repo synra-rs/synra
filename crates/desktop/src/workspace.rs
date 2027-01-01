@@ -1,3 +1,4 @@
+pub(crate) mod actions;
 mod appearance;
 pub(crate) mod device;
 #[cfg(all(test, feature = "smoke"))]
@@ -88,6 +89,7 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn new(source: Source, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        actions::install(cx);
         let page = if matches!(source, Source::Live(..)) {
             Page::Home
         } else {

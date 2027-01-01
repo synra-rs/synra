@@ -23,7 +23,7 @@ use crate::{
 };
 use gpui::{Context, Div, FontWeight, Window, div, prelude::*, px, rgb};
 use synra_host::{Catalog, DeviceCard};
-use synra_ui::{ButtonStyle, Tone, column, palette::*, row};
+use synra_ui::{ButtonStyle, Tone, column, overlay::modal_layer, palette::*, row};
 
 pub const ROW_HEIGHT: f32 = 72.;
 
@@ -35,18 +35,6 @@ fn trust(card: &DeviceCard, lang: synra_host::Language) -> (&'static str, Tone) 
     } else {
         (lang.text("未配对", "Unpaired"), Tone::Neutral)
     }
-}
-
-fn modal_layer(modal: impl IntoElement) -> Div {
-    div()
-        .absolute()
-        .inset_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(gpui::rgba(0x09071499))
-        .occlude()
-        .child(modal)
 }
 
 fn panel(ui: &Palette) -> Div {
@@ -178,6 +166,7 @@ impl Render for Workspace {
             .size_full()
             .bg(rgb(ui.screen))
             .when(cfg!(windows), |el| el.font_family("Microsoft YaHei UI"))
+            .capture_key_down(cx.listener(Self::emergency_key))
             .on_key_down(cx.listener(Self::key))
             .child(sidebar)
             .child(
@@ -188,6 +177,7 @@ impl Render for Workspace {
                     .justify_center()
                     .child(root.child(self.footer(ui, lang))),
             );
+        let root = self.workspace_actions(root, cx);
         #[cfg(windows)]
         let root = root.when(matches!(self.source, crate::Source::Live(..)), |root| {
             root.on_drop(cx.listener(|this, files: &gpui::ExternalPaths, _, cx| {
@@ -200,18 +190,17 @@ impl Render for Workspace {
                 }
             }))
         });
-        if let Some(dialog) = &self.live.confirm {
-            return root.child(self.device_dialog(dialog, cx));
-        }
-        if let Some(dialog) = &self.settings.event {
-            return root.child(self.event_dialog(dialog, cx));
-        }
-        if let Some(palette) = &mut self.palette {
+        let root = if let Some(dialog) = &self.live.confirm {
+            root.child(self.device_dialog(dialog, cx))
+        } else if let Some(dialog) = &self.settings.event {
+            root.child(dialog.view.clone())
+        } else if let Some(palette) = &mut self.palette {
             palette.painted = true;
             root.child(self.search_overlay(cx))
         } else {
-            self.incoming_layer(root, window, cx)
-        }
+            root
+        };
+        self.incoming_layer(root, window, cx)
     }
 }
 

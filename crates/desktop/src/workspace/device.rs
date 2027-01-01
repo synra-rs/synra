@@ -182,9 +182,15 @@ impl Workspace {
             return;
         };
         match event.keystroke.key.as_str() {
-            "escape" => self.decide_device(dialog.decision.token, false, window, cx),
-            "tab" if dialog.cancel.is_focused(window) => dialog.apply.focus(window, cx),
-            "tab" => dialog.cancel.focus(window, cx),
+            "escape" if !event.is_held => {
+                self.decide_device(dialog.decision.token, false, window, cx)
+            }
+            "tab" => synra_ui::overlay::cycle_focus(
+                &[&dialog.cancel, &dialog.apply],
+                event.keystroke.modifiers.shift,
+                window,
+                cx,
+            ),
             _ => (),
         }
         cx.stop_propagation();

@@ -10,6 +10,11 @@ pub(crate) use profile::Field;
 use synra_host::Snapshot;
 use synra_ui::TextField;
 
+pub(crate) struct EventLayer {
+    pub view: Entity<EventDialog>,
+    _dismiss: Subscription,
+}
+
 #[derive(Default)]
 pub(crate) struct Settings {
     pub scroll: gpui::ScrollHandle,
@@ -20,7 +25,7 @@ pub(crate) struct Settings {
     pub updates: Option<super::updates::Updates>,
     pub publishers: Option<usize>,
     pub diagnostics: Option<Entity<Diagnostics>>,
-    pub event: Option<EventDialog>,
+    pub event: Option<EventLayer>,
     inspection: Option<Subscription>,
     pub editor: Option<profile::ProfileEditor>,
     pub destination: Option<Target>,
@@ -102,12 +107,45 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if self.settings.diagnostics.as_ref() == Some(log)
+            && self.live.incoming.is_none()
             && self.palette.is_none()
             && self.settings.event.is_none()
         {
-            self.settings.event = Some(EventDialog::new(*entry, window, cx));
+            let view = cx.new(|cx| EventDialog::new(*entry, window, cx));
+            let dismiss = cx.subscribe_in(&view, window, Self::dismiss_event);
+            self.settings.event = Some(EventLayer {
+                view,
+                _dismiss: dismiss,
+            });
             cx.notify();
         }
+    }
+
+    fn dismiss_event(
+        &mut self,
+        dialog: &Entity<EventDialog>,
+        _: &gpui::DismissEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .settings
+            .event
+            .as_ref()
+            .is_none_or(|layer| layer.view != *dialog)
+        {
+            return;
+        }
+        let owns_focus =
+            dialog.read(cx).close.is_focused(window) || dialog.read(cx).copy.is_focused(window);
+        self.settings.event = None;
+        if owns_focus
+            && self.live.incoming.is_none()
+            && let Some(log) = &self.settings.diagnostics
+        {
+            log.read(cx).search.focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
     }
 
     #[cfg(windows)]
@@ -121,7 +159,9 @@ impl Workspace {
         self.settings.inspection = None;
         self.settings.event = None;
         self.settings.diagnostics = None;
-        self.focus_page(window, cx);
+        if self.live.incoming.is_none() {
+            self.focus_page(window, cx);
+        }
         cx.notify();
     }
 

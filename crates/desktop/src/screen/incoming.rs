@@ -7,7 +7,7 @@ use synra_host::{Pairing, RequestId, TransferAction, TransferState};
 pub(crate) struct Incoming {
     id: RequestId,
     review: bool,
-    prior: Option<FocusHandle>,
+    prior: Option<gpui::WeakFocusHandle>,
     focus: FocusHandle,
     pub(super) buttons: [FocusHandle; 3],
 }
@@ -31,20 +31,13 @@ impl Workspace {
                 self.host_command(move |host| host.transfer(TransferAction::Later(id)), cx);
             }
             "tab" => {
-                let order: &[usize] = match pair {
-                    Some(Pairing::Outgoing(_)) => &[0],
-                    Some(_) => &[0, 1, 2],
-                    None => &[2, 0, 1],
+                let [first, second, third] = &current.buttons;
+                let order: &[&FocusHandle] = match pair {
+                    Some(Pairing::Outgoing(_)) => &[first],
+                    Some(_) => &[first, second, third],
+                    None => &[third, first, second],
                 };
-                let position = order
-                    .iter()
-                    .position(|&i| current.buttons[i].is_focused(window));
-                let index = if event.keystroke.modifiers.shift {
-                    (position.unwrap_or(0) + order.len() - 1) % order.len()
-                } else {
-                    position.map_or(0, |i| (i + 1) % order.len())
-                };
-                current.buttons[order[index]].focus(window, cx);
+                synra_ui::overlay::cycle_focus(order, event.keystroke.modifiers.shift, window, cx);
             }
             _ => {}
         }
@@ -98,9 +91,12 @@ impl Workspace {
         });
         if self.live.incoming.as_ref().map(|d| (d.id, d.review)) != next.map(|id| (id, review)) {
             let previous = self.live.incoming.take();
+            let owned = previous.as_ref().is_some_and(|dialog| {
+                dialog.focus.contains_focused(window, cx) || dialog.focus.is_focused(window)
+            });
             let prior = match previous {
                 Some(dialog) => dialog.prior,
-                None => window.focused(cx),
+                None => window.focused(cx).map(|focus| focus.downgrade()),
             };
             if let Some(id) = next {
                 let focus = cx.focus_handle();
@@ -112,10 +108,12 @@ impl Workspace {
                     focus,
                     buttons: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
                 });
-            } else if let Some(focus) = prior {
-                focus.focus(window, cx);
-            } else {
-                self.focus_page(window, cx);
+            } else if owned || window.focused(cx).is_none() {
+                if let Some(focus) = prior.and_then(|handle| handle.upgrade()) {
+                    focus.focus(window, cx);
+                } else {
+                    self.focus_page(window, cx);
+                }
             }
         }
         let Some(dialog) = &self.live.incoming else {

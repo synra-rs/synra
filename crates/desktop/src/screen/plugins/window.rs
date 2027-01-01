@@ -12,6 +12,7 @@ impl Workspace {
             .bg(rgb(ui.screen))
             .text_color(rgb(ui.ink))
             .track_focus(&self.plugin_focus)
+            .capture_key_down(cx.listener(Self::emergency_key))
             .on_key_down(cx.listener(Self::guest_key));
         let Some((snapshot, card, session)) = self.guest_binding() else {
             return root.child(ui.caption(lang.text("页面已关闭", "Page closed")));

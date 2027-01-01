@@ -123,7 +123,9 @@ impl Workspace {
                         )
                 })
                 .when(enabled, |el| {
-                    el.on_click(cx.listener(|this, _, w, cx| this.open_palette(w, cx)))
+                    el.on_click(cx.listener(|this, _, w, cx| {
+                        this.search_action(&crate::workspace::actions::OpenSearch, w, cx)
+                    }))
                 }),
             );
         }

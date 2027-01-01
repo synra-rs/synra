@@ -2,6 +2,7 @@
 mod button;
 mod input;
 pub mod metrics;
+pub mod overlay;
 pub mod palette;
 
 pub use button::Button;

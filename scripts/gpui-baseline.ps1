@@ -42,7 +42,7 @@ try {
     $code = $LASTEXITCODE
     $events | Tee-Object "$output/events.log"
     if ($code) { throw "Control tests failed ($code)" }
-    foreach ($expected in @('BTN-01 ', 'INP-01 ', 'MIX-01 ') + $cases[1..($cases.Count - 1)]) {
+    foreach ($expected in @('BTN-01 ', 'INP-01 ', 'DLG-01 ', 'MIX-01 ') + $cases[1..($cases.Count - 1)]) {
         if (!($events -match [regex]::Escape($expected))) {
             throw "Missing scenario: $expected"
         }

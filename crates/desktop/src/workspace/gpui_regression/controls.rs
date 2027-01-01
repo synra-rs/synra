@@ -185,3 +185,95 @@ fn pairing_interrupts_a_search_composition_without_accepting(cx: &mut TestAppCon
     peer.shutdown(std::time::Duration::from_secs(3)).unwrap();
     session.close(cx);
 }
+
+#[gpui::test]
+fn incoming_pairing_owns_focus_when_an_older_dialog_closes(cx: &mut TestAppContext) {
+    use crate::live::test_session::wait_for;
+    use synra_host::{Host, HostConfig, Network, PairingAction};
+    let session = Session::open(cx, Page::Settings);
+    let window = session.window;
+    let host = session.slot.get().unwrap();
+    let peer = Host::start(HostConfig {
+        directory: session.temp.path().join("new-peer"),
+        display_name: Some("New peer".into()),
+        network: Network::Loopback,
+    })
+    .unwrap();
+    let local = host.snapshot().local_id;
+    peer.discover_local(host).unwrap();
+    wait_for(&peer, |s| s.nearby.contains(&local));
+    host.diagnostics().mark_home_ready();
+    window
+        .update(cx, |view, w, cx| {
+            w.activate_window();
+            view.open_diagnostics(w, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    let mut visual = VisualTestContext::from_window(window.into(), cx);
+    visual.update(|w, cx| w.draw(cx).clear(cx));
+    visual.simulate_keystrokes("ctrl-enter");
+    visual.update(|w, cx| w.draw(cx).clear(cx));
+    peer.pairing(PairingAction::Start(local)).unwrap();
+    let pending = wait_for(host, |s| s.prompt().is_some());
+    let prompt = pending.prompt().unwrap();
+    window
+        .update(cx, |view, w, cx| {
+            assert!(
+                view.settings
+                    .event
+                    .as_ref()
+                    .unwrap()
+                    .view
+                    .read(cx)
+                    .close
+                    .is_focused(w)
+            );
+            view.live.snapshot = Some(pending);
+            cx.notify();
+        })
+        .unwrap();
+    visual.update(|w, cx| w.draw(cx).clear(cx));
+    let neutral = visual.update(|w, cx| w.focused(cx).unwrap());
+    window
+        .update(cx, |view, w, cx| {
+            assert!(view.live.incoming.is_some());
+            assert!(
+                !view
+                    .settings
+                    .event
+                    .as_ref()
+                    .unwrap()
+                    .view
+                    .read(cx)
+                    .close
+                    .is_focused(w)
+            );
+            view.close_diagnostics(w, cx);
+        })
+        .unwrap();
+    visual.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        assert!(neutral.is_focused(w));
+        crate::smoke::press_key(w, cx, "enter");
+    });
+    assert_eq!(host.snapshot().prompt(), Some(prompt));
+    host.pairing(PairingAction::Decline(prompt)).unwrap();
+    let cleared = wait_for(host, |s| s.prompt().is_none());
+    window
+        .update(cx, |view, _, cx| {
+            assert!(!view.command_pending());
+            view.live.snapshot = Some(cleared);
+            cx.notify();
+        })
+        .unwrap();
+    visual.update(|w, cx| w.draw(cx).clear(cx));
+    window
+        .update(cx, |view, w, _| {
+            assert!(view.settings_focus.is_focused(w));
+            println!("DLG-01 old-dialog=closed pairing=neutral restored=settings");
+        })
+        .unwrap();
+    peer.shutdown(std::time::Duration::from_secs(3)).unwrap();
+    session.close(cx);
+}

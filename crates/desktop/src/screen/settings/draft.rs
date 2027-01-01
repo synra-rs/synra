@@ -21,7 +21,9 @@ impl Workspace {
                     ButtonStyle::Disabled
                 },
             )
-            .on_click(cx.listener(|this, _, w, cx| this.save_draft(w, cx)));
+            .on_click(cx.listener(|this, _, w, cx| {
+                this.save_action(&crate::workspace::actions::SaveSettings, w, cx)
+            }));
         row()
             .gap(px(10.))
             .when(leaving, |row| {
