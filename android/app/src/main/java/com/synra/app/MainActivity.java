@@ -24,6 +24,9 @@ public final class MainActivity extends GpuiInputActivity implements SurfaceHold
     private native boolean motion(int action, int id, float x, float y);
     private native void key(int key, int action, int modifiers);
     private native void pointer(int action, int button, float x, float y, float dx, float dy, int meta);
+    // GPUI measures controls and text together. Keep pointer hit testing in the
+    // same space as the surface, including after rotation or split-screen changes.
+    private float surfaceScale = 1f;
     private int pressed;
     private int touchId = -1;
     private SurfaceView content;
@@ -104,7 +107,7 @@ public final class MainActivity extends GpuiInputActivity implements SurfaceHold
         }
         boolean cancel = action == MotionEvent.ACTION_CANCEL;
         if ((action == MotionEvent.ACTION_UP || cancel) && pressed == 0) return true;
-        float scale = getResources().getDisplayMetrics().density;
+        float scale = surfaceScale;
         pointer(cancel ? MotionEvent.ACTION_UP : action, pressed,
                 cancel ? -1 : event.getX() / scale, cancel ? -1 : event.getY() / scale,
                 event.getAxisValue(MotionEvent.AXIS_HSCROLL),
@@ -141,7 +144,13 @@ public final class MainActivity extends GpuiInputActivity implements SurfaceHold
     }
 
     @Override public void surfaceCreated(SurfaceHolder holder) {
-        surface(holder.getSurface(), getResources().getDisplayMetrics().density);
+        var metrics = getResources().getDisplayMetrics();
+        float readingScale = android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_SP, 16, metrics) / 16;
+        // Leave room for the navigation bar and the four touch targets in a narrow pane.
+        float widthLimit = holder.getSurfaceFrame().width() / 300f;
+        surfaceScale = Math.max(metrics.density, Math.min(readingScale, widthLimit));
+        surface(holder.getSurface(), surfaceScale);
     }
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         surfaceCreated(holder);

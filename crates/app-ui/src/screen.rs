@@ -39,6 +39,13 @@ fn trust(card: &DeviceCard, lang: synra_host::Language) -> (&'static str, Tone) 
     }
 }
 
+fn expansion(lang: synra_host::Language) -> [&'static str; 2] {
+    [
+        lang.text("已折叠", "Collapsed"),
+        lang.text("已展开", "Expanded"),
+    ]
+}
+
 fn panel(ui: &Palette) -> Div {
     ui.panel()
 }
@@ -61,6 +68,14 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.layout = crate::layout::Layout::read(window);
         let compact = self.layout.compact;
+        if self.page != Page::Devices
+            || (compact && !self.showing_device())
+            || self
+                .expanded_device
+                .is_some_and(|id| !self.devices.is_selected(id))
+        {
+            self.expanded_device = None;
+        }
         let lang = crate::language::language(cx);
         let ui = current(cx);
         #[cfg(windows)]
@@ -191,15 +206,4 @@ impl Render for Workspace {
         };
         self.incoming_layer(root, window, cx)
     }
-}
-
-fn shortcut_label(entry: &synra_host::Shortcut) -> String {
-    use synra_host::ActionIcon;
-    let glyph = match entry.icon {
-        ActionIcon::Application => "▣",
-        ActionIcon::ArrowLeftRight => "⇄",
-        ActionIcon::Folder => "▤",
-        ActionIcon::Keyboard => "⌨",
-    };
-    format!("{glyph}  {}", entry.title)
 }

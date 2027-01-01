@@ -133,7 +133,7 @@ pub(super) async fn run(
     sync::run(view, peer, cx, &draw, &click, &key).await?;
     activation::revoke(view, cx, &click).await?;
     draw(cx, "revoked.png")?;
-    receive::run(view, peer.clone(), cx, &draw, &click, &key).await?;
+    receive::run(view, peer.clone(), cx, &draw, &key).await?;
     std::fs::write(output.join("activation-check.synra"), artifact)?;
     println!("OK: package review, keyboard authorization, real Wasm activation and revocation");
     if let Some(component) = std::env::var_os("SYNRA_ROUNDTRIP_WASM") {

@@ -28,16 +28,10 @@ impl Workspace {
                 )
                 .to_string(),
         };
-        let source = if self.layout.compact && std::path::Path::new(&review.source).is_absolute() {
-            std::path::Path::new(&review.source)
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or(&review.source)
-        } else {
-            &review.source
-        };
+        let source = &review.source;
         let body = section(format!("review-{}", review.request))
             .track_scroll(&self.plugins.scroll)
+            .child(ui.note("consent-summary", subtitle))
             .child(signature(
                 lang,
                 ui,
@@ -46,16 +40,21 @@ impl Workspace {
             ))
             .child(path(
                 ui,
+                "review-source",
                 &crate::localized!(lang, "来源 · {}", "Source · {}", source),
             ))
             .child(
-                ui.text(lang.text("请求的能力", "Requested capabilities"))
-                    .font_weight(FontWeight::SEMIBOLD),
+                ui.readable(
+                    "capability-heading",
+                    lang.text("请求的能力", "Requested capabilities"),
+                )
+                .font_weight(FontWeight::SEMIBOLD),
             )
             .when(review.capabilities.is_empty(), |el| {
-                el.child(
-                    ui.caption(lang.text("未请求额外能力", "No additional capabilities requested")),
-                )
+                el.child(ui.note(
+                    "no-permissions",
+                    lang.text("未请求额外能力", "No additional capabilities requested"),
+                ))
             })
             .children(
                 review
@@ -64,18 +63,22 @@ impl Workspace {
                     .map(|cap| ability(lang, ui, cap).flex_none()),
             )
             .when_some(review.missing_view_component, |el, name| {
-                el.child(ui.text(unavailable(lang, name)).text_color(rgb(ui.warn)))
+                el.child(
+                    ui.readable("unsupported", unavailable(lang, name))
+                        .text_color(rgb(ui.warn)),
+                )
             })
             .children(
                 review
                     .warnings
                     .iter()
-                    .map(|message| ui.caption(message.clone())),
+                    .enumerate()
+                    .map(|(i, message)| ui.note(("review-warning", i), message.clone())),
             );
         column()
             .min_h_0()
             .flex_1()
-            .gap(px(16.))
+            .gap(px(if self.layout.short { 4. } else { 12. }))
             .child(heading(
                 lang,
                 ui,
@@ -83,29 +86,35 @@ impl Workspace {
                 review.id.as_str(),
                 &review.version,
             ))
-            .child(ui.caption(subtitle))
             .child(body)
             .when(unsupported, |el| {
                 el.child(
-                    ui.text(lang.text(
-                        "本机缺少必需能力，无法启用此插件。",
-                        "A required capability is unavailable on this device.",
-                    ))
+                    ui.readable(
+                        "missing-permission",
+                        lang.text(
+                            "本机缺少必需能力，无法启用此插件。",
+                            "A required capability is unavailable on this device.",
+                        ),
+                    )
                     .text_color(rgb(ui.warn)),
                 )
             })
             .when(!current, |el| {
                 el.child(
-                    ui.text(lang.text(
-                        "审核已失效。请取消后重新检查来源、版本和签名。",
-                        "Review expired. Cancel and check the source, version and key again.",
-                    ))
+                    ui.readable(
+                        "stale-review",
+                        lang.text(
+                            "审核已失效。请取消后重新检查来源、版本和签名。",
+                            "Review expired. Cancel and check the source, version and key again.",
+                        ),
+                    )
                     .text_color(rgb(ui.warn)),
                 )
             })
             .when(!self.plugins.busy(), |el| {
                 el.child(
                     synra_ui::action_bar()
+                        .flex_wrap()
                         .child(command(
                             "discard-package",
                             lang.text("取消", "Cancel"),

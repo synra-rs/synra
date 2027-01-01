@@ -26,6 +26,7 @@ fn control(
         .id(id)
         .role(Role::Button)
         .aria_label(label.to_owned())
+        .aria_selected(selected)
         .relative()
         .h(px(42.))
         .gap(px(11.))
@@ -179,7 +180,6 @@ impl Workspace {
                         .h(px(if self.layout.short { 40. } else { 54. }))
                         .when(!self.layout.short, |el| el.flex_col())
                         .when(selected, |el| el.bg(rgb(ui.selected)))
-                        .aria_selected(selected)
                 })
                 .child(icon.draw(20., color))
                 .when(!rail, |el| {

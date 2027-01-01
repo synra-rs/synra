@@ -17,6 +17,7 @@ pub(crate) struct EventLayer {
 
 #[derive(Default)]
 pub(crate) struct Settings {
+    pub advanced: bool,
     pub scroll: gpui::ScrollHandle,
     #[cfg(windows)]
     pub system: bool,

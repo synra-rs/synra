@@ -16,7 +16,7 @@ impl Workspace {
             Trusted => ui.status(lang.text("已信任密钥", "Trusted key"), Tone::Good),
             Revoked => ui.status(lang.text("已吊销密钥", "Revoked key"), Tone::Warning),
         };
-        let mut controls = row().gap(px(8.)).child(badge);
+        let mut controls = row().flex_wrap().gap(px(8.)).child(badge);
         let Some(snapshot) = &self.live.snapshot else {
             return controls;
         };
@@ -74,21 +74,25 @@ impl Workspace {
             .filter(|(key, _)| *key == card.key);
         let mut body = column().flex_none().gap(px(9.));
         if card.capabilities.is_empty() {
-            body = body.child(
-                ui.caption(lang.text("未请求额外能力。", "No additional access requested.")),
-            );
+            body = body.child(ui.note(
+                "none-requested",
+                lang.text("未请求额外能力。", "No additional access requested."),
+            ));
         }
         if draft.is_some() {
-            body = body.child(ui.caption(lang.text(
+            body = body.child(ui.note("permission-risk", lang.text(
                 "可调整可选权限。未授权的必需能力会阻止插件启动。",
                 "Choose permissions individually. Missing required permissions prevent startup.",
             )));
         }
         for cap in &card.capabilities {
-            let mut line = row().gap(px(12.)).child(ability(lang, ui, cap).flex_1());
-            if cap.kind == synra_host::CapabilityKind::Unavailable {
-                line = line.child(ui.status(lang.text("暂不支持", "Unavailable"), Tone::Warning));
-            } else if let Some((_, allowed)) = draft {
+            let mut line = row()
+                .flex_none()
+                .gap(px(12.))
+                .child(ability(lang, ui, cap).flex_1().min_w_0());
+            if cap.kind != synra_host::CapabilityKind::Unavailable
+                && let Some((_, allowed)) = draft
+            {
                 let name = cap.name.clone();
                 let granted = allowed.contains(&name);
                 let label = if granted {
@@ -98,7 +102,8 @@ impl Workspace {
                 };
                 let toggle = ui
                     .button(format!("grant-{name}"), label, option(granted))
-                    .aria_label(format!("{label} · {name}"))
+                    .aria_label(format!("{} · {label} · {name}", cap.description(lang)))
+                    .aria_selected(granted)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let Some((_, draft)) = &mut this.plugins.draft else {
                             return;
@@ -114,13 +119,20 @@ impl Workspace {
                     line.child(toggle),
                 ));
                 continue;
-            } else {
-                line = line.child(if cap.granted {
-                    ui.status(lang.text("已授权", "Granted"), Tone::Good)
-                } else {
-                    ui.status(lang.text("未授权", "Denied"), Tone::Neutral)
-                });
             }
+            let (state, tone) = if cap.kind == synra_host::CapabilityKind::Unavailable {
+                (lang.text("暂不支持", "Unavailable"), Tone::Warning)
+            } else if cap.granted {
+                (lang.text("已授权", "Granted"), Tone::Good)
+            } else {
+                (lang.text("未授权", "Denied"), Tone::Neutral)
+            };
+            line = line.child(
+                ui.status(state, tone)
+                    .id(format!("access-{}", cap.name))
+                    .role(gpui::Role::Label)
+                    .aria_label(format!("{} · {state}", cap.description(lang))),
+            );
             body = body.child(line);
         }
         body

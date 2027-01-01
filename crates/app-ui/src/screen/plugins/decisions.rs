@@ -6,17 +6,20 @@ impl Workspace {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let key = card.key.clone();
-        let actions = synra_ui::action_bar();
+        let actions = synra_ui::action_bar().flex_wrap();
         if let Some((target, allowed)) = &self.plugins.draft
             && target == &key
         {
             let grants = allowed.iter().cloned().collect();
             return column()
                 .gap(px(8.))
-                .child(ui.caption(lang.text(
-                    "保存后按所选权限启用插件。",
-                    "Saving enables the plugin with these permissions.",
-                )))
+                .child(ui.note(
+                    "consent-impact",
+                    lang.text(
+                        "保存后按所选权限启用插件。",
+                        "Saving enables the plugin with these permissions.",
+                    ),
+                ))
                 .child(actions.child(cancel(cx)).child(command(
                     "permit",
                     lang.text("保存并启用", "Save and enable"),
@@ -69,7 +72,10 @@ impl Workspace {
             if let Some((message, label)) = prompt {
                 return column()
                     .gap(px(8.))
-                    .child(ui.text(message).text_color(rgb(ui.warn)))
+                    .child(
+                        ui.readable("confirmation-risk", message)
+                            .text_color(rgb(ui.warn)),
+                    )
                     .child(actions.child(cancel(cx)).child(apply_change(
                         label,
                         action.clone(),

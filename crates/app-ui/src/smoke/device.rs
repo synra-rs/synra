@@ -1,13 +1,15 @@
 //! Drive device trust controls on two disposable networked profiles.
+mod review;
 use super::{Workspace, pairing::until};
 use crate::{
     model::Filter,
     workspace::{Page, device::Change},
 };
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use gpui::{AsyncApp, Focusable, WindowHandle};
+use review::review;
 use std::sync::Arc;
-use synra_host::{Host, Pairing, PairingAction, RequestId};
+use synra_host::{Host, Pairing, PairingAction};
 
 type View = WindowHandle<Workspace>;
 
@@ -45,33 +47,6 @@ pub(super) async fn scan(
     ensure!(view.update(cx, |v, w, cx| v.field.focus_handle(cx).is_focused(w))?);
     println!("OK: manual discovery, cancellation, retry and quiet timeout");
     Ok(())
-}
-
-fn review(
-    view: View,
-    change: Change,
-    cx: &mut AsyncApp,
-    key: &impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
-) -> Result<RequestId> {
-    view.update(cx, |v, w, cx| v.list_focus.focus(w, cx))?;
-    key(cx, "tab")?;
-    ensure!(
-        view.update(cx, |v, w, _| v.device_action_focus.is_focused(w))?,
-        "missing device action focus"
-    );
-    key(cx, "enter")?;
-    view.update(cx, |v, w, _| {
-        let dialog = v
-            .live
-            .confirm
-            .as_ref()
-            .context("device confirmation missing")?;
-        ensure!(
-            dialog.cancel.is_focused(w) && dialog.decision.change() == Some(change),
-            "unsafe initial focus"
-        );
-        Ok(dialog.decision.token)
-    })?
 }
 
 pub(super) async fn refuse(

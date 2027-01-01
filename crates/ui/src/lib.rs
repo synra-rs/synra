@@ -48,6 +48,23 @@ impl Palette {
             .child(label.into())
     }
 
+    /// Static information with its own AccessKit node. Plain child strings are
+    /// decorative, e.g. when their enclosing button already supplies the label.
+    pub fn readable(&self, id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Div {
+        let label: SharedString = label.into();
+        let id: gpui::ElementId = id.into();
+        div()
+            .text_size(px(metrics::BODY))
+            .text_color(rgb(self.ink))
+            .child(gpui::Text::new(id, label))
+    }
+
+    pub fn note(&self, id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Div {
+        self.readable(id, label)
+            .text_size(px(metrics::CAPTION))
+            .text_color(rgb(self.muted))
+    }
+
     pub fn caption(&self, label: impl Into<SharedString>) -> Div {
         self.text(label)
             .text_size(px(metrics::CAPTION))

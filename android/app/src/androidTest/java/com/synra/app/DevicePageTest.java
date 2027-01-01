@@ -69,6 +69,12 @@ public final class DevicePageTest {
             tap(automation, "=插件");
             await(automation, "本地安装");
             tap(automation, "=设置");
+            await(automation, "已折叠");
+            assertNull(find(automation.getRootInActiveWindow(), "=发布者密钥"));
+            AccessibilityNodeInfo advanced = find(automation.getRootInActiveWindow(), "高级设置");
+            assertNotNull(advanced);
+            assertTrue(advanced.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+            await(automation, "已展开");
             await(automation, "发布者密钥");
             tap(automation, "=首页");
             await(automation, "管理设备");

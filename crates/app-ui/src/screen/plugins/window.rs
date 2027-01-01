@@ -46,6 +46,11 @@ impl Workspace {
         root.child(area)
             .relative()
             .children(self.request_layer(cx))
-            .child(row().flex_none().h(px(46.)).child(self.feedback("", cx)))
+            .child(
+                row()
+                    .flex_none()
+                    .h(px(if self.layout.short { 32. } else { 46. }))
+                    .child(self.feedback("", cx)),
+            )
     }
 }

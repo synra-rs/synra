@@ -8,6 +8,7 @@ mod discovery;
 mod file;
 mod installed;
 mod outgoing;
+mod pending;
 mod permissions;
 mod surface;
 mod sync;
@@ -21,32 +22,40 @@ use super::*;
 
 fn ability(lang: synra_host::Language, ui: &Palette, cap: &synra_host::Capability) -> Div {
     let description = cap.description(lang);
+    let requirement = if cap.optional {
+        lang.text("可选", "Optional")
+    } else {
+        lang.text("必需", "Required")
+    };
     column()
         .min_w_0()
         .gap(px(4.))
-        .child(ui.text(description))
-        .child(ui.caption(if cap.optional {
-            crate::localized!(lang, "可选 · {}", "Optional · {}", cap.name)
-        } else {
-            cap.name.clone()
-        }))
+        .child(ui.readable(format!("description-{}", cap.name), description))
+        .child(ui.note(
+            format!("capability-{}", cap.name),
+            format!("{requirement} · {}", cap.name),
+        ))
         .when_some(cap.reason.as_ref(), |el, reason| {
-            el.child(ui.caption(crate::localized!(
-                lang,
-                "插件说明 · {reason}",
-                "Plugin note · {reason}"
-            )))
+            el.child(ui.note(
+                format!("reason-{}", cap.name),
+                crate::localized!(lang, "插件说明 · {reason}", "Plugin note · {reason}"),
+            ))
         })
 }
 
 pub(super) fn state(lang: synra_host::Language, ui: &Palette, card: &PluginCard) -> Div {
+    let (label, tone) = state_label(lang, card);
+    ui.status(label, tone)
+}
+
+fn state_label(lang: synra_host::Language, card: &PluginCard) -> (&'static str, Tone) {
     use synra_host::PluginStatus::*;
     match card.status() {
-        Running => ui.status(lang.text("运行中", "Active"), Tone::Good),
-        Failed => ui.status(lang.text("加载失败", "Failed"), Tone::Warning),
-        Paused => ui.status(lang.text("本次暂停", "Paused"), Tone::Warning),
-        Pending => ui.status(lang.text("待授权", "Pending"), Tone::Warning),
-        Disabled => ui.status(lang.text("已停用", "Disabled"), Tone::Neutral),
+        Running => (lang.text("运行中", "Active"), Tone::Good),
+        Failed => (lang.text("加载失败", "Failed"), Tone::Warning),
+        Paused => (lang.text("本次暂停", "Paused"), Tone::Warning),
+        Pending => (lang.text("待授权", "Pending"), Tone::Warning),
+        Disabled => (lang.text("已停用", "Disabled"), Tone::Neutral),
     }
 }
 
@@ -83,27 +92,21 @@ impl Workspace {
             || self.plugins.choosing.is_some()
             || self.plugins.discovering()
             || self.plugins.inspection.is_some();
+        let pending = self.pending_packages(snapshot, cx);
+        if self.plugins.pending_open {
+            if let Some(panel) = pending {
+                return panel;
+            }
+            self.plugins.pending_open = false;
+        }
         if compact && !show_content {
-            return self.plugin_list(library, cx);
+            return Self::with_pending(pending, self.plugin_list(library, cx));
         }
         let mut area = panel(ui)
             .flex_1()
             .min_w_0()
             .p(px(if compact { 12. } else { 22. }))
             .gap(px(14.));
-        if let Some(task) = snapshot
-            .transfers
-            .iter()
-            .find(|t| t.is_plugin() && t.status.awaiting() && t.deferred)
-        {
-            area = area.child(
-                column()
-                    .id("pending-package")
-                    .max_h(px(280.))
-                    .overflow_y_scroll()
-                    .child(self.transfer_card(task, false, cx)),
-            );
-        }
         if !library.ready {
             area = area.child(ui.caption(lang.text("正在读取本机插件…", "Loading plugins…")));
         } else if let Some(review) = &library.review {
@@ -156,9 +159,10 @@ impl Workspace {
         } else {
             area = area.child(empty(lang, ui, self.live.recovery.plugins_paused()));
         }
-        synra_ui::split_view()
+        let panes = synra_ui::split_view()
             .when(!compact, |el| el.child(self.plugin_list(library, cx)))
-            .child(area)
+            .child(area);
+        Self::with_pending(pending, panes)
     }
 }
 

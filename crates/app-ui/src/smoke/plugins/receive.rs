@@ -35,7 +35,6 @@ pub(super) async fn run(
     peer: Arc<Host>,
     cx: &mut AsyncApp,
     draw: impl Fn(&mut AsyncApp, &str) -> Result<()>,
-    click: impl Fn(&mut AsyncApp, usize) -> Result<()>,
     key: impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
     let local = view.read_with(cx, |v, _| v.live.snapshot.as_ref().unwrap().local_id)?;
@@ -66,7 +65,24 @@ pub(super) async fn run(
             .find_by_id(ID)
             .is_none()
     })?);
-    click(cx, 3)?;
+    key(cx, "escape")?;
+    until(view, cx, "deferred plugin", |v| {
+        !v.command_pending()
+            && v.live.snapshot.as_ref().is_some_and(|s| {
+                s.transfers
+                    .iter()
+                    .any(|t| t.deferred && t.is_plugin() && t.status.awaiting())
+            })
+    })
+    .await?;
+    draw(cx, "sync-deferred-home.png")?;
+    key(cx, "ctrl-3")?;
+    draw(cx, "sync-deferred-library.png")?;
+    super::super::activate(view, cx, &key, 1)?;
+    draw(cx, "sync-deferred-open.png")?;
+    ensure!(view.read_with(cx, |v, _| v.plugins.pending_open)?);
+    // Expanding the panel must not accept the offer. Tab past decline to inspect.
+    super::super::activate(view, cx, &key, 2)?;
     until(view, cx, "review received plugin", |v| {
         has(v, TransferState::Reviewing) && !v.command_pending()
     })
@@ -81,7 +97,7 @@ pub(super) async fn run(
             .find_by_id(ID)
             .is_none()
     })?);
-    click(cx, 3)?;
+    super::super::activate(view, cx, &key, 3)?;
     until(view, cx, "plugin received", |v| {
         has(v, TransferState::Received)
     })
@@ -94,7 +110,6 @@ pub(super) async fn run(
     })
     .await?;
     draw(cx, "sync-received.png")?;
-    key(cx, "ctrl-3")?;
     println!("OK: incoming plugin installed and enabled only after explicit acceptance");
     Ok(())
 }

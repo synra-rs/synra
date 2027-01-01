@@ -84,7 +84,12 @@ impl Workspace {
                 .flex_none()
                 .gap(px(12.))
                 .child(art::Icon::Plugins.draw(20., ui.lilac))
-                .child(ui.caption(heading).flex_1().min_w_0().truncate())
+                .child(
+                    ui.note("guide-heading", heading)
+                        .flex_1()
+                        .min_w_0()
+                        .truncate(),
+                )
                 .children(button);
         }
         let icon = match guide {
@@ -113,12 +118,12 @@ impl Workspace {
                     )
                     .gap(px(6.))
                     .child(
-                        ui.text(heading)
+                        ui.readable("guide-heading", heading)
                             .truncate()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_size(px(19.)),
                     )
-                    .child(ui.caption(hint).text_size(px(14.))),
+                    .child(ui.note("guide-hint", hint).text_size(px(14.))),
             )
             .children(button)
     }

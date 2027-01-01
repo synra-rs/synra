@@ -54,6 +54,12 @@ impl Workspace {
                     cx.notify();
                     return;
                 }
+                if self.plugins.pending_open {
+                    self.plugins.pending_open = false;
+                    self.focus_page(w, cx);
+                    cx.notify();
+                    return;
+                }
                 if self.back_to_list(w, cx) || self.plugin_search_key(event, w, cx) {
                     return;
                 }

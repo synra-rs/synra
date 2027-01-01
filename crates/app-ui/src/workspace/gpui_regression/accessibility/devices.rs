@@ -108,18 +108,20 @@ fn seen_device_confirmation_closes_on_rediscovery(cx: &mut TestAppContext) {
         .unwrap();
     tree(&mut visual);
     visual.simulate_keystrokes("tab");
+    let collapsed = tree(&mut visual);
+    assert_eq!(
+        focused(&collapsed, "gpui_focus")["label"],
+        "设备管理 · ID · 移除记录 · 已折叠"
+    );
+    assert!(!collapsed.to_string().contains("复制 ID"));
+    visual.update(|w, cx| crate::smoke::press_key(w, cx, "enter"));
+    named(&tree(&mut visual), "Button", "复制 ID");
+    visual.simulate_keystrokes("tab");
     assert_eq!(
         focused(&tree(&mut visual), "gpui_focus")["label"],
         "移除记录"
     );
-    visual.update(|w, cx| {
-        let keystroke = gpui::Keystroke::parse("enter").unwrap();
-        w.dispatch_keystroke(keystroke.clone(), cx);
-        w.dispatch_event(
-            gpui::PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }),
-            cx,
-        );
-    });
+    visual.update(|w, cx| crate::smoke::press_key(w, cx, "enter"));
     let dialog = tree(&mut visual);
     named(&dialog, "AlertDialog", "移除曾见记录？");
     assert_eq!(focused(&dialog, "gpui_focus")["label"], "取消");

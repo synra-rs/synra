@@ -112,14 +112,6 @@ impl Workspace {
             );
         }
         self.settings.scroll = scroll_for(window, "settings-scroll");
-        let profile = column()
-            .gap(px(4.))
-            .child(title(ui, lang.text("本机设置", "This device")).text_size(px(18.)))
-            .child(ui.caption(format!(
-                "{} · Synra {}",
-                lang.text("当前资料", "Current profile"),
-                env!("CARGO_PKG_VERSION")
-            )));
         let heading = row().flex_wrap().gap(px(6.));
         #[cfg(windows)]
         let heading = heading.when(
@@ -146,53 +138,84 @@ impl Workspace {
                 .on_click(move |_, _, _| open()),
             )
         });
-        let heading = heading.when(self.settings.editor.is_none(), |el| {
-            el.child(
-                ui.button(
-                    "open-publishers",
-                    lang.text("发布者密钥", "Publisher keys"),
-                    ButtonStyle::Quiet,
-                )
-                .on_click(cx.listener(|this, _, w, cx| this.publisher_page(Some(0), w, cx))),
-            )
-            .child(
-                ui.button(
-                    "open-updates",
-                    if snapshot
-                        .plugins
-                        .checks
-                        .iter()
-                        .any(|c| c.available.is_some())
-                    {
-                        lang.text("插件有更新", "Updates available")
-                    } else {
-                        lang.text("插件更新", "Plugin updates")
-                    },
-                    ButtonStyle::Quiet,
-                )
-                .on_click(cx.listener(|this, _, w, cx| this.open_updates(w, cx))),
-            )
-        });
+        let common = heading;
         let heading = row()
             .flex_wrap()
             .gap(px(8.))
-            .justify_between()
-            .child(profile)
-            .child(heading);
+            .when(self.settings.editor.is_none(), |el| {
+                el.child(
+                    ui.button(
+                        "open-publishers",
+                        lang.text("发布者密钥", "Publisher keys"),
+                        ButtonStyle::Quiet,
+                    )
+                    .on_click(cx.listener(|this, _, w, cx| this.publisher_page(Some(0), w, cx))),
+                )
+                .child(
+                    ui.button(
+                        "open-updates",
+                        if snapshot
+                            .plugins
+                            .checks
+                            .iter()
+                            .any(|c| c.available.is_some())
+                        {
+                            lang.text("插件有更新", "Updates available")
+                        } else {
+                            lang.text("插件更新", "Plugin updates")
+                        },
+                        ButtonStyle::Quiet,
+                    )
+                    .on_click(cx.listener(|this, _, w, cx| this.open_updates(w, cx))),
+                )
+            });
+        let advanced = self.settings.advanced;
+        let summary = if snapshot
+            .plugins
+            .checks
+            .iter()
+            .any(|c| c.available.is_some())
+        {
+            lang.text("插件有更新", "Updates available")
+        } else {
+            lang.text("插件与诊断", "Plugins and diagnostics")
+        };
         let follow = |id: &'static str, content| focus_row(&self.settings.scroll, id, content);
         let page = column()
             .gap(px(if compact { 8. } else { 14. }))
             .px(px(if self.layout.compact { 16. } else { 24. }))
             .py(px(if compact { 14. } else { 24. }))
-            .child(follow("settings-heading", heading))
+            .child(ui.section_heading(lang.text("常用", "General")))
             .child(follow("settings-theme", self.theme_controls(cx)))
             .child(follow("settings-language", self.language_controls(cx)))
             .child(ui.divider())
             .child(follow("settings-name", self.device_name(snapshot, cx)))
             .child(ui.divider())
             .child(follow("settings-id", self.local_device_id(snapshot, cx)))
+            .child(follow("settings-system", common))
             .when(self.settings.editor.is_none(), |el| {
                 el.child(ui.divider()).child(follow(
+                    "settings-toggle",
+                    column().child(
+                        ui.disclosure_button(
+                            "advanced",
+                            lang.text("高级设置", "Advanced settings"),
+                            summary.to_owned(),
+                            advanced,
+                            expansion(lang),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.settings.advanced = !this.settings.advanced;
+                            cx.notify();
+                        })),
+                    ),
+                ))
+            });
+        let page = if advanced && self.settings.editor.is_none() {
+            let page = page
+                .child(follow("settings-heading", heading))
+                .child(ui.divider())
+                .child(follow(
                     "settings-log",
                     ui.setting(
                         lang.text("运行诊断", "Diagnostics"),
@@ -210,21 +233,20 @@ impl Workspace {
                         .on_click(cx.listener(|this, _, w, cx| this.open_diagnostics(w, cx))),
                     ),
                 ))
-            })
-            .when(
-                self.settings.editor.is_none() && snapshot.plugins.ready,
-                |el| {
+                .when(snapshot.plugins.ready, |el| {
                     el.child(ui.divider()).child(follow(
                         "settings-retention",
                         self.audit_retention(snapshot, cx),
                     ))
-                },
-            );
-        #[cfg(windows)]
-        let page = page.when(self.settings.editor.is_none(), |it| {
-            it.child(ui.divider())
-                .child(self.application_controls(snapshot, cx))
-        });
+                });
+            #[cfg(windows)]
+            let page = page
+                .child(ui.divider())
+                .child(self.application_controls(snapshot, cx));
+            page.child(ui.caption(format!("Synra {}", env!("CARGO_PKG_VERSION"))))
+        } else {
+            page
+        };
         panel(ui).flex_1().child(
             div()
                 .id("settings-scroll")

@@ -1,4 +1,6 @@
+mod history;
 use gpui::relative;
+pub(super) use history::history;
 use synra_host::{Transfer, TransferAction as Action, TransferState::*};
 
 use super::*;
@@ -97,6 +99,13 @@ impl Workspace {
         modal: bool,
         cx: &mut Context<Self>,
     ) -> Div {
+        column().flex_none().child(
+            self.transfer_content(task, modal, cx)
+                .id(format!("transfer-{}", task.id)),
+        )
+    }
+
+    fn transfer_content(&self, task: &Transfer, modal: bool, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let mut card = column()
@@ -109,29 +118,37 @@ impl Workspace {
             .rounded(px(12.))
             .child(
                 row()
+                    .flex_wrap()
                     .gap(px(8.))
                     .child(
-                        ui.text(task.peer_name.to_string())
+                        ui.readable("sender", task.peer_name.to_string())
                             .font_weight(FontWeight::SEMIBOLD)
                             .truncate(),
                     )
-                    .child(ui.caption(task.address.to_string()).flex_none())
+                    .child(
+                        ui.note("sender-address", task.address.to_string())
+                            .min_w_0(),
+                    )
                     .child(div().flex_1())
                     .child(badge(ui, task, lang)),
             )
-            .child(ui.text(title_for(task, lang)).text_size(px(18.)))
-            .child(ui.caption(crate::localized!(
-                lang,
-                "设备 ID · {}",
-                "Device ID · {}",
-                task.peer
-            )));
+            .child(
+                ui.readable("file-name", title_for(task, lang))
+                    .text_size(px(18.)),
+            )
+            .child(ui.note(
+                "sender-id",
+                crate::localized!(lang, "设备 ID · {}", "Device ID · {}", task.peer),
+            ));
         if let Some(recipient) = task.recipient() {
-            card = card.child(ui.caption(crate::localized!(
-                lang,
-                "接收插件 · {recipient}",
-                "Receiving plugin · {recipient}"
-            )));
+            card = card.child(ui.note(
+                "recipient",
+                crate::localized!(
+                    lang,
+                    "接收插件 · {recipient}",
+                    "Receiving plugin · {recipient}"
+                ),
+            ));
         }
         if task.status.awaiting() {
             let seconds = task
@@ -144,44 +161,65 @@ impl Workspace {
                     bytes(task.total),
                     crate::localized!(lang, "剩余 {seconds} 秒", "{seconds} seconds left")
                 )))
-                .child(ui.caption(if task.is_plugin() {
+                .child(ui.note("transfer-risk", if task.is_plugin() {
                     lang.text("插件包连接未加密，请先核对设备和来源。","Plugin sync is unencrypted. Check the device and source.")
                 } else {
                     lang.text("文件通过配对验证的加密连接接收。请核对文件和接收插件。","Files use an encrypted connection verified during pairing. Check the file and receiving plugin.")
                 }));
             if let Some(review) = &task.review {
                 card = card
-                    .child(ui.text(format!(
-                        "{} · {}",
-                        lang.text("声明的发布者", "Declared publisher"),
-                        review.publisher
-                    )))
+                    .child(ui.readable(
+                        "publisher",
+                        format!(
+                            "{} · {}",
+                            lang.text("声明的发布者", "Declared publisher"),
+                            review.publisher
+                        ),
+                    ))
                     .child(
-                        ui.caption(match &review.fingerprint {
-                            Some(key) => {
-                                format!("{} · {key}", lang.text("签名已校验", "Signature verified"))
-                            }
-                            None => lang
-                                .text(
-                                    "未签名，无法验证发布者身份",
-                                    "Unsigned, publisher unverified",
-                                )
-                                .into(),
-                        }),
+                        ui.note(
+                            "signature",
+                            match &review.fingerprint {
+                                Some(key) => {
+                                    format!(
+                                        "{} · {key}",
+                                        lang.text("签名已校验", "Signature verified")
+                                    )
+                                }
+                                None => lang
+                                    .text(
+                                        "未签名，无法验证发布者身份",
+                                        "Unsigned, publisher unverified",
+                                    )
+                                    .into(),
+                            },
+                        ),
                     )
-                    .child(ui.text(lang.text(
-                        "安装并启用后将授予以下权限",
-                        "Permissions granted on installation",
-                    )))
-                    .children(review.grants.iter().map(|g| ui.caption(g.clone())));
+                    .child(ui.readable(
+                        "permission-warning",
+                        lang.text(
+                            "安装并启用后将授予以下权限",
+                            "Permissions granted on installation",
+                        ),
+                    ))
+                    .children(
+                        review
+                            .grants
+                            .iter()
+                            .enumerate()
+                            .map(|(i, g)| ui.note(("grant", i), g.clone())),
+                    );
                 if review.grants.is_empty() {
-                    card = card.child(ui.caption(lang.text("无需授权", "None")));
+                    card = card.child(ui.note("no-grants", lang.text("无需授权", "None")));
                 }
             } else if task.is_plugin() {
-                card = card.child(ui.text(lang.text(
-                    "接收并校验插件包后，请核对发布者和权限再决定是否安装。",
-                    "Check the publisher and permissions after download before installing.",
-                )));
+                card = card.child(ui.readable(
+                    "review-next",
+                    lang.text(
+                        "接收并校验插件包后，请核对发布者和权限再决定是否安装。",
+                        "Check the publisher and permissions after download before installing.",
+                    ),
+                ));
             }
         } else if task.status != Requesting {
             card = card.child(progress(ui, task));
@@ -237,60 +275,4 @@ impl Workspace {
         }
         card
     }
-}
-
-pub(super) fn history(task: &Transfer, cx: &mut Context<Workspace>) -> Div {
-    let lang = crate::language::language(cx);
-    let ui = current(cx);
-    let hint = match task.status {
-        InvalidPackage => Some(lang.text(
-            "请核对版本、签名及必需权限。",
-            "Check version, signature and required permissions.",
-        )),
-        InstallFailed => Some(lang.text(
-            "请在插件页核对安装状态及权限。",
-            "Check installation and permissions in Plugins.",
-        )),
-        StorageFull => Some(lang.text(
-            "本机未保存文件。请释放存储空间后让对方重发。",
-            "File not saved. Free some storage, then ask the sender to resend.",
-        )),
-        WriteDenied => Some(lang.text(
-            "本机未保存文件。请检查资料目录的写入权限后让对方重发。",
-            "File not saved. Check profile write access before requesting another copy.",
-        )),
-        StorageFailed => Some(lang.text(
-            "本机未保存文件。请检查资料目录是否可用后让对方重发。",
-            "File not saved. Check the profile directory before requesting another copy.",
-        )),
-        _ => None,
-    };
-    let at = task.started_at;
-    let meta = format!(
-        "{} · {} · {:02}:{:02}:{:02}",
-        task.peer_name,
-        bytes(task.total),
-        at.hour(),
-        at.minute(),
-        at.second()
-    );
-    column()
-        .flex_none()
-        .gap(px(7.))
-        .pb(px(14.))
-        .border_b_1()
-        .border_color(rgb(ui.line))
-        .child(
-            row()
-                .gap(px(10.))
-                .child(ui.text(title_for(task, lang)).truncate().flex_1())
-                .child(badge(ui, task, lang)),
-        )
-        .child(ui.caption(meta).truncate())
-        .when_some(hint, |card, message| card.child(ui.caption(message)))
-        .when(task.is_plugin() && task.status == Received, |card| {
-            card.child(
-                ui.caption(lang.text("同步时已安装并启用", "Installed and enabled during sync")),
-            )
-        })
 }

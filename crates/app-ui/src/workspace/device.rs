@@ -161,7 +161,9 @@ impl Workspace {
     }
 
     fn focus_devices(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page == Page::Devices && !self.devices.is_empty() {
+        if self.page == Page::Devices && self.layout.compact && self.showing_device() {
+            self.copy_focus.focus(window, cx);
+        } else if self.page == Page::Devices && !self.devices.is_empty() {
             self.list_focus.focus(window, cx);
         } else {
             self.focus_page(window, cx);

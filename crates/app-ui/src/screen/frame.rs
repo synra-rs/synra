@@ -82,7 +82,7 @@ impl Workspace {
                     ui.icon_button(
                         "back-to-list",
                         lang.text("返回列表", "Back to list"),
-                        ui.text("‹").text_size(px(26.)),
+                        div().child(art::Icon::Back.draw(20., ui.ink)),
                     )
                     .h(px(44.))
                     .w(px(44.))

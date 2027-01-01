@@ -9,38 +9,50 @@ fn unavailable(lang: synra_host::Language, name: &str) -> String {
     )
 }
 
-fn path(ui: &Palette, value: &str) -> Div {
-    ui.caption(value.replace('\\', "\\\u{200b}").replace('/', "/\u{200b}"))
+fn path(ui: &Palette, id: &'static str, value: &str) -> Div {
+    ui.note(
+        id,
+        value.replace('\\', "\\\u{200b}").replace('/', "/\u{200b}"),
+    )
 }
 
 fn signature(lang: synra_host::Language, ui: &Palette, publisher: &str, key: Option<&str>) -> Div {
-    let mut block = column()
-        .flex_none()
-        .gap(px(6.))
-        .child(ui.caption(crate::localized!(
+    let mut block = column().flex_none().gap(px(6.)).child(ui.note(
+        "declared-publisher",
+        crate::localized!(
             lang,
             "声明的发布者 · {publisher}",
             "Declared publisher · {publisher}"
-        )));
+        ),
+    ));
     if let Some(key) = key {
         block = block
-            .child(ui.text(crate::localized!(
-                lang,
-                "签名指纹 · {key}",
-                "Signing key · {key}"
-            )))
-            .child(ui.caption(lang.text(
-                "签名已经校验。请与发布者核对指纹。",
-                "Signature verified. Check this fingerprint with the publisher.",
-            )));
+            .child(ui.readable(
+                "signing-key",
+                crate::localized!(lang, "签名指纹 · {key}", "Signing key · {key}"),
+            ))
+            .child(ui.note(
+                "signature-verified",
+                lang.text(
+                    "签名已经校验。请与发布者核对指纹。",
+                    "Signature verified. Check this fingerprint with the publisher.",
+                ),
+            ));
     } else {
-        block = block.child(ui.status(
-            lang.text(
-                "未签名 · 无法确认发布者身份",
-                "Unsigned · Publisher unverified",
-            ),
-            Tone::Warning,
-        ));
+        block = block.child(
+            ui.note(
+                "unsigned-warning",
+                lang.text(
+                    "未签名 · 无法确认发布者身份",
+                    "Unsigned · Publisher unverified",
+                ),
+            )
+            .text_color(rgb(ui.warn))
+            .bg(rgb(ui.warn_surface))
+            .px_2()
+            .py_1()
+            .rounded(px(8.)),
+        );
     }
     block
 }
@@ -49,12 +61,20 @@ fn heading(lang: synra_host::Language, ui: &Palette, name: &str, id: &str, versi
     column()
         .min_w_0()
         .gap(px(4.))
-        .child(title(ui, name.to_owned()).truncate())
-        .child(ui.caption(crate::localized!(
-            lang,
-            "{id}  ·  v{version}  ·  Wasm 组件",
-            "{id}  ·  v{version}  ·  Wasm component"
-        )))
+        .child(
+            ui.readable("package-title", name.to_owned())
+                .text_size(px(20.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .truncate(),
+        )
+        .child(ui.note(
+            "review-version",
+            crate::localized!(
+                lang,
+                "{id}  ·  v{version}  ·  Wasm 组件",
+                "{id}  ·  v{version}  ·  Wasm component"
+            ),
+        ))
 }
 
 fn section(id: String) -> Stateful<Div> {
@@ -78,11 +98,7 @@ impl Workspace {
         let mut body = section(format!("plugin-info-{}-{editing}", card.key.id))
             .track_scroll(&self.plugins.scroll)
             .when_some(card.description.as_deref(), |el, description| {
-                el.child(
-                    ui.caption(description.to_owned())
-                        .max_h(px(66.))
-                        .overflow_hidden(),
-                )
+                el.child(ui.caption(description.to_owned()).flex_none())
             })
             .child(signature(
                 lang,
@@ -98,7 +114,10 @@ impl Workspace {
                 ))
             });
         if let Some(name) = card.missing_view_component {
-            body = body.child(ui.text(unavailable(lang, name)).text_color(rgb(ui.warn)));
+            body = body.child(
+                ui.readable("unavailable-component", unavailable(lang, name))
+                    .text_color(rgb(ui.warn)),
+            );
         }
         let deciding = editing || self.plugins.confirm.is_some();
         body = body.child(ui.divider());
@@ -126,6 +145,7 @@ impl Workspace {
                     )
                 };
                 body = body.child(synra_ui::Disclosure {
+                    states: expansion(lang),
                     id: format!("permissions-{id}"),
                     label: lang.text("能力授权", "Permissions"),
                     summary,
@@ -138,15 +158,20 @@ impl Workspace {
                 .p_3()
                 .rounded(px(10.))
                 .bg(rgb(ui.raised))
-                .child(ui.text(lang.text("插件 ID", "Plugin ID")))
-                .child(ui.caption(card.key.id.to_string()))
+                .child(ui.readable("id-heading", lang.text("插件 ID", "Plugin ID")))
+                .child(ui.note("plugin-id", card.key.id.to_string()))
                 .when_some(card.source.as_deref(), |el, source| {
-                    el.child(ui.text(lang.text("来源", "Source")))
-                        .child(path(ui, source))
+                    el.child(ui.readable("source-heading", lang.text("来源", "Source")))
+                        .child(path(ui, "plugin-source", source))
                 })
-                .child(ui.text(lang.text("安装位置", "Installed at")))
-                .child(path(ui, &card.directory.display().to_string()));
+                .child(ui.readable("directory-heading", lang.text("安装位置", "Installed at")))
+                .child(path(
+                    ui,
+                    "plugin-directory",
+                    &card.directory.display().to_string(),
+                ));
             body = body.child(synra_ui::Disclosure {
+                states: expansion(lang),
                 id: format!("info-{id}"),
                 label: lang.text("安装信息", "Installation"),
                 summary: "Wasm".into(),
@@ -156,19 +181,28 @@ impl Workspace {
         column()
             .flex_1()
             .min_h_0()
-            .gap(px(14.))
+            .gap(px(if self.layout.short { 4. } else { 12. }))
             .child(
                 row()
                     .gap(px(12.))
                     .justify_between()
-                    .child(art::Icon::Plugins.tile(ui))
+                    .when(!self.layout.short, |el| {
+                        el.child(art::Icon::Plugins.tile(ui))
+                    })
                     .child(
                         column()
                             .min_w_0()
                             .flex_1()
                             .gap_1()
-                            .child(title(ui, card.title.clone()).truncate())
-                            .child(ui.caption(format!("v{}", card.version))),
+                            .child(
+                                ui.readable("plugin-title", card.title.clone())
+                                    .text_size(px(20.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .truncate(),
+                            )
+                            .when(!self.layout.short, |el| {
+                                el.child(ui.caption(format!("v{}", card.version)))
+                            }),
                     )
                     .child(state(lang, ui, card)),
             )
@@ -180,7 +214,7 @@ impl Workspace {
                 panel.child(
                     column()
                         .flex_none()
-                        .h(px(36.))
+                        .min_h(px(44.))
                         .justify_center()
                         .when(available, |slot| slot.child(self.plugin_actions(card, cx)))
                         .when(self.plugins.busy(), |slot| {

@@ -42,11 +42,11 @@ impl Workspace {
                     })),
             );
         }
-        let area = column().flex_1().min_h(px(148.)).gap(px(14.)).child(
+        let area = column().flex_none().gap(px(14.)).child(
             row()
-                .justify_between()
+                .gap(px(10.))
                 .child(
-                    ui.text(lang.text("快捷操作", "Quick actions"))
+                    ui.readable("favorites-title", lang.text("我的收藏", "Favorites"))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_size(px(18.))
                         .min_w_0()
@@ -58,9 +58,7 @@ impl Workspace {
             row()
                 .items_start()
                 .id(("home-favorites", page))
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
+                .flex_none()
                 .gap(px(10.))
                 .children(
                     indices
@@ -87,7 +85,7 @@ impl Workspace {
             .navigation
             .home
             .as_ref()
-            .map_or_else(|| card.title.clone(), crate::screen::shortcut_label);
+            .map_or_else(|| card.title.clone(), |entry| entry.title.clone());
         let source = if card.navigation.home.is_some() {
             card.title.clone()
         } else {
@@ -95,8 +93,15 @@ impl Workspace {
         };
         let mut actions = row()
             .gap(px(4.))
-            .h(px(36.))
-            .child(art::Icon::Plugins.draw(23., ui.lilac))
+            .min_h(px(44.))
+            .child(
+                card.navigation
+                    .home
+                    .as_ref()
+                    .map(|a| art::Icon::from(a.icon))
+                    .unwrap_or(art::Icon::Plugins)
+                    .draw(23., ui.lilac),
+            )
             .child(div().flex_1());
         if reviewing || self.plugins.busy() {
             actions = actions.child(ui.caption(if reviewing {
@@ -152,6 +157,11 @@ impl Workspace {
             }
         }
         let enabled = !reviewing && !self.plugins.busy();
+        let accessible = if name == card.title {
+            format!("{label} · {name} · {}", key.id)
+        } else {
+            format!("{label} · {name} · {} · {}", card.title, key.id)
+        };
         let title = ui
             .text(name)
             .truncate()
@@ -160,10 +170,10 @@ impl Workspace {
         let tile = ui
             .row_button(
                 format!("favorite-{}-{}", key.id, key.revision),
-                format!("{label} · {} · {}", card.title, key.id),
+                accessible,
                 column()
                     .relative()
-                    .h(px(100.))
+                    .min_h(px(96.))
                     .w_full()
                     .justify_end()
                     .gap(px(6.))
@@ -174,7 +184,7 @@ impl Workspace {
                             .gap_2()
                             .child(ui.caption(source).flex_1().min_w_0().truncate())
                             .when(!can_open, |el| el.child(plugins::state(lang, ui, card)))
-                            .child(ui.caption("›").text_size(px(18.))),
+                            .child(art::Icon::Forward.draw(16., ui.muted)),
                     ),
                 enabled,
             )
@@ -185,7 +195,7 @@ impl Workspace {
             .min_w_0()
             .max_w(px(398.))
             .hover(|style| style.bg(rgb(ui.row_hover)))
-            .h(px(148.))
+            .min_h(px(152.))
             .bg(rgb(ui.surface))
             .rounded_lg()
             .child(div().pt_2().pr_2().pl_4().child(actions))

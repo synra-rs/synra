@@ -3,6 +3,22 @@ use super::*;
 use synra_host::ViewSession;
 
 impl Workspace {
+    fn toolbar_button(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        icon: art::Icon,
+        ui: &Palette,
+    ) -> synra_ui::Button {
+        if self.layout.compact {
+            ui.icon_button(id, label, div().child(icon.draw(20., ui.ink)))
+                .size(px(44.))
+                .flex_none()
+        } else {
+            ui.button(id, label, ButtonStyle::Quiet)
+        }
+    }
+
     pub(super) fn surface(
         &self,
         card: &PluginCard,
@@ -47,19 +63,20 @@ impl Workspace {
         column()
             .flex_1()
             .min_h_0()
-            .gap(px(16.))
+            .gap(px(if self.layout.short { 4. } else { 12. }))
             .child(
                 row()
                     .gap(px(if self.layout.compact { 4. } else { 10. }))
-                    .flex_wrap()
+                    .flex_none()
                     .when_some(
                         back.and_then(|(id, _, _, _)| session.activation(id)),
                         |line, event| {
                             line.child(
-                                ui.button(
+                                self.toolbar_button(
                                     "plugin-back",
-                                    lang.text("← 返回", "← Back"),
-                                    ButtonStyle::Quiet,
+                                    lang.text("返回", "Back"),
+                                    art::Icon::Back,
+                                    ui,
                                 )
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| this.activate_surface(&event, cx),
@@ -87,8 +104,10 @@ impl Workspace {
                             }),
                     )
                     .when_some(action, |line, (id, label, _, _)| {
-                        let button =
-                            ui.button("toolbar-action", label.to_owned(), ButtonStyle::Quiet);
+                        let button = ui
+                            .button("toolbar-action", label.to_owned(), ButtonStyle::Quiet)
+                            .min_w_0()
+                            .max_w(px((self.layout.width * 0.38).clamp(90., 240.)));
                         line.child(button.when_some(session.activation(id), |button, event| {
                             button.on_click(
                                 cx.listener(move |this, _, _, cx| {
@@ -99,26 +118,19 @@ impl Workspace {
                     })
                     .when(!self.plugins.busy(), |el| {
                         let label = lang.text("刷新", "Refresh");
-                        let refresh = if self.layout.compact {
-                            ui.icon_button(
-                                "refresh-view",
-                                label,
-                                div().child(art::Icon::Refresh.draw(20., ui.muted)),
-                            )
-                            .size(px(44.))
-                        } else {
-                            ui.button("refresh-view", label, ButtonStyle::Quiet)
-                        };
+                        let refresh =
+                            self.toolbar_button("refresh-view", label, art::Icon::Refresh, ui);
                         el.child(refresh.on_click(cx.listener(|this, _, window, cx| {
                             this.focus_page(window, cx);
                             this.refresh_surface(cx);
                         })))
                     })
                     .child(
-                        ui.button(
+                        self.toolbar_button(
                             "close-view",
                             lang.text("关闭", "Close"),
-                            ButtonStyle::Selected,
+                            art::Icon::Close,
+                            ui,
                         )
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.close_guest(window, cx);

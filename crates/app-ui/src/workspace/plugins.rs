@@ -21,6 +21,7 @@ mod sync;
 
 #[derive(Default)]
 pub(crate) struct Panel {
+    pub pending_open: bool,
     pub scroll: gpui::ScrollHandle,
     pub inspection: Option<Inspection>,
     pub download: Option<download::Pending>,
@@ -66,6 +67,7 @@ impl Panel {
     }
 
     pub fn clear_draft(&mut self) {
+        self.pending_open = false;
         self.inspection = None;
         self.editors.clear();
         self.clear_sync();

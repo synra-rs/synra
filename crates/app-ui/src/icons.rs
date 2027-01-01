@@ -8,6 +8,11 @@ pub enum Icon {
     Settings,
     Search,
     Refresh,
+    Transfer,
+    Keyboard,
+    Back,
+    Forward,
+    Close,
     Laptop,
     Connect,
     Folder,
@@ -20,6 +25,11 @@ impl Icon {
             Self::Devices => include_bytes!("../assets/icons/devices.svg"),
             Self::Plugins => include_bytes!("../assets/icons/application.svg"),
             Self::Settings => include_bytes!("../assets/icons/settings.svg"),
+            Self::Transfer => include_bytes!("../assets/icons/transfer.svg"),
+            Self::Keyboard => include_bytes!("../assets/icons/keyboard.svg"),
+            Self::Forward => include_bytes!("../assets/icons/forward.svg"),
+            Self::Back => include_bytes!("../assets/icons/back.svg"),
+            Self::Close => include_bytes!("../assets/icons/close.svg"),
             Self::Search => include_bytes!("../assets/icons/search.svg"),
             Self::Refresh => include_bytes!("../assets/icons/refresh.svg"),
             Self::Laptop => include_bytes!("../assets/icons/laptop.svg"),
@@ -41,5 +51,17 @@ impl Icon {
             .rounded(px(8.))
             .bg(rgb(ui.selected))
             .child(self.draw(23., ui.lilac))
+    }
+}
+
+impl From<synra_host::ActionIcon> for Icon {
+    fn from(icon: synra_host::ActionIcon) -> Self {
+        use synra_host::ActionIcon;
+        match icon {
+            ActionIcon::Application => Self::Plugins,
+            ActionIcon::ArrowLeftRight => Self::Transfer,
+            ActionIcon::Folder => Self::Folder,
+            ActionIcon::Keyboard => Self::Keyboard,
+        }
     }
 }

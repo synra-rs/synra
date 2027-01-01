@@ -87,7 +87,7 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
                 .child(tile)
                 .child(labels)
                 .when(self.session.activation(main).is_some(), |el| {
-                    el.child(ui.caption("›").text_size(px(22.)))
+                    el.child(crate::art::Icon::Forward.draw(18., ui.muted))
                 });
             let item = self.quiet_control(main, title, body, window, cx)?;
             let mut cell = column()

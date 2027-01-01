@@ -64,7 +64,7 @@ fn settings_tab_reveals_actions_without_resetting_manual_scroll(cx: &mut TestApp
     let scroll = window
         .read_with(cx, |v, _| v.settings.scroll.clone())
         .unwrap();
-    assert!(scroll.max_offset().y > px(0.));
+
     let advance = |visual: &mut VisualTestContext, key: &str, target: &str| {
         for _ in 0..24 {
             visual.simulate_keystrokes(key);
@@ -80,6 +80,20 @@ fn settings_tab_reveals_actions_without_resetting_manual_scroll(cx: &mut TestApp
         let viewport = scroll.bounds();
         bounds.top() >= viewport.top() && bounds.bottom() <= viewport.bottom()
     };
+    let toggle = "Advanced settings · Plugins and diagnostics · Collapsed";
+    let closed = tree(&mut visual);
+    assert!(!closed.to_string().contains("Choose a local app"));
+    advance(&mut visual, "tab", toggle);
+    assert!(visible(&mut visual, "settings-toggle"));
+    visual.update(|w, cx| crate::smoke::press_key(w, cx, "enter"));
+    let expanded = tree(&mut visual);
+    named(
+        &expanded,
+        "Button",
+        "Advanced settings · Plugins and diagnostics · Expanded",
+    );
+    named(&expanded, "Button", "Publisher keys");
+    assert!(scroll.max_offset().y > px(0.));
     assert!(!visible(&mut visual, "settings-choose-application"));
     advance(&mut visual, "tab", "Choose a local app…");
     assert!(visible(&mut visual, "settings-choose-application"));

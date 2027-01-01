@@ -176,7 +176,8 @@ impl Workspace {
         let key = card.key.clone();
         let selected =
             !self.plugins.discovering() && self.installed.index.selected(key.id.as_str());
-        let label = format!("{} · {}", card.title, key.id);
+        let (status, _) = state_label(lang, card);
+        let label = format!("{} · {status} · {} · v{}", card.title, key.id, card.version);
         let item = ui
             .option_row(
                 format!("plugin-{}", key.id),

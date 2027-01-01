@@ -82,6 +82,53 @@ impl Palette {
         )
     }
 
+    pub fn disclosure_button(
+        &self,
+        id: impl Into<ElementId>,
+        label: &'static str,
+        summary: String,
+        open: bool,
+        states: [&str; 2],
+    ) -> Button {
+        let name = if summary.is_empty() {
+            label.to_owned()
+        } else {
+            format!("{label} · {summary}")
+        };
+        // Android AccessKit exposes the label but does not forward expanded state.
+        let name = format!("{name} · {}", states[usize::from(open)]);
+        let arrow: &[u8] = if open {
+            br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.6" d="m3 6 5 5 5-5"/></svg>"#
+        } else {
+            br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.6" d="m6 3 5 5-5 5"/></svg>"#
+        };
+        self.row_button(
+            id,
+            name,
+            row()
+                .px_2()
+                .gap_2()
+                .min_h(px(44.))
+                .child(self.text(label).font_weight(FontWeight::MEDIUM).flex_none())
+                .child(
+                    self.caption(summary)
+                        .min_w_0()
+                        .flex_1()
+                        .text_right()
+                        .truncate(),
+                )
+                .child(
+                    gpui::svg()
+                        .data(arrow)
+                        .size(px(16.))
+                        .flex_none()
+                        .text_color(rgb(self.muted)),
+                ),
+            true,
+        )
+        .aria_expanded(open)
+    }
+
     pub fn empty_state(&self, label: impl Into<SharedString>) -> Div {
         column()
             .min_h_0()
@@ -105,6 +152,7 @@ pub struct Disclosure {
     pub label: &'static str,
     pub summary: String,
     pub content: Div,
+    pub states: [&'static str; 2],
 }
 
 impl RenderOnce for Disclosure {
@@ -113,20 +161,7 @@ impl RenderOnce for Disclosure {
         let expanded = window.use_keyed_state(self.id.clone(), cx, |_, _| false);
         let open = *expanded.read(cx);
         let button = ui
-            .row_button(
-                self.id,
-                format!("{} {}", self.label, self.summary),
-                row()
-                    .px_2()
-                    .gap_2()
-                    .h(px(42.))
-                    .child(ui.text(self.label).font_weight(FontWeight::MEDIUM))
-                    .child(div().flex_1())
-                    .child(ui.caption(self.summary).min_w_0().truncate())
-                    .child(ui.caption(if open { "⌄" } else { "›" }).text_size(px(18.))),
-                true,
-            )
-            .aria_expanded(open)
+            .disclosure_button(self.id, self.label, self.summary, open, self.states)
             .on_click(move |_, _, cx| {
                 expanded.update(cx, |v, cx| {
                     *v = !*v;

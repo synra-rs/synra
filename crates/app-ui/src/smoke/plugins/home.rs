@@ -58,8 +58,8 @@ pub(super) async fn pin(
     .await?;
     key(cx, "ctrl-1")?;
     draw(cx, "home-pending.png")?;
-    // Guide, devices, unpin and manage.
-    click(cx, 4)?;
+    // Favorites come first. Unpin precedes the shortcut.
+    click(cx, 2)?;
     ensure!(
         view.read_with(cx, |v, _| v.page == Page::Plugins
             && v.plugins.surface.is_none()
@@ -88,7 +88,7 @@ pub(super) async fn launch(
     draw(cx, "home-active.png")?;
     gpui::AnyWindowHandle::from(view).update(cx, |_, w, cx| w.simulate_next_frame(cx))?;
     view.read_with(cx, |v, _| check_projection(v))??;
-    click(cx, 3)?;
+    click(cx, 1)?;
     ready(view, cx, "unpin from home", |lib| {
         lib.installed.iter().all(|p| !p.favorite)
     })
@@ -101,7 +101,7 @@ pub(super) async fn launch(
     })
     .await?;
     key(cx, "ctrl-1")?;
-    click(cx, 4)?;
+    click(cx, 2)?;
     ready(view, cx, "open pinned guest", |_| true).await?;
     ensure!(view.read_with(cx, |v, _| v.page == Page::Plugins
         && v.plugins.surface.is_none())?);
@@ -132,7 +132,7 @@ pub(super) async fn disable(
     .await?;
     key(cx, "ctrl-1")?;
     draw(cx, "home-disabled.png")?;
-    click(cx, 4)?;
+    click(cx, 2)?;
     let target = view.read_with(cx, |v, _| {
         ensure!(v.page == Page::Plugins && v.plugins.surface.is_none());
         let p = v
