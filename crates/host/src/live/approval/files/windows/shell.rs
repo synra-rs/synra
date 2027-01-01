@@ -201,7 +201,12 @@ mod tests {
         let parent = Variant::Bstr(dir.path().to_str().unwrap().into());
         let folder = object(app.invoke_method("NameSpace", &[&parent]).unwrap()).unwrap();
         let items = object(folder.invoke_method("Items", &[]).unwrap()).unwrap();
-        assert_eq!(selected_file(&items).unwrap(), path);
+        // Shell expands 8.3 aliases in the runner's temporary directory.
+        let selected = selected_file(&items).unwrap();
+        assert_eq!(
+            selected.canonicalize().unwrap(),
+            path.canonicalize().unwrap()
+        );
     }
 
     #[test]
