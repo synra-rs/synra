@@ -200,29 +200,33 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     server.await?;
     until(cx, "second review", |cx| {
         main.read_with(cx, |v, _| {
-            !v.plugins.busy() && v.live.snapshot.as_ref().unwrap().plugins.review.is_some()
+            let library = &v.live.snapshot.as_ref().unwrap().plugins;
+            !v.plugins.busy()
+                && library.installed[0].version == "1.0.0"
+                && library.review.as_ref().is_some_and(|r| {
+                    library.review_is_current(r.request)
+                        && r.version == "1.2.0"
+                        && r.capabilities.len() == 1
+                        && r.capabilities[0].name == "device:list"
+                })
         })
     })
     .await?;
     // From the Plugins tab, move through Settings and Cancel to Upgrade.
     activate(main, 3, cx)?;
-    until(cx, "upgrade requires consent", |cx| {
+    until(cx, "confirmed upgrade grants reviewed capabilities", |cx| {
         main.read_with(cx, |v, _| {
             let library = &v.live.snapshot.as_ref().unwrap().plugins;
             let plugin = &library.installed[0];
             !v.plugins.busy()
                 && library.review.is_none()
                 && library.checks.is_empty()
-                && plugin.version == "1.2.0"
-                && !plugin.approved
-                && !plugin.enabled
-                && !plugin.active
-                && !plugin.capabilities[0].granted
+                && reviewed_package_active(plugin)
         })
     })
     .await?;
     capture(main, "upgraded-en.png", cx)?;
-    publishers::remove(main, cx).await?;
+    revoke_and_remove(main, cx).await?;
     key(main, "ctrl-4", cx)?;
     activate(main, 3, cx)?;
     activate(main, 4, cx)?;
@@ -248,4 +252,36 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     discovery::exercise(main, cx).await?;
     println!("OK: update sources, conflicts, policy, manual check, signed upgrade and clear");
     Ok(())
+}
+
+fn reviewed_package_active(plugin: &synra_host::PluginCard) -> bool {
+    plugin.key.id.as_str() == "@acme/note"
+        && plugin.version == "1.2.0"
+        && plugin.approved
+        && plugin.enabled
+        && plugin.active
+        && plugin.capabilities.len() == 1
+        && plugin.capabilities[0].name == "device:list"
+        && plugin.capabilities[0].granted
+}
+
+async fn revoke_and_remove(main: Main, cx: &mut AsyncApp) -> Result<()> {
+    main.update(cx, |v, _, cx| {
+        let key = v.live.snapshot.as_ref().unwrap().plugins.installed[0]
+            .key
+            .clone();
+        v.plugin_command(PluginAction::Revoke(key), cx);
+    })?;
+    until(cx, "revocation stops the confirmed package", |cx| {
+        main.read_with(cx, |v, _| {
+            let plugin = &v.live.snapshot.as_ref().unwrap().plugins.installed[0];
+            !v.plugins.busy()
+                && !plugin.approved
+                && !plugin.enabled
+                && !plugin.active
+                && plugin.capabilities.iter().all(|cap| !cap.granted)
+        })
+    })
+    .await?;
+    publishers::remove(main, cx).await
 }

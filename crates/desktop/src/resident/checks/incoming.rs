@@ -177,6 +177,7 @@ async fn receive(
     })
     .await?;
     ensure!(!main.update(cx, |_, w, _| native::visible(w))??);
+    println!("OK: approved attachment received without reopening the hidden window");
     main.update(cx, |view, w, cx| {
         native::show(w, false)?;
         view.set_host_visible(true, cx);

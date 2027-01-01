@@ -74,20 +74,24 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     .await?;
     capture(main, "discover-review.png", cx)?;
     activate(main, 3, cx)?;
-    until(cx, "first installation stays disabled", |cx| {
-        main.read_with(cx, |v, _| {
-            let library = &v.live.snapshot.as_ref().unwrap().plugins;
-            !v.plugins.busy()
-                && !v.plugins.discovering()
-                && library.review.is_none()
-                && library
-                    .installed
-                    .first()
-                    .is_some_and(|p| p.key.id.as_str() == ID && !p.approved && !p.enabled)
-        })
-    })
+    until(
+        cx,
+        "explicit acceptance activates the reviewed package",
+        |cx| {
+            main.read_with(cx, |v, _| {
+                let library = &v.live.snapshot.as_ref().unwrap().plugins;
+                !v.plugins.busy()
+                    && !v.plugins.discovering()
+                    && library.review.is_none()
+                    && library
+                        .installed
+                        .first()
+                        .is_some_and(reviewed_package_active)
+            })
+        },
+    )
     .await?;
-    publishers::remove(main, cx).await?;
+    revoke_and_remove(main, cx).await?;
     key(main, "ctrl-4", cx)?;
     activate(main, 3, cx)?;
     activate(main, 2, cx)?;
@@ -101,6 +105,6 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
         })
     })
     .await?;
-    println!("OK: discover, configure, return, search, review and install disabled");
+    println!("OK: discover, configure, return, search, review, activate and revoke");
     Ok(())
 }
