@@ -17,6 +17,8 @@ pub(super) async fn scan(
     key: &impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
     use synra_host::diagnostics::Event;
+    // The always-visible More menu sits between Scan and Search in tab order.
+    key(cx, "shift-tab")?;
     key(cx, "shift-tab")?;
     for cancel in [true, false] {
         key(cx, "enter")?;
@@ -39,6 +41,8 @@ pub(super) async fn scan(
         gpui::AnyWindowHandle::from(view).update(cx, |_, w, cx| w.draw(cx).clear(cx))?;
     }
     key(cx, "tab")?;
+    key(cx, "tab")?;
+    ensure!(view.update(cx, |v, w, cx| v.field.focus_handle(cx).is_focused(w))?);
     println!("OK: manual discovery, cancellation, retry and quiet timeout");
     Ok(())
 }
@@ -213,10 +217,10 @@ pub(super) async fn reconnect(
     review(view, Change::Forget, cx, key)?;
     key(cx, "tab")?;
     key(cx, "enter")?;
-    until(view, cx, "removed local pairing", |v| {
+    until(view, cx, "pairing removed on both devices", |v| {
         !v.command_pending()
             && v.live.snapshot.as_ref().unwrap().paired_count == 0
-            && peer.snapshot().paired_count == 1
+            && peer.snapshot().paired_count == 0
     })
     .await?;
     let other = peer.clone();
@@ -224,10 +228,7 @@ pub(super) async fn reconnect(
         unreachable!()
     };
     cx.background_executor()
-        .spawn(async move {
-            other.forget_test_peer(local)?;
-            slot.get().unwrap().discover_local(&other)
-        })
+        .spawn(async move { slot.get().unwrap().discover_local(&other) })
         .await?;
     until(view, cx, "both hosts ready to pair again", |v| {
         peer.snapshot().paired_count == 0
@@ -291,6 +292,6 @@ pub(super) async fn reconnect(
             && peer.snapshot().paired_count == 1
     })
     .await?;
-    println!("OK: unpair dismissal, local removal, withdrawal and new pairing");
+    println!("OK: unpair dismissal, synchronized removal, withdrawal and new pairing");
     Ok(())
 }

@@ -8,7 +8,9 @@ pub(crate) mod registry;
 mod transfer;
 use crate::workspace::Workspace;
 use anyhow::{Result, ensure};
-use gpui::{AnyWindowHandle, AsyncApp, EntityInputHandler, Keystroke, WindowHandle, px, size};
+use gpui::{
+    AnyWindowHandle, AsyncApp, EntityInputHandler, Focusable, Keystroke, WindowHandle, px, size,
+};
 use std::{path::PathBuf, time::Duration};
 
 /// GPUI buttons commit on key release. A key-down alone only starts the press.
@@ -221,6 +223,13 @@ pub async fn run(
     ensure!(
         handle.read_with(cx, |view, _| view.devices.position() == Some(1))?,
         "arrow navigation failed"
+    );
+    // A compact initial viewport focuses the list. Use the same search shortcut
+    // as a keyboard user after the hidden window has reached its final size.
+    key(cx, "ctrl-f")?;
+    ensure!(
+        handle.update(cx, |v, w, cx| v.field.focus_handle(cx).is_focused(w))?,
+        "search shortcut failed"
     );
     handle.update(cx, |view, w, cx| {
         view.field.update(cx, |field, cx| {
