@@ -10,7 +10,7 @@ fn action(
     card: &PluginCard,
     action: AuditAction,
     cx: &mut Context<Workspace>,
-) -> Stateful<Div> {
+) -> synra_ui::Button {
     let key = card.key.clone();
     current(cx)
         .button(id, label, style)

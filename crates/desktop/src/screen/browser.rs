@@ -85,7 +85,7 @@ impl Workspace {
         )
     }
 
-    fn refresh_button(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+    fn refresh_button(&self, cx: &mut Context<Self>) -> synra_ui::Button {
         let lang = crate::language::language(cx);
         let scan = self.live.snapshot.as_ref().and_then(|s| s.scan);
         let retry = self

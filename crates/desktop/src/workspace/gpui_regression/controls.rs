@@ -53,6 +53,10 @@ fn registration_during_a_delayed_reply(cx: &mut TestAppContext) {
                 probe.callbacks, probe.submitted
             );
             assert_eq!(probe.submitted, 1);
+            assert_eq!(
+                probe.callbacks, 1,
+                "disabled clicks must not reach the page"
+            );
             probe.pending = false;
             cx.notify();
         })
@@ -65,6 +69,7 @@ fn registration_during_a_delayed_reply(cx: &mut TestAppContext) {
     window
         .update(cx, |probe, w, _| {
             assert_eq!(probe.submitted, 2, "explicit retry after failure");
+            assert_eq!(probe.callbacks, 2);
             w.remove_window();
         })
         .unwrap();

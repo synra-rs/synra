@@ -171,7 +171,7 @@ impl Workspace {
     }
 }
 
-pub(in crate::screen) fn cancel(cx: &mut Context<Workspace>) -> Stateful<Div> {
+pub(in crate::screen) fn cancel(cx: &mut Context<Workspace>) -> synra_ui::Button {
     let lang = crate::language::language(cx);
     let ui = current(cx);
     ui.button(
@@ -190,7 +190,7 @@ pub(super) fn confirm(
     label: &'static str,
     action: Act,
     cx: &mut Context<Workspace>,
-) -> Stateful<Div> {
+) -> synra_ui::Button {
     request_change(label, label, ButtonStyle::Quiet, action, cx)
 }
 
@@ -200,7 +200,7 @@ fn request_change(
     style: ButtonStyle,
     action: Act,
     cx: &mut Context<Workspace>,
-) -> Stateful<Div> {
+) -> synra_ui::Button {
     let ui = current(cx);
     ui.button(id, label, style)
         .on_click(cx.listener(move |this, _, w, cx| {
@@ -212,7 +212,7 @@ fn request_change(
         }))
 }
 
-fn apply_change(label: &'static str, action: Act, cx: &mut Context<Workspace>) -> Stateful<Div> {
+fn apply_change(label: &'static str, action: Act, cx: &mut Context<Workspace>) -> synra_ui::Button {
     current(cx)
         .button("confirm-change", label, ButtonStyle::Selected)
         .on_click(cx.listener(move |this, _, w, cx| {

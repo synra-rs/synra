@@ -1,4 +1,4 @@
-use gpui::{Context, Div, FontWeight, Stateful, div, prelude::*, px, rgb};
+use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb};
 use synra_host::{DeviceCard, Pairing, PairingAction, PairingAction::*};
 use synra_ui::{ButtonStyle, palette::*};
 
@@ -12,7 +12,7 @@ impl Workspace {
         action: PairingAction,
         primary: bool,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> synra_ui::Button {
         let ui = current(cx);
         let style = if primary {
             ButtonStyle::Primary
@@ -54,7 +54,7 @@ impl Workspace {
         &self,
         card: &DeviceCard,
         cx: &mut Context<Self>,
-    ) -> Option<Stateful<Div>> {
+    ) -> Option<synra_ui::Button> {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let snapshot = self.live.snapshot.as_ref()?;

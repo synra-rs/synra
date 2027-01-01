@@ -46,7 +46,7 @@ impl Workspace {
             .aria_description(format!("{} · {}. {message}", decision.name, decision.id))
             .w(px(456.))
             .shadow_lg()
-            .p(px(24.))
+            .p(px(synra_ui::metrics::DIALOG_PADDING))
             .gap(px(16.))
             .child(title(ui, heading))
             .child(
@@ -63,7 +63,13 @@ impl Workspace {
                     .child(ui.caption(decision.id.to_string())),
             )
             .child(ui.text(message))
-            .child(row().gap(px(8.)).justify_end().child(cancel).child(apply));
+            .child(
+                row()
+                    .gap(px(synra_ui::metrics::ACTION_GAP))
+                    .justify_end()
+                    .child(cancel)
+                    .child(apply),
+            );
         modal_layer(modal)
     }
 }

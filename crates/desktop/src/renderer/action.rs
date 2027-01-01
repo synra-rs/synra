@@ -1,11 +1,9 @@
 //! Focus follows a stable action. A press/release pair belongs to just one
 //! publication, even when focus and the visible label survive a new read.
 use super::Renderer;
-use gpui::{
-    AnyElement, App, Div, FocusHandle, Role, SharedString, Stateful, Window, prelude::*, px, rgb,
-};
+use gpui::{AnyElement, App, Div, FocusHandle, SharedString, Window, prelude::*};
 use synra_host::{Activation, view::Component};
-use synra_ui::ButtonStyle;
+use synra_ui::{Button, ButtonStyle};
 
 #[cfg(all(test, feature = "smoke"))]
 mod tests;
@@ -77,8 +75,6 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
         ) {
             return Some(body.into_any_element());
         }
-        let hover = self.ui.row_hover;
-        let focus = self.ui.lilac;
         Some(
             self.pressable(
                 node,
@@ -86,22 +82,7 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
                 self.session.activation(node),
                 window,
                 cx,
-                |id, ready| {
-                    body.id(id)
-                        .role(Role::Button)
-                        .aria_label(label)
-                        .rounded(px(10.))
-                        .border_1()
-                        .border_color(gpui::transparent_black())
-                        .when(!ready, |el| el.opacity(0.6))
-                        .when(ready, |el| {
-                            el.cursor_pointer()
-                                .focusable()
-                                .tab_stop(true)
-                                .hover(move |s| s.bg(rgb(hover)))
-                                .focus_visible(move |s| s.border_color(rgb(focus)))
-                        })
-                },
+                |id, ready| self.ui.row_button(id, label, body, ready),
             )
             .into_any_element(),
         )
@@ -115,7 +96,7 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
         event: Option<Activation>,
         window: &mut Window,
         cx: &App,
-    ) -> Stateful<Div> {
+    ) -> Button {
         self.pressable(node, control, event, window, cx, |id, ready| {
             let style = if ready {
                 ButtonStyle::Primary
@@ -133,8 +114,8 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
         event: Option<Activation>,
         window: &mut Window,
         cx: &App,
-        build: impl FnOnce((&'static str, u64), bool) -> Stateful<Div>,
-    ) -> Stateful<Div> {
+        build: impl FnOnce((&'static str, u64), bool) -> Button,
+    ) -> Button {
         // Allocate state at the owning view, before GPUI enters any layout
         // columns. Moving a button to a different row keeps its focus handle.
         let (generation, focus) = window.with_global_id(("plugin-action", node).into(), |id, w| {
@@ -168,7 +149,7 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
             if let Some(scroll) = self.reveal
                 && focus.is_focused(window)
             {
-                button = button.child(super::viewport::button_marker(scroll.clone()));
+                button = button.marker(super::viewport::button_marker(scroll.clone()));
             }
         }
         if let Some(event) = event {

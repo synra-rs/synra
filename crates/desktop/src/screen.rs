@@ -55,7 +55,7 @@ fn panel(ui: &Palette) -> Div {
         .bg(rgb(ui.surface))
         .border_1()
         .border_color(rgb(ui.line))
-        .rounded(px(14.))
+        .rounded(px(synra_ui::metrics::PANEL_RADIUS))
 }
 
 fn title(ui: &Palette, value: impl Into<gpui::SharedString>) -> Div {

@@ -21,9 +21,7 @@ impl Workspace {
                     ButtonStyle::Disabled
                 },
             )
-            .when(can_save, |button| {
-                button.on_click(cx.listener(|this, _, w, cx| this.save_draft(w, cx)))
-            });
+            .on_click(cx.listener(|this, _, w, cx| this.save_draft(w, cx)));
         row()
             .gap(px(10.))
             .when(leaving, |row| {

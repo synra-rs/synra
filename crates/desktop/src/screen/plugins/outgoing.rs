@@ -20,8 +20,8 @@ impl Outgoing<'_> {
     pub fn render(
         self,
         scroll: &ScrollHandle,
-        cancel: Stateful<Div>,
-        send: Stateful<Div>,
+        cancel: synra_ui::Button,
+        send: synra_ui::Button,
         cx: &App,
     ) -> Div {
         let lang = crate::language::language(cx);

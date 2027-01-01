@@ -48,7 +48,7 @@ impl Workspace {
                 .aria_description(dialog.summary(lang))
                 .w(px(476.))
                 .shadow_lg()
-                .p(px(24.))
+                .p(px(synra_ui::metrics::DIALOG_PADDING))
                 .gap(px(14.))
                 .child(title(ui, heading))
                 .child(
@@ -57,7 +57,13 @@ impl Workspace {
                 )
                 .child(ui.caption(description.detail))
                 .child(fields)
-                .child(row().gap(px(8.)).justify_end().child(copy).child(close)),
+                .child(
+                    row()
+                        .gap(px(synra_ui::metrics::ACTION_GAP))
+                        .justify_end()
+                        .child(copy)
+                        .child(close),
+                ),
         )
     }
 

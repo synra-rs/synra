@@ -65,7 +65,7 @@ impl Workspace {
         &self,
         device: DeviceId,
         cx: &mut Context<Self>,
-    ) -> gpui::Stateful<Div> {
+    ) -> synra_ui::Button {
         let lang = crate::language::language(cx);
         let label = if self.copied == Some(device) {
             lang.text("已复制设备链接", "Device link copied")

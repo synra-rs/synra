@@ -1,4 +1,4 @@
-use gpui::{Stateful, relative};
+use gpui::relative;
 use synra_host::{Transfer, TransferAction as Action, TransferState::*};
 
 use super::*;
@@ -75,7 +75,7 @@ pub(super) fn action(
     command: Action,
     style: ButtonStyle,
     cx: &mut Context<Workspace>,
-) -> Stateful<Div> {
+) -> synra_ui::Button {
     let ui = current(cx);
     ui.button(format!("{}-{label}", task.id), label, style)
         .aria_label(format!(

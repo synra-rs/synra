@@ -55,7 +55,7 @@ pub(super) fn command(
     style: ButtonStyle,
     action: Act,
     cx: &mut Context<Workspace>,
-) -> Stateful<Div> {
+) -> synra_ui::Button {
     let ui = current(cx);
     ui.button(id, label, style)
         .on_click(cx.listener(move |this, _, window, cx| {

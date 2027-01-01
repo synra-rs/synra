@@ -26,8 +26,7 @@ impl Workspace {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let draft = &self.settings.applications;
-        let enabled = self.can_edit_applications()
-            && (draft.candidate.is_none() || draft.file_manager == file_manager);
+        let enabled = self.can_edit_applications() && draft.candidate.is_none();
         let (heading, hint) = if file_manager {
             (
                 lang.text("其他文件管理器", "Additional file managers"),
@@ -70,6 +69,7 @@ impl Workspace {
             && draft.file_manager == file_manager
         {
             let original = path.clone();
+            let saving = self.settings.saving.is_some();
             return card
                 .child(ui.text(path.display().to_string()).whitespace_normal())
                 .child(focus_row(
@@ -85,21 +85,28 @@ impl Workspace {
                                 } else {
                                     lang.text("确认登记", "Register app")
                                 },
-                                if enabled {
+                                if self.can_edit_applications() {
                                     ButtonStyle::Primary
                                 } else {
                                     ButtonStyle::Disabled
                                 },
                             )
-                            .on_click(cx.listener(
-                                move |this, _, w, cx| this.confirm_application(&path, w, cx),
-                            )),
+                            .on_click(cx.listener(move |this, _, w, cx| {
+                                this.confirm_application(&path, w, cx)
+                            }))
+                            .when(saving, |button| {
+                                button.loading(lang.text("登记中…", "Saving…"))
+                            }),
                         )
                         .child(
                             ui.button(
                                 "app-cancel",
                                 lang.text("取消", "Cancel"),
-                                ButtonStyle::Quiet,
+                                if saving {
+                                    ButtonStyle::Disabled
+                                } else {
+                                    ButtonStyle::Quiet
+                                },
                             )
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {
