@@ -48,7 +48,7 @@ try {
     & "$tools/zipalign.exe" -c -P 16 4 $apk
     if ($LASTEXITCODE) { throw 'Alignment after signing failed' }
     Assert-SynraTestDevice
-    Invoke-SynraEmulator install $apk
+    Invoke-SynraEmulator install -g $apk
 } finally {
     $env:SYNRA_TEMP_APK_PASS = $previous
     foreach ($file in $key, $apk, "$apk.idsig") {
@@ -58,14 +58,17 @@ try {
 }
 
 for ($round = 1; $round -le $Rounds; $round++) {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     $launch = Invoke-SynraEmulator shell am start -S -W -n "$appId/com.synra.app.MainActivity"
     if ($launch -notcontains 'Status: ok') { throw "Activity did not start: $launch" }
     $process = Invoke-SynraEmulator shell pidof $appId
-    $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
-        $log = Invoke-SynraEmulator logcat -d "--pid=$process" -s SynraStartup AndroidRuntime
+        $log = Invoke-SynraEmulator logcat -d "--pid=$process" -s AndroidRuntime
         if ($log -match 'FATAL EXCEPTION') { throw "Release crashed: $log" }
-        $ready = $log | Select-String 'homeReadyMs=(\d+)' | Select-Object -Last 1
+        # A successful Activity launch alone does not prove GPUI has rendered.
+        $tree = (Invoke-SynraEmulator shell uiautomator dump /dev/tty) -join "`n"
+        $ready = $tree -match 'package="com\.synra\.app"' -and
+            $tree -match '"(管理设备|Manage devices)"' -and $tree -match '"(设置|Settings)"'
         if ($ready) { break }
         Start-Sleep -Milliseconds 350
     } while ($timer.Elapsed.TotalSeconds -lt 30)
@@ -74,6 +77,6 @@ for ($round = 1; $round -le $Rounds; $round++) {
         Round = $round
         ProcessId = $process
         TotalTime = ($launch -match '^TotalTime: ')[0].Split(' ')[-1]
-        HomeReadyMs = $ready.Matches[0].Groups[1].Value
+        AccessibleHomeUpperBoundMs = $timer.ElapsedMilliseconds
     } | Format-Table | Out-String
 }

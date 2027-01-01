@@ -1,0 +1,24 @@
+[package]
+name = "synra-android"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+gpui.workspace = true
+gpui-mobile = { git = "https://github.com/itsbalamurali/gpui-mobile", rev = "247d46235e3f5b09db8ef69c216d5ce3b354ce4e", default-features = false }
+jni = "0.22"
+ndk = { version = "0.9", features = ["nativewindow"] }
+android_logger = "0.15"
+android-activity = { version = "0.6.2", features = ["native-activity"] }
+log = "0.4"
+synra-app-ui.workspace = true
+synra-host.workspace = true
+
+# Only this JNI adapter exports native symbols and borrows Android's Surface.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unsafe_code = "deny"

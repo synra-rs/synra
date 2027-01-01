@@ -56,8 +56,8 @@ public final class PackageSource extends ContentProvider {
     @Override public String getType(Uri uri) { return TYPE; }
 
     @Override public Cursor query(Uri uri, String[] fields, String where, String[] args, String order) {
-        MatrixCursor cursor = new MatrixCursor(new String[]{"opens"});
-        cursor.addRow(new Object[]{reads.get()});
+        MatrixCursor cursor = new MatrixCursor(new String[]{"opens", android.provider.OpenableColumns.DISPLAY_NAME});
+        cursor.addRow(new Object[]{reads.get(), uri.getLastPathSegment()});
         return cursor;
     }
 

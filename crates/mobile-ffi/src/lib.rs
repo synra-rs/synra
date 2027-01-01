@@ -2,7 +2,7 @@
 mod audit;
 mod devices;
 mod directory;
-#[cfg(all(target_os = "android", feature = "device-pilot"))]
+#[cfg(target_os = "android")]
 mod handoff;
 mod library;
 mod package;
@@ -75,6 +75,16 @@ pub struct MobileHost {
     host: Arc<Host>,
 }
 
+/// Use a local-only profile without claiming a second LAN discovery port.
+#[uniffi::export]
+pub fn start_isolated_host(directory: String) -> Result<Arc<MobileHost>, MobileError> {
+    let path = PathBuf::from(directory);
+    if !path.is_absolute() {
+        return Err(MobileError::Profile);
+    }
+    MobileHost::start(path, Network::Loopback)
+}
+
 #[uniffi::export]
 pub fn start_mobile_host(directory: String) -> Result<Arc<MobileHost>, MobileError> {
     let path = PathBuf::from(directory);
@@ -126,29 +136,38 @@ impl MobileHost {
 }
 
 #[uniffi::export(callback_interface)]
-pub trait TouchPresenter: Send + Sync {
+pub trait PlatformPresenter: Send + Sync {
     fn present(&self, offer: Arc<TouchOffer>);
+    fn export_file(&self, reader: Arc<FileExport>) -> Option<bool>;
+    fn notifications(&self);
 }
 
-#[cfg(all(target_os = "android", feature = "device-pilot"))]
+#[cfg(target_os = "android")]
 #[uniffi::export]
 impl MobileHost {
     /// Keep ownership in SynraApplication. No pointer or second host crosses JNI.
     pub fn bind_workspace(
         &self,
         clipboard: Box<dyn PhoneClipboard>,
-        presenter: Box<dyn TouchPresenter>,
+        presenter: Box<dyn PlatformPresenter>,
     ) -> Result<(), MobileError> {
         let clipboard = Arc::<dyn PhoneClipboard>::from(clipboard);
-        let service = synra_pilot::ClipboardService(Arc::new(move |page| {
+        let service = synra_android::ClipboardService(Arc::new(move |page| {
             let read = clipboard.clone();
             let write = clipboard.clone();
             page.attach_clipboard(move || read.read_text(), move |text| write.write_text(text));
         }));
-        let touch = synra_pilot::TouchService(Arc::new(move |offer| {
+        let presenter = Arc::<dyn PlatformPresenter>::from(presenter);
+        let notify = presenter.clone();
+        let save = presenter.clone();
+        let dialogs = synra_android::SystemDialogs {
+            notifications: Arc::new(move || notify.notifications()),
+            export: Arc::new(move |action| save.export_file(Arc::new(FileExport::new(action)))),
+        };
+        let touch = synra_android::TouchService(Arc::new(move |offer| {
             presenter.present(TouchOffer::new(offer))
         }));
-        synra_pilot::bind(&self.host, &self.directory, service, touch)
+        synra_android::bind(&self.host, &self.directory, service, touch, dialogs)
             .then_some(())
             .ok_or(MobileError::InUse)
     }

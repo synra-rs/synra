@@ -5,8 +5,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.synra.app.bindings.*
 import java.util.UUID
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -26,22 +24,17 @@ class PluginTest {
             current
         }
 
-    /** Reproduce Android Back with a suspended observer and Main.immediate as in viewModelScope. */
-    private suspend fun exitPanel(host: MobileHost, key: ExtensionKey) {
-        withContext(Dispatchers.Main.immediate) {
-            val state = MutableStateFlow(PluginState())
-            val session = PanelSession(this, key, state) { error("Unexpected closure: $it") }
-            try {
-                session.open { host.openPanel(key) }
-                withTimeout(5000) { state.first { it.tree != null } }
-                yield()
-                session.hide()
-                session.resume()
-                withTimeout(5000) { state.first { it.tree != null } }
-                yield()
-            } finally {
-                session.dispose()
-            }
+    private suspend fun exitPanel(host: MobileHost, key: ExtensionKey) = coroutineScope {
+        val panel = host.openPanel(key)
+        try {
+            val token = panel.tree().token
+            panel.hide()
+            assertNotEquals(token, panel.refresh().token)
+            val observer = async(start = CoroutineStart.UNDISPATCHED) { panel.changed() }
+            panel.dismiss()
+            withTimeout(5000) { observer.await() }
+        } finally {
+            panel.close()
         }
     }
 
@@ -54,7 +47,7 @@ class PluginTest {
         }
         assumeTrue(included)
         val dir = runner.targetContext.cacheDir.resolve("plugin-" + UUID.randomUUID())
-        val host = startMobileHost(dir.absolutePath)
+        val host = startIsolatedHost(dir.absolutePath)
         try {
             runBlocking {
                 host.awaitLibrary { it.ready }
@@ -63,7 +56,7 @@ class PluginTest {
                 assertThrows(MobileException.Package::class.java) { host.reviewPackage(bad) }
 
                 val token = host.beginPackage()
-                assets.open("hotkey.synra").use { host.readPackage(token, it) }
+                assets.open("hotkey.synra").use { it.forEachChunk { chunk -> host.appendPackage(token, chunk) } }
                 host.reviewPackage(token)
                 val review = host.awaitLibrary { it.review != null }.review!!
                 assertEquals("@synra-plugin/hotkey", review.id)

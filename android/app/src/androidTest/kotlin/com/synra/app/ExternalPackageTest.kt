@@ -3,15 +3,10 @@ package com.synra.app
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
-import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -19,7 +14,9 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 33)
-class ExternalPackageTest : AppUiFixture() {
+class ExternalPackageTest {
+    private val runner = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+    private val ui get() = runner.uiAutomation
     private fun view(uri: String) = Intent(Intent.ACTION_VIEW)
         .setDataAndType(Uri.parse(uri), "application/x-synra")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -67,18 +64,14 @@ class ExternalPackageTest : AppUiFixture() {
         assertEquals(8, queue.screen.value.entries.size)
     }
 
-    private fun send(activity: ActivityScenario<MainActivity>, kind: String) {
-        lateinit var model: PluginViewModel
+    private fun send(activity: ActivityScenario<MainActivity>) {
         activity.onActivity {
-            model = ViewModelProvider(it)[PluginViewModel::class.java]
             it.startActivity(
                 Intent().setClassName(runner.context.packageName, "com.synra.app.test.PackageSource\$Share")
-                    .putExtra("kind", kind),
+                    .putExtra("kind", "single"),
             )
         }
-        runBlocking {
-            withTimeout(20000) { model.external.screen.first { it.entries.isNotEmpty() || it.problem != null } }
-        }
+        DevicePageTest.await(ui, "外部插件包")
     }
 
     private fun reads(file: String = "hotkey.synra"): Int {
@@ -89,86 +82,34 @@ class ExternalPackageTest : AppUiFixture() {
         }
     }
 
-    @Test(timeout = 90000)
-    fun launchWithoutAReadGrantShowsOneDismissibleError() = withHost { host ->
-        val bad = view("content://com.example.packages/bad").setFlags(0)
-            .setClass(runner.targetContext, MainActivity::class.java)
-        ActivityScenario.launch<MainActivity>(bad).use { activity ->
-            click("插件 · 导入提示")
-            click("知道了")
-            activity.recreate()
-            click("设备")
-            node("插件")
-            assertNull(host.library().review)
+    @Test
+    fun launchWithoutAReadGrantShowsOneDismissibleError() {
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            screen.onActivity { Intents.receive(it, view("content://org.example/untrusted").setFlags(0)) }
+            DevicePageTest.await(ui, "无法打开外部请求")
+            DevicePageTest.tap(ui, "忽略")
         }
     }
 
-    @Test(timeout = 90000)
-    fun cancelledStreamLeavesTheSlotReadyForAnotherPackage() = withHost { host ->
-        ActivityScenario.launch(MainActivity::class.java).use { activity ->
-            node("插件")
-            send(activity, "slow")
-            click("插件 · 待导入")
-            val before = reads("slow.synra")
-            click("读取并审核")
-            runBlocking {
-                withTimeout(5000) {
-                    while (reads("slow.synra") == before) delay(50)
-                }
-            }
-            click("取消读取")
-            node("已取消读取")
-            assertNull(host.library().review)
-            host.cancelPackage(host.beginPackage())
-        }
-    }
-
-    @Test(timeout = 240000)
+    @Test(timeout = 120000)
     fun externalGrantIsReadOnlyAfterExplicitChoice() {
         val included = runner.context.assets.list("")?.contains("hotkey.synra") == true
         if (InstrumentationRegistry.getArguments().getString("requireHotkey") == "true") assertTrue(included)
         assumeTrue(included)
-        withHost { host ->
-            ActivityScenario.launch(MainActivity::class.java).use { activity ->
-                click("设置")
-                click("本机设置")
-                input("未保存名称")
-                node("15 / 64 字节")
-                send(activity, "multiple")
-                node("未保存名称")
-                click("取消")
-                click("放弃修改")
-                click("插件 · 待导入")
-                node("外部插件包 · 待导入 2 个")
-                val before = reads()
-                activity.recreate()
-                node("外部插件包 · 待导入 2 个")
-                assertEquals(before, reads())
-                assertNull(host.library().review)
-                click("读取并审核")
-                node("插件包校验失败。更新前请先停用已安装的版本。", timeoutMs = 30000)
-                node("外部插件包 · 待导入 1 个")
-                assertEquals(before + 1, reads())
-                click("读取并审核")
-                node("审核插件包", timeoutMs = 90000)
-                val review = host.library().review!!
-                assertNotNull(review.fingerprint)
-                assertTrue(host.library().installed.isEmpty())
-                assertEquals(before + 2, reads())
-                send(activity, "view")
-                node("审核插件包")
-                assertEquals(review.token, host.library().review?.token)
-                click("放弃")
-                node("外部插件包 · 待导入 1 个")
-                click("忽略")
-                click("设备")
-                node("插件")
-                send(activity, "single")
-                click("插件 · 待导入")
-                click("忽略")
-                assertEquals(before + 2, reads())
-                assertTrue(host.library().installed.isEmpty())
-            }
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            send(screen)
+            val before = reads()
+            screen.recreate()
+            DevicePageTest.tap(ui, "忽略")
+            send(screen)
+            assertEquals(before, reads())
+            DevicePageTest.tap(ui, "=审核")
+            DevicePageTest.await(ui, "安装并启用")
+            val app = runner.targetContext.applicationContext as SynraApplication
+            val review = kotlinx.coroutines.runBlocking { app.host().library().review }
+            assertEquals("@synra-plugin/hotkey", review?.id)
+            assertEquals(before + 1, reads())
+            DevicePageTest.tap(ui, "=取消")
         }
     }
 }

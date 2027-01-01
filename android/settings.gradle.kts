@@ -16,4 +16,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "Synra"
 include(":app")
-if (providers.gradleProperty("gpuiPilot").isPresent) include(":pilot")

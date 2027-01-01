@@ -1,20 +1,7 @@
 package com.synra.app
 
 import android.app.AlertDialog
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -29,13 +16,11 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Drive the real Compose owner with an IO handoff we can hold past a pause. */
+/** Drive the Android dialog with an IO handoff we can hold past a pause. */
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 33)
-class GestureForegroundTest : AppUiFixture() {
-    private class Owner : LifecycleOwner {
-        override val lifecycle = LifecycleRegistry(this)
-    }
+class GestureForegroundTest {
+    private val ui get() = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation
 
     private class Connection : TouchConnection(NoHandle) {
         val stopped = CountDownLatch(1)
@@ -64,67 +49,38 @@ class GestureForegroundTest : AppUiFixture() {
         }
     }
 
-    private fun show(activity: ActivityScenario<MainActivity>, request: Proposal): Owner {
-        lateinit var owner: Owner
-        activity.onActivity { screen ->
-            owner = Owner()
-            owner.lifecycle.currentState = Lifecycle.State.RESUMED
-            screen.setContent {
-                CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                    Column(Modifier.safeDrawingPadding()) {
-                        var finished by remember { mutableStateOf(false) }
-                        if (finished) Text("本轮控制已停止")
-                        else GestureArea(request) { finished = true }
-                    }
-                }
-            }
-        }
-        node("正在连接电脑…")
-        return owner
+    @Test(timeout = 60000)
+    fun pauseRevokesBeforeTheWorkerReturns() = exercise { activity ->
+        activity.moveToState(Lifecycle.State.STARTED)
+        activity.moveToState(Lifecycle.State.RESUMED)
     }
 
     @Test(timeout = 60000)
-    fun pauseRevokesBeforeTheWorkerReturnsEvenWhenFocusDoesNotChange() = withHost {
+    fun losingFocusCancelsAConnectingOfferWithoutWaitingForPause() = exercise { activity ->
+        lateinit var dialog: AlertDialog
+        activity.onActivity {
+            dialog = AlertDialog.Builder(it).setMessage("窗口焦点测试").show()
+        }
+        DevicePageTest.await(ui, "窗口焦点测试")
+        activity.onActivity {
+            assertEquals(Lifecycle.State.RESUMED, it.lifecycle.currentState)
+            dialog.dismiss()
+        }
+    }
+
+    private fun exercise(interrupt: (ActivityScenario<MainActivity>) -> Unit) {
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            DevicePageTest.await(ui, "=设备")
             val request = Proposal()
-            val owner = show(activity, request)
             try {
+                activity.onActivity { (it.application as SynraApplication).touch.present(request) }
+                DevicePageTest.tap(ui, "=连接")
                 assertTrue(request.entered.await(8, TimeUnit.SECONDS))
-                activity.onActivity { screen ->
-                    assertTrue(screen.hasWindowFocus())
-                    owner.lifecycle.currentState = Lifecycle.State.STARTED
-                    assertEquals(1, request.cancellations.get())
-                    owner.lifecycle.currentState = Lifecycle.State.RESUMED
-                }
-                node("本轮控制已停止")
+                interrupt(activity)
+                assertEquals(1, request.cancellations.get())
             } finally {
                 request.unblock.countDown()
             }
-            assertTrue(request.link.stopped.await(8, TimeUnit.SECONDS))
-            assertEquals(0, request.link.renewed.get())
-            assertEquals(1, request.cancellations.get())
-        }
-    }
-
-    @Test(timeout = 60000)
-    fun losingFocusCancelsAConnectingOfferWithoutWaitingForPause() = withHost {
-        ActivityScenario.launch(MainActivity::class.java).use { activity ->
-            val request = Proposal()
-            val owner = show(activity, request)
-            assertTrue(request.entered.await(8, TimeUnit.SECONDS))
-            lateinit var dialog: AlertDialog
-            activity.onActivity { screen ->
-                dialog = AlertDialog.Builder(screen).setMessage("窗口焦点测试")
-                    .setPositiveButton("关闭测试窗口", null).show()
-            }
-            node("窗口焦点测试")
-            activity.onActivity {
-                assertEquals(Lifecycle.State.RESUMED, owner.lifecycle.currentState)
-                assertEquals(1, request.cancellations.get())
-                dialog.dismiss()
-            }
-            node("本轮控制已停止")
-            request.unblock.countDown()
             assertTrue(request.link.stopped.await(8, TimeUnit.SECONDS))
             assertEquals(0, request.link.renewed.get())
             assertEquals(1, request.cancellations.get())

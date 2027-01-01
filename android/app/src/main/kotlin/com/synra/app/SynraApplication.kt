@@ -8,23 +8,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** The process owns the host. Rotation and navigation only replace subscriptions. */
-open class SynraApplication : Application() {
+class SynraApplication : Application() {
+    // The AccessKit adapter lives across surface changes. This plain leaf retains no Activity.
+    val accessibilityHost by lazy { android.view.View(this) }
+    internal val alerts = RequestObserver()
+    internal val touch = TouchBridge()
     private val gate = Mutex()
     private var instance: MobileHost? = null
 
     internal suspend fun host(directory: File = noBackupFilesDir.resolve("profile")): MobileHost = gate.withLock {
         instance ?: startMobileHost(directory.absolutePath)
             .also { instance = it }
-    }
-
-    /** Call only after all activity owners have been destroyed. */
-    internal suspend fun releaseHost() = gate.withLock {
-        val host = instance ?: return@withLock
-        instance = null
-        try {
-            host.shutdown()
-        } finally {
-            host.close()
-        }
     }
 }

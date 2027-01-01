@@ -219,16 +219,12 @@ impl Workspace {
                                 Err(error) => this.plugins.error = Some(error.to_string()),
                                 Ok(Some(plan)) => this.review_sync(plan, cx),
                                 Ok(None) => {
-                                    if let Some(action) = page.take_file_action() {
-                                        match action.reveal() {
-                                            Ok(path) => cx.reveal_path(&path),
-                                            Err(error) => {
-                                                this.plugins.error = Some(error.to_string())
-                                            }
-                                        }
-                                    }
+                                    let action = page.take_file_action();
                                     if std::mem::take(&mut this.plugins.deferred_refresh) {
                                         page.request_refresh();
+                                    }
+                                    if let Some(action) = action {
+                                        this.file_action(action, cx);
                                     }
                                 }
                             }

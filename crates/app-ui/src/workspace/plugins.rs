@@ -42,7 +42,7 @@ pub(crate) struct Panel {
     pub notice: Option<String>,
     planning: Option<(synra_host::DeviceId, Task<()>)>,
     pub error: Option<String>,
-    picker: Option<Task<()>>,
+    pub(crate) picker: Option<Task<()>>,
     command: Option<Task<()>>,
     resolved: Option<Resolution>,
 }

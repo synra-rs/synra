@@ -10,3 +10,6 @@
 -dontwarn java.awt.GraphicsEnvironment
 -dontwarn java.awt.HeadlessException
 -dontwarn java.awt.Window
+# GPUI calls its managed input, accessibility and document helpers by exact JNI name.
+-keep class dev.gpui.mobile.** { *; }
+-keep class com.synra.app.MainActivity { *; }

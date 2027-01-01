@@ -6,6 +6,8 @@ on:
     paths:
       - 'android/**'
       - 'crates/host/**'
+      - 'crates/app-ui/**'
+      - 'crates/ui/**'
       - 'crates/mobile-ffi/**'
       - 'tools/bindings/**'
       - 'scripts/android*.ps1'
@@ -81,7 +83,7 @@ jobs:
         run: |
           & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358"
           if ($LASTEXITCODE) { throw 'Android SDK' }
-          rustup toolchain install 1.99.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          rustup toolchain install 1.100.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
           if ($LASTEXITCODE) { throw 'Android targets' }
           rustup toolchain install --no-self-update
       - name: Check host isolation rules
@@ -90,7 +92,7 @@ jobs:
         run: cargo run --manifest-path ../synra-core/Cargo.toml --locked -q -p guards -- --lines-only
       - name: Check lifecycle and pairing
         run: |
-          cargo fmt -p synra-host -p synra-mobile -p synra-bindings --check
+          cargo fmt -p synra-host -p synra-mobile -p synra-bindings -p synra-app-ui -p synra-ui -p synra-android --check
           if ($LASTEXITCODE) { throw 'format' }
           cargo test --locked -p synra-mobile -- --test-threads=1
       - name: Exercise Starter, Touchpad, signed Hotkey and SDK guest sync

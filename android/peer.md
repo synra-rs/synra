@@ -13,7 +13,7 @@ $avd = 'SynraP5'
 .\scripts\android-release-smoke.ps1 -Serial $serial -AvdName $avd -Rounds 5
 ```
 
-选择已启动的 API 35 x86_64 空白 AVD。脚本核对模拟器名称和标识，遇到已安装的 `com.synra.app` 就退出。使用 [apksigner](https://developer.android.com/tools/apksigner) 签署一份临时副本，验证签名后安装，清理临时私钥和副本。原未签名 APK 保持不变。每次采样强制停止后重启，单列系统总耗时和应用内首页就绪耗时。结果不代表真机表现。
+选择已启动的 API 35 x86_64 空白 AVD。脚本核对模拟器名称和标识，遇到已安装的 `com.synra.app` 就退出。使用 [apksigner](https://developer.android.com/tools/apksigner) 签署一份临时副本，验证签名后安装，清理临时私钥和副本。原未签名 APK 保持不变。每次采样强制停止后重启，单列系统总耗时和首次读取到首页可操作节点的耗时上限（包含无障碍树采集）。结果不代表真机表现。
 
 调试包和优化包只能有一个运行中的发现服务。切换前停止当前测试应用。每次进程重启都需重新确认 TCP 端口。
 
@@ -141,7 +141,7 @@ cargo run --locked -p synra-host --features test-peer --example android_peer -- 
 
 Android 的控制请求从手机端确认前就能取消。窗口失焦、Activity 暂停、用户停止和触摸页移除都会撤销本次请求。即使连接仍在工作线程里，或用户立即回到前台，也必须重新发起请求。
 
-安装同一次构建的调试 APK 和仪器测试 APK，在专用 API 33 以上模拟器执行。测试使用 Compose 触摸页和可延迟返回的测试连接。分别在窗口仍聚焦时暂停生命周期，在生命周期仍为前台时弹出另一个窗口。不会向系统注入鼠标输入。
+安装同一次构建的调试 APK 和仪器测试 APK，在专用 API 33 以上模拟器执行。测试使用真实的 Android 触控确认对话框和延迟返回的本地连接。分别在连接期间暂停 Activity 和弹出另一个窗口，检查旧连接被停止且无法续期。不会向系统注入鼠标输入。
 
 ```powershell
 adb -s $serial shell am instrument -w -e class com.synra.app.GestureForegroundTest com.synra.app.nativepreview.test/androidx.test.runner.AndroidJUnitRunner

@@ -36,13 +36,8 @@ internal class RequestAlerts(private val app: Context, private val activity: Cla
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val notification = if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "待确认请求", NotificationManager.IMPORTANCE_DEFAULT))
-            Notification.Builder(app, CHANNEL)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(app)
-        }
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "待确认请求", NotificationManager.IMPORTANCE_DEFAULT))
+        val notification = Notification.Builder(app, CHANNEL)
         try {
             manager.notify(ALERT, notification.setSmallIcon(icon)
                 .setContentTitle("Synra 有待确认的请求")

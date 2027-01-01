@@ -1,6 +1,6 @@
 //! Provider URIs never leave Android. GPUI consumes each grant at most once.
 use std::{path::PathBuf, sync::Arc};
-use synra_pilot::handoff::{Import, Intent};
+use synra_android::handoff::{Import, Intent};
 
 #[uniffi::export(callback_interface)]
 pub trait Documents: Send + Sync {
@@ -11,7 +11,7 @@ pub trait Documents: Send + Sync {
 pub fn incoming_link(link: String) -> bool {
     let intent =
         synra_host::rules::parse_device_link(&link).map_or(Intent::Invalid, Intent::Device);
-    synra_pilot::requests().send(vec![intent])
+    synra_android::requests().send(vec![intent])
 }
 
 #[uniffi::export]
@@ -31,5 +31,5 @@ pub fn incoming_documents(documents: Box<dyn Documents>, count: u8, install: boo
             }
         })
         .collect();
-    synra_pilot::requests().send(requests)
+    synra_android::requests().send(requests)
 }

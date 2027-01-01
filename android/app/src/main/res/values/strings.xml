@@ -1,0 +1,3 @@
+<resources>
+    <string name="touch_target">%1$s\n\n控制流量未加密，仅在可信局域网使用。</string>
+</resources>

@@ -2,7 +2,7 @@
 //! Never resurrect it when a peer reappears. The host independently checks
 //! the pairing generation, route and grants before performing the operation.
 use super::{Context, PluginKey, Workspace};
-use synra_host::{DeviceId, FileChoice, PluginCard, PluginSyncPlan};
+use synra_host::{DeviceId, FileChoice, Language, PluginCard, PluginSyncPlan, SendIssue};
 
 impl Workspace {
     /// Both detail buttons can receive a click after the selection changed.
@@ -81,16 +81,30 @@ impl Workspace {
     }
 
     pub(super) fn discard_review(&mut self, cx: &mut Context<Self>) {
+        let issue = match self.live.snapshot.as_ref() {
+            None => SendIssue::Unavailable,
+            Some(snapshot) => self
+                .plugins
+                .file
+                .as_ref()
+                .and_then(|review| review.value.issue(snapshot))
+                .or_else(|| {
+                    self.plugins
+                        .sync
+                        .as_ref()
+                        .and_then(|review| review.value.issue(snapshot))
+                })
+                .or_else(|| {
+                    self.plugins
+                        .planning
+                        .as_ref()
+                        .and_then(|(id, _)| snapshot.recipient(*id).err())
+                })
+                .unwrap_or(SendIssue::SourceChanged),
+        };
         self.plugins.file = None;
         self.plugins.clear_sync();
-        self.plugins.notice = Some(
-            crate::language::language(cx)
-                .text(
-                    "插件或设备状态已变化，请重新检查后再发送。",
-                    "Plugin or device changed. Check again before sending.",
-                )
-                .into(),
-        );
+        self.plugins.notice = Some(send_error(crate::language::language(cx), issue).into());
         if let Some(guest) = &self.guest {
             if guest.active {
                 self.refresh_surface(cx);
@@ -99,5 +113,47 @@ impl Workspace {
             }
         }
         cx.notify();
+    }
+}
+
+fn send_error(lang: Language, issue: SendIssue) -> &'static str {
+    match issue {
+        SendIssue::Unavailable => lang.text(
+            "暂时无法读取设备，请在设备页重试。",
+            "Device list unavailable. Retry in Devices.",
+        ),
+        SendIssue::Offline => lang.text(
+            "设备离线或配对已变化，请重新选择设备。",
+            "Device offline or pairing changed. Choose a device again.",
+        ),
+        SendIssue::Renamed => lang.text(
+            "设备名称已变化，请重新核对。",
+            "Device renamed. Check the recipient again.",
+        ),
+        SendIssue::SourceChanged => lang.text(
+            "插件或设备状态已变化，请重新检查后再发送。",
+            "Plugin or device changed. Check again before sending.",
+        ),
+        SendIssue::Expired => lang.text(
+            "发送确认已过期，请重新发起。",
+            "Confirmation expired. Start a new transfer.",
+        ),
+    }
+}
+
+#[test]
+fn send_problems_have_distinct_recovery_messages() {
+    use SendIssue::*;
+    for lang in [Language::Chinese, Language::English] {
+        let messages = [Unavailable, Offline, Renamed, SourceChanged, Expired]
+            .map(|issue| send_error(lang, issue));
+        assert!(messages.iter().all(|s| !s.is_empty()));
+        assert_eq!(
+            messages
+                .into_iter()
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            5
+        );
     }
 }

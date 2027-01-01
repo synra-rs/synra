@@ -6688,6 +6688,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "synra-android"
+version = "0.1.0"
+dependencies = [
+ "android-activity",
+ "android_logger",
+ "gpui",
+ "gpui-mobile",
+ "jni 0.22.5",
+ "log",
+ "ndk",
+ "synra-app-ui",
+ "synra-host",
+]
+
+[[package]]
 name = "synra-app-ui"
 version = "0.1.0"
 dependencies = [
@@ -6851,9 +6866,9 @@ dependencies = [
  "parking_lot 0.12.5",
  "serde_json",
  "smol",
+ "synra-android",
  "synra-core",
  "synra-host",
- "synra-pilot",
  "tempfile",
  "thiserror 2.0.21",
  "uniffi",
@@ -6885,21 +6900,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
-]
-
-[[package]]
-name = "synra-pilot"
-version = "0.1.0"
-dependencies = [
- "android-activity",
- "android_logger",
- "gpui",
- "gpui-mobile",
- "jni 0.22.5",
- "log",
- "ndk",
- "synra-app-ui",
- "synra-host",
 ]
 
 [[package]]

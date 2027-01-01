@@ -129,6 +129,17 @@ impl Workspace {
                 )
             },
         );
+        let heading = heading.when_some(cx.try_global::<crate::SystemDialogs>(), |bar, dialogs| {
+            let open = dialogs.notifications.clone();
+            bar.child(
+                ui.button(
+                    "notification-settings",
+                    lang.text("通知设置", "Notifications"),
+                    ButtonStyle::Quiet,
+                )
+                .on_click(move |_, _, _| open()),
+            )
+        });
         let heading = heading.when(self.settings.editor.is_none(), |el| {
             el.child(
                 ui.button(

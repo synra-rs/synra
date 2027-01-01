@@ -7,11 +7,8 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[features]
-device-pilot = ["dep:synra-pilot"]
-
 [target.'cfg(target_os = "android")'.dependencies]
-synra-pilot = { path = "../../android/pilot/native", optional = true }
+synra-android = { path = "../../android/native" }
 
 [dependencies]
 uniffi = { workspace = true, features = ["macro-scaffolding"] }
