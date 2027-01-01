@@ -57,6 +57,11 @@ pub(super) async fn run(
     })
     .await?;
     draw(cx, "view-detail.png")?;
+    click(cx, 2)?;
+    draw(cx, "view-menu.png")?;
+    key(cx, "escape")?;
+    ensure!(view.read_with(cx, |v, _| v.plugins.confirm.is_none()
+        && v.page == Page::Plugins)?);
     for round in 0..2 {
         if round == 0 {
             home::launch(view, &pinned, cx, &draw, &click, &key).await?;
@@ -169,7 +174,7 @@ pub(super) async fn run(
     }
     audit::check(view, cx, &draw, &click, &key).await?;
     let before = current(cx)?.key;
-    click(cx, 5)?;
+    more(view, cx, &click, 3)?;
     draw(cx, "reload-confirm.png")?;
     key(cx, "enter")?;
     ensure!(view.read_with(cx, |v, _| matches!(
@@ -179,7 +184,7 @@ pub(super) async fn run(
     key(cx, "escape")?;
     ensure!(view.read_with(cx, |v, _| v.plugins.confirm.is_none() && !v.plugins.busy())?);
     ensure!(current(cx)?.key == before);
-    click(cx, 5)?;
+    more(view, cx, &click, 3)?;
     click(cx, 2)?;
     reloaded(view, cx, &before).await?;
     draw(cx, "reloaded.png")?;

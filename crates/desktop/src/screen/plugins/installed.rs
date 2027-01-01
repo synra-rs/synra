@@ -104,8 +104,9 @@ impl Workspace {
             (Filter::Pending, lang.text("待授权", "Pending")),
             (Filter::Active, lang.text("运行中", "Active")),
         ];
-        row().gap(px(4.)).children(filters.map(|(filter, label)| {
-            ui.button(label, label, option(self.installed.index.filter == filter))
+        ui.choice_bar().children(filters.map(|(filter, label)| {
+            ui.choice(label, label, self.installed.index.filter == filter, true)
+                .flex_1()
                 .on_click(cx.listener(move |this, _, w, cx| this.filter_installed(filter, w, cx)))
         }))
     }

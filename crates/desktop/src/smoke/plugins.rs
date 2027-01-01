@@ -148,3 +148,25 @@ pub(super) async fn run(
     }
     Ok(())
 }
+
+// Exercise the real disclosure, its arrow-key navigation and key release.
+fn more(
+    view: WindowHandle<Workspace>,
+    cx: &mut AsyncApp,
+    click: &impl Fn(&mut AsyncApp, usize) -> Result<()>,
+    down: usize,
+) -> Result<()> {
+    let primary = view.read_with(cx, |v, _| {
+        let library = &v.live.snapshot.as_ref().unwrap().plugins;
+        let card = v.installed.index.current(library).unwrap();
+        card.can_open() || !card.enabled
+    })?;
+    click(cx, 1 + usize::from(primary))?;
+    for key in std::iter::repeat_n("down", down).chain(["enter"]) {
+        gpui::AnyWindowHandle::from(view).update(cx, |_, w, cx| {
+            w.draw(cx).clear(cx);
+            super::press_key(w, cx, key);
+        })?;
+    }
+    Ok(())
+}

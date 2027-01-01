@@ -22,7 +22,7 @@ pub(super) async fn revoke(
     cx: &mut AsyncApp,
     click: &impl Fn(&mut AsyncApp, usize) -> Result<()>,
 ) -> Result<()> {
-    click(cx, 2)?;
+    more(view, cx, click, 5)?;
     ensure!(view.read_with(cx, |v, _| matches!(
         &v.plugins.confirm,
         Some(PluginAction::Revoke(key)) if key.id.as_str() == ID
@@ -83,7 +83,7 @@ pub(super) async fn run(
         click,
         key,
     )?;
-    click(cx, 2)?;
+    click(cx, 1)?;
     let selected = |cx: &AsyncApp| {
         view.read_with(cx, |v, _| {
             v.plugins
@@ -104,8 +104,8 @@ pub(super) async fn run(
     click(cx, 3)?;
     ready(view, cx, "save permissions and activate", running).await?;
 
-    // The headless plugin has a sync button before the access and disable actions.
-    click(cx, 3)?;
+    // Headless plugins have a menu but no Open action.
+    more(view, cx, click, 4)?;
     ensure!(view.read_with(cx, |v, _| matches!(
         &v.plugins.confirm,
         Some(PluginAction::Disable(key)) if key.id.as_str() == ID
@@ -114,7 +114,7 @@ pub(super) async fn run(
     key(cx, "escape")?;
     ensure!(view.read_with(cx, |v, _| v.plugins.confirm.is_none() && !v.plugins.busy())?);
     ready(view, cx, "cancel disable", running).await?;
-    click(cx, 3)?;
+    more(view, cx, click, 4)?;
     click(cx, 2)?;
     ready(view, cx, "disable but retain permission", |p| {
         p.find_by_id(ID).is_some_and(|card| {
@@ -124,7 +124,7 @@ pub(super) async fn run(
     .await?;
     home::step(view, Guide::Manage, "home-manage.png", cx, draw, click, key)?;
     draw(cx, "approved.png")?;
-    click(cx, 4)?;
+    click(cx, 1)?;
     ready(view, cx, "re-enable without another prompt", running).await?;
     draw(cx, "active.png")?;
     Ok(())

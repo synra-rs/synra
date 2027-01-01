@@ -20,6 +20,7 @@ impl Workspace {
     fn local_device_id(&self, snapshot: &Snapshot, cx: &mut Context<Self>) -> Div {
         let id = snapshot.local_id;
         let details = row()
+            .justify_between()
             .flex_wrap()
             .gap(px(10.))
             .child(current(cx).caption(id.to_string()));
@@ -106,13 +107,15 @@ impl Workspace {
             );
         }
         self.settings.scroll = scroll_for(window, "settings-scroll");
-        let heading = row()
-            .flex_wrap()
-            .gap(px(10.))
+        let profile = column()
+            .gap(px(4.))
             .child(title(ui, lang.text("本机设置", "This device")).text_size(px(18.)))
-            .child(ui.status(lang.text("当前资料", "Current profile"), Tone::Accent))
-            .child(div().flex_1())
-            .child(ui.caption(format!("Synra  {}", env!("CARGO_PKG_VERSION"))));
+            .child(ui.caption(format!(
+                "{} · Synra {}",
+                lang.text("当前资料", "Current profile"),
+                env!("CARGO_PKG_VERSION")
+            )));
+        let heading = row().flex_wrap().gap(px(6.));
         #[cfg(windows)]
         let heading = heading.when(
             self.controls.is_some() && self.settings.editor.is_none(),
@@ -121,7 +124,7 @@ impl Workspace {
                     ui.button(
                         "open-system",
                         lang.text("系统入口", "Windows integration"),
-                        ButtonStyle::Selected,
+                        ButtonStyle::Quiet,
                     )
                     .on_click(cx.listener(|this, _, w, cx| this.show_system(true, w, cx))),
                 )
@@ -154,6 +157,12 @@ impl Workspace {
                 .on_click(cx.listener(|this, _, w, cx| this.open_updates(w, cx))),
             )
         });
+        let heading = row()
+            .flex_wrap()
+            .gap(px(8.))
+            .justify_between()
+            .child(profile)
+            .child(heading);
         let follow = |id: &'static str, content| focus_row(&self.settings.scroll, id, content);
         let page = column()
             .gap(px(if compact { 10. } else { 20. }))

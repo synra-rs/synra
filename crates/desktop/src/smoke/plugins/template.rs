@@ -69,8 +69,8 @@ pub(super) async fn run(
             })
         })
         .await?;
-        // Revoke key, trust key, then open.
-        click(cx, 3)?;
+        // Open precedes publisher controls in the detail toolbar.
+        click(cx, 1)?;
         ready(view, cx, "open native template", |_| true).await?;
         let window = prepare_guest(cx).await?;
         check(window, cx, granted, 0)?;

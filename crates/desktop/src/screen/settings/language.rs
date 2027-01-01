@@ -53,20 +53,24 @@ impl Workspace {
                     )
                     .child(ui.caption(hint).truncate()),
             )
-            .children(choices.map(|(mode, label)| {
-                let active = mode == selected;
-                let style = if active {
-                    ButtonStyle::Selected
-                } else if locked || busy {
-                    ButtonStyle::Disabled
-                } else {
-                    ButtonStyle::Quiet
-                };
-                ui.button(format!("language-{mode:?}"), label, style)
-                    .aria_selected(active)
-                    .when(!locked && !busy && !active, |el| {
-                        el.on_click(cx.listener(move |this, _, _, cx| this.choose_locale(mode, cx)))
-                    })
-            }))
+            .child(
+                ui.choice_bar()
+                    .w(px(286.))
+                    .children(choices.map(|(mode, label)| {
+                        let active = mode == selected;
+                        ui.choice(
+                            format!("language-{mode:?}"),
+                            label,
+                            active,
+                            !locked && !busy,
+                        )
+                        .flex_1()
+                        .when(!locked && !busy && !active, |el| {
+                            el.on_click(
+                                cx.listener(move |this, _, _, cx| this.choose_locale(mode, cx)),
+                            )
+                        })
+                    })),
+            )
     }
 }

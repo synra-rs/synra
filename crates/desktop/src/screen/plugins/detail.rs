@@ -96,65 +96,35 @@ impl Workspace {
                     "plugin-signer",
                     self.signer_controls(signer, cx),
                 ))
-            })
-            .when_some(card.source.as_ref(), |el, source| {
-                el.child(path(
-                    ui,
-                    &crate::localized!(lang, "来源 · {source}", "Source · {source}"),
-                ))
-            })
-            .child(path(
-                ui,
-                &crate::localized!(
-                    lang,
-                    "安装位置 · {}",
-                    "Installed at · {}",
-                    card.directory.display()
-                ),
-            ));
+            });
         if let Some(name) = card.missing_view_component {
             body = body.child(ui.text(unavailable(lang, name)).text_color(rgb(ui.warn)));
         }
         if let Some(failure) = &card.failure {
             body = body.child(ui.text(failure.clone()).text_color(rgb(ui.danger)));
         }
-        if card.can_sync() && !self.plugins.busy() && self.plugins.confirm.is_none() {
-            if card.can_open() {
-                let key = card.key.clone();
-                body = body.child(focus_row(
-                    &self.plugins.scroll,
-                    "plugin-open-row",
-                    row().flex_none().child(
-                        ui.button(
-                            "open-plugin",
-                            lang.text("打开插件", "Open plugin"),
-                            ButtonStyle::Primary,
-                        )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                this.open_surface(key.clone(), window, cx);
-                            },
-                        )),
-                    ),
-                ));
+        body = body
+            .child(div().h(px(1.)).flex_none().bg(rgb(ui.line)))
+            .child(self.capabilities(card, cx));
+        if !editing {
+            let mut files = column()
+                .flex_none()
+                .gap(px(6.))
+                .p(px(12.))
+                .rounded(px(10.))
+                .bg(rgb(ui.raised));
+            if let Some(source) = &card.source {
+                files = files
+                    .child(ui.text(lang.text("来源", "Source")))
+                    .child(path(ui, source));
             }
-            let key = card.key.clone();
-            body = body.child(focus_row(
-                &self.plugins.scroll,
-                "plugin-sync-row",
-                row().flex_none().child(
-                    ui.button(
-                        "sync-plugin",
-                        lang.text("同步到设备", "Sync to device"),
-                        ButtonStyle::Quiet,
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.choose_sync(key.clone(), window, cx);
-                    })),
-                ),
-            ));
+            body = body.child(
+                files
+                    .child(ui.text(lang.text("安装位置", "Installed at")).mt(px(4.)))
+                    .child(path(ui, &card.directory.display().to_string())),
+            );
         }
-        body = body.child(self.capabilities(card, cx));
+        let deciding = editing || self.plugins.confirm.is_some();
         column()
             .flex_1()
             .min_h_0()
@@ -172,12 +142,17 @@ impl Workspace {
                     ))
                     .child(state(lang, ui, card)),
             )
+            .when(
+                !self.plugins.busy()
+                    && !deciding
+                    && self.palette.is_none()
+                    && self.live.incoming.is_none()
+                    && self.live.confirm.is_none(),
+                |panel| panel.child(self.plugin_actions(card, cx)),
+            )
             .child(body)
-            .when(!self.plugins.busy(), |el| {
+            .when(!self.plugins.busy() && deciding, |el| {
                 el.child(self.decisions(card, cx))
-                    .when(!editing && self.plugins.confirm.is_none(), |el| {
-                        el.child(audit::tools(card, self.live.recovery.plugins_paused(), cx))
-                    })
             })
     }
 }

@@ -95,7 +95,7 @@ pub(super) async fn launch(
     .await?;
     ensure!(view.read_with(cx, |v, _| v.home_model.favorite_count() == 0)?);
     key(cx, "ctrl-3")?;
-    click(cx, 6)?;
+    click(cx, 3)?;
     ready(view, cx, "pin enabled guest", |lib| {
         lib.installed.iter().any(|p| p.favorite && p.active)
     })
@@ -116,7 +116,7 @@ pub(super) async fn disable(
     click: &impl Fn(&mut AsyncApp, usize) -> Result<()>,
     key: &impl Fn(&mut AsyncApp, &'static str) -> Result<()>,
 ) -> Result<()> {
-    click(cx, 4)?;
+    more(view, cx, click, 4)?;
     ensure!(view.read_with(cx, |v, _| matches!(
         v.plugins.confirm,
         Some(synra_host::PluginAction::Disable(_))
@@ -124,7 +124,7 @@ pub(super) async fn disable(
     draw(cx, "disable-confirm.png")?;
     click(cx, 1)?;
     ensure!(view.read_with(cx, |v, _| v.plugins.confirm.is_none() && !v.plugins.busy())?);
-    click(cx, 4)?;
+    more(view, cx, click, 4)?;
     click(cx, 2)?;
     ready(view, cx, "disable pinned guest", |lib| {
         lib.installed.iter().any(|p| p.favorite && !p.enabled)
@@ -144,7 +144,7 @@ pub(super) async fn disable(
         Ok::<_, anyhow::Error>(p.key.clone())
     })??;
     let prompt = |cx: &mut AsyncApp| -> Result<()> {
-        click(cx, 1)?;
+        more(view, cx, click, 4)?;
         ensure!(view.read_with(cx, |v, _| matches!(
             &v.plugins.confirm,
             Some(PluginAction::Remove(key)) if key == &target

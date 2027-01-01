@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.synra.app.bindings.Home
@@ -32,7 +33,7 @@ internal fun Settings(home: Home, appearance: Appearance, changeTheme: (Appearan
         SynraPanel {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionTitle(R.drawable.ic_settings, "外观")
-                FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceBar {
                     Appearance.entries.forEach { choice ->
                         Choice(choice.label, choice == appearance) { changeTheme(choice) }
                     }
@@ -49,22 +50,33 @@ internal fun Settings(home: Home, appearance: Appearance, changeTheme: (Appearan
 }
 
 @Composable
-internal fun Choice(label: String, selected: Boolean, select: () -> Unit) {
+internal fun ChoiceBar(content: @Composable FlowRowScope.() -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    ) {
+        FlowRow(
+            Modifier.fillMaxWidth().selectableGroup().padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+internal fun FlowRowScope.Choice(label: String, selected: Boolean, select: () -> Unit) {
     val palette = MaterialTheme.colorScheme
-    FilterChip(
+    Surface(
         selected = selected,
         onClick = select,
-        label = { Text(label) },
+        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
         shape = MaterialTheme.shapes.small,
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = palette.surface,
-            labelColor = palette.onSurfaceVariant,
-            selectedContainerColor = palette.primaryContainer,
-            selectedLabelColor = palette.onPrimaryContainer,
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true, selected = selected, borderColor = palette.outlineVariant,
-            selectedBorderColor = palette.primary, selectedBorderWidth = 1.dp,
-        ),
-    )
+        color = if (selected) palette.surface else palette.surfaceVariant,
+        contentColor = if (selected) palette.primary else palette.onSurfaceVariant,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(label, Modifier.padding(horizontal = 5.dp), style = MaterialTheme.typography.labelLarge)
+        }
+    }
 }

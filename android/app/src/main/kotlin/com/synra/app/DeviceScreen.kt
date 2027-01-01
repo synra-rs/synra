@@ -77,7 +77,7 @@ internal fun Devices(
         if (!home.devicesUnavailable) {
             item(key = "search") {
                 SearchBox(query, "搜索名称、平台或设备 ID") { query = it }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChoiceBar {
                     DeviceGroup.entries.forEach { option ->
                         Choice(option.label, group == option) { group = option }
                     }

@@ -77,97 +77,7 @@ impl Workspace {
                     )));
             }
         }
-        let Some(snapshot) = self.live.snapshot.as_ref() else {
-            return actions;
-        };
-        let controls = snapshot.plugins.controls(card);
-        if controls.disable {
-            actions
-                .child(confirm(
-                    lang.text("撤销权限", "Revoke access"),
-                    Act::Revoke(key.clone()),
-                    cx,
-                ))
-                .child(request_change(
-                    "disable",
-                    lang.text("停用", "Disable"),
-                    ButtonStyle::Selected,
-                    Act::Disable(key.clone()),
-                    cx,
-                ))
-                .when(
-                    controls.reload && !self.live.recovery.plugins_paused(),
-                    |el| el.child(confirm(lang.text("重载", "Reload"), Act::Reload(key), cx)),
-                )
-        } else if controls.revoked || self.live.recovery.plugins_paused() {
-            actions
-                .child(confirm(
-                    lang.text("卸载", "Uninstall"),
-                    Act::Remove(key.clone()),
-                    cx,
-                ))
-                .when(card.approved, |el| {
-                    el.child(confirm(
-                        lang.text("撤销权限", "Revoke access"),
-                        Act::Revoke(key),
-                        cx,
-                    ))
-                })
-        } else {
-            let grants = card
-                .capabilities
-                .iter()
-                .filter(|cap| {
-                    cap.kind != synra_host::CapabilityKind::Unavailable
-                        && (!card.approved || cap.granted)
-                })
-                .map(|cap| cap.name.clone())
-                .collect::<std::collections::BTreeSet<_>>();
-            let target = key.clone();
-            actions
-                .child(confirm(
-                    lang.text("卸载", "Uninstall"),
-                    Act::Remove(key.clone()),
-                    cx,
-                ))
-                .when(card.approved, |el| {
-                    el.child(confirm(
-                        lang.text("撤销权限", "Revoke access"),
-                        Act::Revoke(key.clone()),
-                        cx,
-                    ))
-                })
-                .child(
-                    ui.button(
-                        "edit-grants",
-                        if card.approved {
-                            lang.text("调整授权", "Edit access")
-                        } else {
-                            lang.text("审核权限", "Review access")
-                        },
-                        if card.approved {
-                            ButtonStyle::Selected
-                        } else {
-                            ButtonStyle::Primary
-                        },
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.focus_page(window, cx);
-                        this.plugins.draft = Some((target.clone(), grants.clone()));
-                        this.plugins.error = None;
-                        cx.notify();
-                    })),
-                )
-                .when(controls.enable, |el| {
-                    el.child(command(
-                        "enable",
-                        lang.text("启用", "Enable"),
-                        ButtonStyle::Primary,
-                        Act::Enable(key),
-                        cx,
-                    ))
-                })
-        }
+        actions
     }
 }
 
@@ -191,18 +101,8 @@ pub(super) fn confirm(
     action: Act,
     cx: &mut Context<Workspace>,
 ) -> synra_ui::Button {
-    request_change(label, label, ButtonStyle::Quiet, action, cx)
-}
-
-fn request_change(
-    id: &'static str,
-    label: &'static str,
-    style: ButtonStyle,
-    action: Act,
-    cx: &mut Context<Workspace>,
-) -> synra_ui::Button {
-    let ui = current(cx);
-    ui.button(id, label, style)
+    current(cx)
+        .button(label, label, ButtonStyle::Quiet)
         .on_click(cx.listener(move |this, _, w, cx| {
             this.focus_page(w, cx);
             this.plugins.error = None;

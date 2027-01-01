@@ -16,7 +16,8 @@ abstract class AppUiFixture {
     private val ui get() = runner.uiAutomation
 
     private fun find(node: AccessibilityNodeInfo, label: String): AccessibilityNodeInfo? {
-        if (label.isEmpty() && node.isEditable || node.text?.toString() == label && label.isNotEmpty()) {
+        if (label.isEmpty() && node.isEditable || label.isNotEmpty() &&
+            (node.text?.toString() == label || node.contentDescription?.toString() == label)) {
             return node
         }
         repeat(node.childCount) { index ->

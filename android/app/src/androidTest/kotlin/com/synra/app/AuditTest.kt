@@ -26,6 +26,7 @@ class AuditTest : PluginUiFixture() {
     fun clearRequiresConfirmationAndRetentionTracksTheProfile() {
         withPlugin { host, key, activity ->
             runBlocking { recordCalls(host, key) }
+            click("更多操作 · ${host.library().installed.single().title}")
             click("额度与审计")
             node("运行额度")
             click("下一页")
@@ -50,6 +51,7 @@ class AuditTest : PluginUiFixture() {
     }
 
     private fun retention(host: MobileHost, key: ExtensionKey) {
+        click("插件库设置")
         click("审计保留期 · 14 天")
         input("7")
         node("保存将永久删除超过新保留期的审计记录。")
@@ -69,10 +71,12 @@ class AuditTest : PluginUiFixture() {
         click("取消")
         click("放弃修改")
         assertEquals(21u, host.library().auditDays)
+        click("插件库设置")
         click("审计保留期 · 21 天")
         input("7")
         node("保存将永久删除超过新保留期的审计记录。")
         click("保存")
+        click("插件库设置")
         node("审计保留期 · 7 天")
         assertEquals(7u, host.library().auditDays)
     }

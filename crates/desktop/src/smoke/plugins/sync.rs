@@ -17,7 +17,7 @@ pub(super) async fn run(
         Decision::Change(Change::Disabled),
         Decision::Send,
     ] {
-        click(cx, 1)?;
+        more(view, cx, &click, 0)?;
         ensure!(
             view.read_with(cx, |v, _| v.plugins.choosing.is_some())?,
             "open sync picker"

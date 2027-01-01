@@ -1,5 +1,8 @@
 //! Shared visual language. Plugin authors never receive these GPUI handles.
 mod button;
+mod favorite;
+mod menu;
+pub use menu::{ActionMenu, MenuEntry};
 mod input;
 pub mod metrics;
 pub mod overlay;

@@ -132,13 +132,17 @@ impl Workspace {
                 }
                 let target = key.clone();
                 let remove = lang.text("取消收藏", "Unpin");
-                actions = actions.child(
-                    ui.button(format!("unpin-{}", key.id), remove, ButtonStyle::Quiet)
-                        .aria_label(format!("{remove} · {} · {}", card.title, key.id))
+                actions =
+                    actions.child(
+                        ui.favorite(
+                            format!("unpin-{}", key.id),
+                            format!("{remove} · {} · {}", card.title, key.id),
+                            true,
+                        )
                         .on_click(cx.listener(move |this, _, w, cx| {
                             this.favorite_action(&target, true, w, cx)
                         })),
-                );
+                    );
             }
             actions = actions.child(div().flex_1()).child(
                 ui.button(

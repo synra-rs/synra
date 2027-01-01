@@ -9,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.synra.app.bindings.*
 
@@ -107,6 +106,9 @@ internal fun ColumnScope.PluginScreen(
             item {
                 PageHeader(Page.Plugins) {
                     SynraButton({ picker.launch(arrayOf("*/*")) }, enabled = ready) { Text("导入插件包") }
+                    LibrarySettings(catalog.auditDays, ready, model.publishers::open) {
+                        model.audit.edit(home.epoch, catalog.auditDays)
+                    }
                 }
             }
             if (home.packages.isNotEmpty()) {
@@ -120,18 +122,10 @@ internal fun ColumnScope.PluginScreen(
             if (catalog.installed.size > 1 || query.isNotEmpty() || status != null) {
                 item(key = "plugin-search") {
                     SearchBox(query, "搜索已安装插件") { query = it }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceBar {
                         Choice("全部", status == null) { status = null }
                         Choice("待授权", status == ExtensionStatus.PENDING) { status = ExtensionStatus.PENDING }
                         Choice("运行中", status == ExtensionStatus.RUNNING) { status = ExtensionStatus.RUNNING }
-                    }
-                }
-            }
-            item(key = "plugin-settings") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(model.publishers::open, enabled = ready) { Text("发布者密钥") }
-                    TextButton({ model.audit.edit(home.epoch, catalog.auditDays) }, enabled = ready) {
-                        Text(catalog.auditDays?.let { "审计保留期 · $it 天" } ?: "审计保留期 · 需要修复")
                     }
                 }
             }
@@ -184,36 +178,10 @@ private fun PluginCard(
     }
     SynraPanel {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(plugin.title, style = MaterialTheme.typography.titleLarge)
-            Text(plugin.key.id, style = MaterialTheme.typography.bodySmall)
-            Text("${plugin.version}  ·  $status", color = MaterialTheme.colorScheme.primary)
+            PluginIdentity(plugin, status)
             if (blocked) Text("签名密钥已吊销，无法启用。", color = MaterialTheme.colorScheme.error)
             plugin.missingComponent?.let { Text("本机不支持组件 $it，无法打开插件界面。") }
-            if (plugin.controls.open) {
-                SynraButton({ model.open(plugin) }, modifier = Modifier.fillMaxWidth(), enabled = ready) {
-                    Text("打开插件")
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SynraOutline({ permissions = true }, enabled = ready) { Text("权限") }
-                if (plugin.controls.disable) {
-                    SynraOutline({ model.change(plugin, ExtensionAction.Disable) }, enabled = ready) { Text("停用") }
-                } else if (plugin.controls.enable) {
-                    SynraButton({ model.change(plugin, ExtensionAction.Enable) }, enabled = ready) { Text("启用") }
-                }
-            }
-            if (plugin.controls.sync) {
-                SynraOutline({ picking = true }, enabled = ready) { Text("同步到其他设备") }
-            }
-            SynraOutline({ model.audit.open(plugin.key) }, enabled = ready) { Text("额度与审计") }
-            Row {
-                if (plugin.approved) {
-                    TextButton({ confirm = ExtensionAction.Revoke }, enabled = ready) { Text("撤销授权") }
-                }
-                if (plugin.controls.remove) {
-                    TextButton({ confirm = ExtensionAction.Remove }, enabled = ready) { Text("卸载") }
-                }
-            }
+            PluginActions(plugin, ready, model, { permissions = true }, { picking = true }) { confirm = it }
         }
     }
     if (picking) {
@@ -229,13 +197,19 @@ private fun PluginCard(
         }
     }
     confirm?.let { action ->
-        val verb = if (action == ExtensionAction.Revoke) "停用并撤销授权" else "卸载"
+        val verb = when (action) {
+            ExtensionAction.Disable -> "停用"
+            ExtensionAction.Revoke -> "停用并撤销授权"
+            else -> "卸载"
+        }
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text("确认$verb？") },
             text = {
                 Text(if (action == ExtensionAction.Remove) {
                     "${plugin.key.id}\n插件文件、权限和本地数据将删除。宿主审计记录按保留期清理。"
+                } else if (action == ExtensionAction.Disable) {
+                    "${plugin.key.id}\n停止运行并保留权限和本地数据。"
                 } else plugin.key.id)
             },
             confirmButton = {

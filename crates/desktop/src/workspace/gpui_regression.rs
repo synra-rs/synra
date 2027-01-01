@@ -6,6 +6,7 @@ mod accessibility;
 mod actions;
 mod button;
 mod controls;
+mod menu;
 
 use super::*;
 use gpui::TestAppContext;

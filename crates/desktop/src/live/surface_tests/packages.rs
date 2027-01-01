@@ -198,10 +198,10 @@ fn one_install_decision_also_works_without_grants_and_failed_start_can_be_retrie
     command(&s, cx, Revoke(first.key));
     publish(&s, cx, |p| p.find_by_id(ID).is_some_and(|c| !c.approved));
     // Reauthorizing may be cancelled. Saving should also start the plugin.
-    press_detail(&s, cx, 2);
+    press_detail(&s, cx, 1);
     escape(&s, cx);
     assert!(!card(&s, cx).approved);
-    press_detail(&s, cx, 2);
+    press_detail(&s, cx, 1);
     press_detail(&s, cx, 2);
     publish(&s, cx, |p| p.find_by_id(ID).is_some_and(|c| c.active));
     command(&s, cx, Disable(card(&s, cx).key));
@@ -209,7 +209,7 @@ fn one_install_decision_also_works_without_grants_and_failed_start_can_be_retrie
     let artifact = card(&s, cx).directory.join("plugin.wasm");
     let bytes = std::fs::read(&artifact).unwrap();
     std::fs::write(&artifact, b"corrupt fixture").unwrap();
-    press_detail(&s, cx, 4);
+    press_detail(&s, cx, 1);
     publish(&s, cx, |p| {
         p.find_by_id(ID).is_some_and(|c| c.failure.is_some())
     });
@@ -217,7 +217,7 @@ fn one_install_decision_also_works_without_grants_and_failed_start_can_be_retrie
     assert!(!failed.enabled && !failed.active && failed.approved);
 
     std::fs::write(&artifact, bytes).unwrap();
-    press_detail(&s, cx, 4);
+    press_detail(&s, cx, 1);
     publish(&s, cx, |p| {
         p.find_by_id(ID)
             .is_some_and(|c| c.active && c.failure.is_none())
@@ -238,14 +238,31 @@ fn one_install_decision_also_works_without_grants_and_failed_start_can_be_retrie
             .unwrap()
             .active
     );
-    press_detail(&s, cx, 3);
+    request_disable(&s, cx);
     escape(&s, cx);
     assert_eq!(card(&s, cx).key, active.key);
-    press_detail(&s, cx, 3);
+    request_disable(&s, cx);
     press_detail(&s, cx, 2);
     publish(&s, cx, |p| {
         p.find_by_id(ID)
             .is_some_and(|c| c.approved && !c.enabled && !c.active)
     });
     s.close(cx);
+}
+
+fn request_disable(s: &Session, cx: &mut TestAppContext) {
+    press_detail(s, cx, 1);
+    let mut visual = VisualTestContext::from_window(s.window.into(), cx);
+    for key in ["down", "down", "down", "down", "enter"] {
+        visual.update(|w, cx| {
+            w.draw(cx).clear(cx);
+            crate::smoke::press_key(w, cx, key);
+        });
+    }
+    cx.run_until_parked();
+    s.window
+        .read_with(cx, |v, _| {
+            assert!(matches!(v.plugins.confirm, Some(Disable(_))))
+        })
+        .unwrap();
 }

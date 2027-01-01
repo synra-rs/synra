@@ -19,52 +19,6 @@ fn action(
         }))
 }
 
-pub(super) fn tools(card: &PluginCard, paused: bool, cx: &mut Context<Workspace>) -> Div {
-    let lang = crate::language::language(cx);
-    row()
-        .flex_wrap()
-        .gap(px(8.))
-        .when(card.has_view && !paused, |el| {
-            el.child(command(
-                "favorite-plugin",
-                if card.favorite {
-                    lang.text("取消首页收藏", "Remove from favorites")
-                } else {
-                    lang.text("收藏到首页", "Add to favorites")
-                },
-                if card.favorite {
-                    ButtonStyle::Selected
-                } else {
-                    ButtonStyle::Quiet
-                },
-                Act::Favorite(card.key.clone(), !card.favorite),
-                cx,
-            ))
-        })
-        .child(action(
-            "plugin-activity",
-            lang.text("额度与审计", "Limits & audit"),
-            ButtonStyle::Selected,
-            card,
-            AuditAction::Open,
-            cx,
-        ))
-        .when(!paused, |el| {
-            let key = card.key.clone();
-            el.child(
-                current(cx)
-                    .button(
-                        "plugin-updates",
-                        lang.text("插件更新", "Updates"),
-                        ButtonStyle::Quiet,
-                    )
-                    .on_click(
-                        cx.listener(move |this, _, w, cx| this.installed_updates(&key, w, cx)),
-                    ),
-            )
-        })
-}
-
 pub(super) fn report(
     panel: &Inspection,
     card: &PluginCard,

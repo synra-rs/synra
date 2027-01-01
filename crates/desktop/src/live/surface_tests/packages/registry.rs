@@ -113,7 +113,7 @@ fn rejected_body_and_cancelled_review_allow_a_fresh_signed_install(cx: &mut Test
     publish(&s, cx, |p| {
         p.find_by_id(ID).is_some_and(|c| c.approved && !c.enabled)
     });
-    press_detail(&s, cx, 6);
+    press_detail(&s, cx, 1);
     publish(&s, cx, |p| p.find_by_id(ID).is_some_and(|c| c.active));
     assert_eq!(card(&s, cx).signer.unwrap().decision, KeyDecision::Seen);
     s.close(cx);

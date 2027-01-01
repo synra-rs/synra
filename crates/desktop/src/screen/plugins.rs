@@ -1,4 +1,5 @@
 //! Trusted package management, separate from any guest-rendered view.
+mod actions;
 mod audit;
 mod decisions;
 pub(super) use decisions::{cancel, publisher_message};

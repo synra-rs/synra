@@ -14,6 +14,7 @@ class PublisherTest : PluginUiFixture() {
     fun changesRequireCurrentConfirmationAndOutliveThePlugin() {
         withPlugin { host, key, activity ->
             val fingerprint = host.library().installed.single().fingerprint!!
+            click("插件库设置")
             click("发布者密钥")
             node("尚未决定")
             node("签名指纹  $fingerprint")
@@ -43,6 +44,7 @@ class PublisherTest : PluginUiFixture() {
             assertFalse(stopped.enabled || stopped.active)
             click("返回插件")
             node("签名密钥已吊销，无法启用。")
+            click("插件库设置")
             click("发布者密钥")
             node("已吊销")
             host.manage(stopped.key, ExtensionAction.Remove)

@@ -37,7 +37,7 @@ pub(super) async fn run(
         v.plugin_command(PluginAction::Sources(baseline.clone(), sources.clone()), cx)
     })?;
     ready(view, cx, "temporary registry", |p| p.sources == sources).await?;
-    click(cx, 8)?;
+    more(view, cx, click, 2)?;
     ensure!(view.read_with(cx, |v, _| {
         v.page == Page::Settings
             && v.settings.updates.as_ref().and_then(|u| u.target()) == Some(&target)

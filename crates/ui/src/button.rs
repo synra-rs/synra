@@ -6,7 +6,7 @@ use gpui::{
     StyleRefinement, Window, div, prelude::*, px, rgb,
 };
 
-type Activation = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+pub(super) type Activation = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 #[derive(IntoElement)]
 pub struct Button {
@@ -67,6 +67,40 @@ impl Palette {
         button
     }
 
+    pub fn choice_bar(&self) -> Div {
+        row()
+            .flex_none()
+            .p(px(3.))
+            .gap(px(2.))
+            .rounded(px(11.))
+            .bg(rgb(self.raised))
+    }
+
+    pub fn choice(
+        &self,
+        id: impl Into<ElementId>,
+        label: &'static str,
+        selected: bool,
+        enabled: bool,
+    ) -> Button {
+        let style = if !enabled {
+            ButtonStyle::Disabled
+        } else if selected {
+            ButtonStyle::Selected
+        } else {
+            ButtonStyle::Quiet
+        };
+        let fill = if selected { self.surface } else { self.raised };
+        self.button(id, label, style)
+            .h(px(32.))
+            .px(px(8.))
+            .text_size(px(13.))
+            .bg(rgb(fill))
+            .border_color(rgb(fill))
+            .text_color(rgb(if selected { self.lilac } else { self.muted }))
+            .aria_selected(selected)
+    }
+
     /// A whole row or device summary may be an action. Its label and focus
     /// semantics are the same as a text button.
     pub fn row_button(
@@ -94,6 +128,11 @@ impl Palette {
 }
 
 impl Button {
+    pub fn aria_expanded(mut self, expanded: bool) -> Self {
+        self.body = self.body.aria_expanded(expanded);
+        self
+    }
+
     fn new(content: Div, id: impl Into<ElementId>, label: SharedString, disabled: bool) -> Self {
         Self {
             body: content.id(id).role(Role::Button).aria_label(label),

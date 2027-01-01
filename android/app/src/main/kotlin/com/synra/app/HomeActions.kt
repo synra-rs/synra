@@ -74,19 +74,16 @@ internal fun HomeActions(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             val pinned = plugin.homePosition != null
                             if (pinned && visible > 1) {
-                                TextButton(
+                                IconButton(
                                     { change(plugin, ExtensionAction.MoveFavorite(true)) },
                                     enabled = ready && index > 0,
-                                ) { Text("上移") }
-                                TextButton(
+                                ) { Icon(painterResource(R.drawable.ic_up), "上移 · $title") }
+                                IconButton(
                                     { change(plugin, ExtensionAction.MoveFavorite(false)) },
                                     enabled = ready && index + 1 < visible,
-                                ) { Text("下移") }
+                                ) { Icon(painterResource(R.drawable.ic_down), "下移 · $title") }
                             }
-                            TextButton(
-                                { change(plugin, ExtensionAction.Favorite(!pinned)) },
-                                enabled = ready,
-                            ) { Text(if (pinned) "隐藏" else "添加") }
+                            FavoriteButton(plugin, ready) { change(plugin, it) }
                         }
                     }
                 }

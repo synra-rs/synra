@@ -22,15 +22,13 @@ impl Workspace {
             ),
             (Filter::Blocked, lang.text("已屏蔽", "Blocked")),
         ];
-        row().flex_wrap().gap(px(4.)).children(
+        ui.choice_bar().flex_wrap().children(
             filters
                 .into_iter()
                 .filter(|(filter, _)| live || *filter != Filter::Nearby)
                 .map(|(filter, label)| {
-                    ui.button(label, label, option(self.devices.filter == filter))
-                        .px(px(8.))
-                        .text_size(px(13.))
-                        .h(px(32.))
+                    ui.choice(label, label, self.devices.filter == filter, true)
+                        .flex_grow(1.)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.devices.set_filter(filter);
                             this.show_selection();
