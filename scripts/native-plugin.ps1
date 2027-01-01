@@ -120,11 +120,5 @@ try {
     }
 } finally {
     Pop-Location
-    foreach ($var in $saved.Keys) {
-        if ($null -eq $saved[$var]) {
-            Remove-Item -LiteralPath "Env:$var" -ErrorAction SilentlyContinue
-        } else {
-            [Environment]::SetEnvironmentVariable($var, $saved[$var])
-        }
-    }
+    & "$PSScriptRoot/restore-build-environment.ps1" -Saved $saved
 }

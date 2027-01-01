@@ -51,7 +51,5 @@ try {
     }
 } finally {
     Pop-Location
-    foreach ($name in $saved.Keys) {
-        [Environment]::SetEnvironmentVariable($name, $saved[$name])
-    }
+    & "$PSScriptRoot/restore-build-environment.ps1" -Saved $saved
 }
