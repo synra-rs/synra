@@ -187,3 +187,51 @@ fn forget_rechecks_the_confirmed_row_and_pending_pairings() {
             .any(|d| d.group == crate::DeviceGroup::Paired)
     );
 }
+
+#[test]
+fn history_removal_is_local_and_rediscovery_requires_fresh_confirmation() {
+    use crate::DeviceGroup::{History, Nearby};
+    let root = tempfile::tempdir().unwrap();
+    let start = |name| MobileHost::start(root.path().join(name), Network::Loopback).unwrap();
+    let phone = start("phone");
+    let peer = start("peer");
+    let id = peer.snapshot().local_id;
+    let discover = |host: &MobileHost| {
+        host.host.discover_local(&peer.host).unwrap();
+        until(&host.subscribe(), |s| {
+            s.devices.iter().any(|d| d.id == id && d.group == Nearby)
+        });
+    };
+    discover(&phone);
+    phone.shutdown().unwrap();
+    let phone = start("phone");
+    let snapshot = phone.snapshot();
+    let row = snapshot.devices.into_iter().find(|d| d.id == id).unwrap();
+    assert!(row.group == History);
+    discover(&phone);
+    assert!(phone.remove_relationship(snapshot.epoch, row).is_err());
+    phone.shutdown().unwrap();
+
+    let phone = start("phone");
+    let snapshot = phone.snapshot();
+    let row = || {
+        phone
+            .snapshot()
+            .devices
+            .into_iter()
+            .find(|d| d.id == id)
+            .unwrap()
+    };
+    let remove = |row| phone.remove_relationship(snapshot.epoch.clone(), row);
+    let replay = row();
+    let mut stale = row();
+    stale.name.push_str(" changed");
+    assert!(remove(stale).is_err());
+    remove(row()).unwrap();
+    until(&phone.subscribe(), |s| s.devices.iter().all(|d| d.id != id));
+    assert!(remove(replay).is_err());
+    phone.shutdown().unwrap();
+    let phone = start("phone");
+    assert!(phone.snapshot().devices.iter().all(|d| d.id != id));
+    discover(&phone);
+}

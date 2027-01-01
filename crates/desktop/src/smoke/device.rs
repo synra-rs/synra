@@ -63,7 +63,7 @@ fn review(
             .as_ref()
             .context("device confirmation missing")?;
         ensure!(
-            dialog.cancel.is_focused(w) && dialog.decision.change == change,
+            dialog.cancel.is_focused(w) && dialog.decision.change() == Some(change),
             "unsafe initial focus"
         );
         Ok(dialog.decision.token)

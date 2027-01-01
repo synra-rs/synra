@@ -4,18 +4,13 @@ use synra_protocol::session::PlatformKind;
 use synra_store::{Paired, sqlite::now_ms};
 
 use super::{Event, Host, Running, network::platform};
-use crate::{DeviceCard, DeviceId, RequestId};
+use crate::{DeviceId, RequestId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeviceChange {
     Forget,
     Unblock,
-}
-
-impl DeviceChange {
-    pub fn for_card(card: &DeviceCard) -> Option<Self> {
-        crate::directory::Group::of(card, false).change()
-    }
+    RemoveHistory,
 }
 
 /// A response always names the exact local request displayed to the user.
@@ -97,6 +92,39 @@ impl Host {
         Ok(())
     }
 
+    pub fn clear_seen_history(&self, history: &crate::directory::SeenHistory) -> Result<()> {
+        let live = self.running.lock();
+        let state = &live.as_ref().context("宿主已停止")?.state;
+        ensure!(!state.stop.is_cancelled(), "宿主正在停止");
+        ensure!(
+            history.matches(&self.snapshot()),
+            "曾见记录已变化，请重新确认"
+        );
+        let rows: Vec<_> = history
+            .rows
+            .iter()
+            .map(|(id, name)| (id.to_string(), name.as_str()))
+            .collect();
+        // Serialize with discovery until the checked batch has committed.
+        let kernel = state.kernel.lock();
+        ensure!(kernel.pairing().pending().is_none(), "请先处理配对请求");
+        let now = now_ms();
+        ensure!(
+            history
+                .rows
+                .iter()
+                .all(|(id, _)| kernel.recent_address(*id, now).is_none()),
+            "设备已重新出现在附近，请重新确认"
+        );
+        ensure!(
+            state.db.lock().forget_seen_devices(&rows)?,
+            "曾见记录已变化，请重新确认"
+        );
+        drop(kernel);
+        state.report(Event::HistoryRemoved);
+        Ok(())
+    }
+
     /// Recheck the confirmed label and relationship against the stored row.
     /// The card on screen may lag a discovery update or a pairing prompt.
     pub fn remove_relationship(
@@ -108,8 +136,25 @@ impl Host {
         let live = self.running.lock();
         let state = &live.as_ref().context("宿主已停止")?.state;
         ensure!(!state.stop.is_cancelled(), "宿主正在停止");
-        let desk = state.kernel.lock().pairing();
-        ensure!(desk.pending().is_none(), "请先处理配对请求");
+        let kernel = state.kernel.lock();
+        ensure!(kernel.pairing().pending().is_none(), "请先处理配对请求");
+        if change == DeviceChange::RemoveHistory {
+            ensure!(
+                kernel.recent_address(peer, now_ms()).is_none(),
+                "设备已重新出现在附近"
+            );
+            ensure!(
+                state
+                    .db
+                    .lock()
+                    .forget_seen_device(&peer.to_string(), name)?,
+                "设备记录已变化，请重新确认"
+            );
+            drop(kernel);
+            state.report(Event::HistoryRemoved);
+            return Ok(());
+        }
+        drop(kernel);
         let db = state.db.lock();
         let id = peer.to_string();
         let blocked = change == DeviceChange::Unblock;

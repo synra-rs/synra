@@ -19,7 +19,7 @@ fn slow_readers_receive_one_signal_and_can_detect_eviction() {
     assert!(journal.after(last).is_empty());
     drop(b);
     journal.record(Event::Listener);
-    assert_eq!(journal.0.lock().subscribers.len(), 1);
+    assert_eq!(journal.subscriber_count(), 1);
     assert_eq!(journal.after(last)[0].event.describe().level, Level::Error);
     assert!(a.try_recv().is_ok());
 }

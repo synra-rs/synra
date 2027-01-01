@@ -8,6 +8,7 @@ use std::time::Duration;
 
 pub struct MenuEntry {
     label: &'static str,
+    enabled: bool,
     danger: bool,
     separator: bool,
     run: super::button::Activation,
@@ -20,6 +21,7 @@ impl MenuEntry {
     ) -> Self {
         Self {
             label,
+            enabled: true,
             run: Box::new(run),
             danger: false,
             separator: false,
@@ -28,6 +30,11 @@ impl MenuEntry {
 
     pub fn destructive(mut self) -> Self {
         self.danger = true;
+        self
+    }
+
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
         self
     }
     pub fn separated(mut self) -> Self {
@@ -269,14 +276,16 @@ fn panel(entries: Vec<MenuEntry>, menu: &Entity<State>, cx: &App) -> Div {
         }
         let label = ui
             .text(entry.label)
-            .when(entry.danger, |text| text.text_color(rgb(ui.danger)));
+            .when(entry.enabled && entry.danger, |text| {
+                text.text_color(rgb(ui.danger))
+            });
         let state = menu.clone();
         let item = ui
             .row_button(
                 ("entry", index),
                 entry.label,
                 row().px_3().h(px(36.)).child(label),
-                true,
+                entry.enabled,
             )
             .track_focus(&state.read(cx).items[index])
             .tab_stop(false)

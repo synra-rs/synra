@@ -1,4 +1,5 @@
-use gpui::{Role, uniform_list};
+use gpui::{ClickEvent, Role, uniform_list};
+use synra_ui::{ActionMenu, MenuEntry};
 
 use super::*;
 use crate::model::Filter;
@@ -57,6 +58,11 @@ impl Workspace {
                 this.copied = None;
                 this.list_focus.focus(w, cx);
                 cx.notify();
+            }))
+            .on_aux_click(cx.listener(move |this, event: &ClickEvent, w, cx| {
+                if event.is_middle_click() {
+                    this.review_history_row(id, w, cx);
+                }
             }))
             .child(art::thumbnail(ui, &device.platform))
             .child(
@@ -138,6 +144,25 @@ impl Workspace {
             }))
     }
 
+    fn device_menu(&self, cx: &mut Context<Self>) -> ActionMenu {
+        let lang = crate::language::language(cx);
+        let enabled = !self.command_pending()
+            && self.live.snapshot.as_ref().is_some_and(|s| {
+                !s.devices_unavailable() && s.pairing.is_none() && s.seen_devices().next().is_some()
+            });
+        let clear = MenuEntry::new(
+            lang.text("清空失效", "Clear history"),
+            cx.listener(|this, _, window, cx| this.review_history(window, cx)),
+        )
+        .destructive()
+        .enabled(enabled);
+        ActionMenu::new(
+            "device-actions".into(),
+            lang.text("更多设备操作", "More device actions"),
+            vec![clear],
+        )
+    }
+
     pub(super) fn browser(&self, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
@@ -181,7 +206,10 @@ impl Workspace {
                                 )
                             }))
                             .child(div().flex_1())
-                            .child(self.refresh_button(cx)),
+                            .child(self.refresh_button(cx))
+                            .when(self.live.snapshot.is_some(), |bar| {
+                                bar.child(self.device_menu(cx))
+                            }),
                     )
                     .child(self.field.clone())
                     .child(self.filters(cx)),
@@ -218,6 +246,7 @@ impl Workspace {
         content.child(
             div()
                 .id("devices-list")
+                .debug_selector(|| "devices-list".into())
                 .role(Role::ListBox)
                 .aria_label(lang.text("设备列表", "Device list"))
                 .track_focus(&self.list_focus)

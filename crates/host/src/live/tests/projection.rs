@@ -13,6 +13,47 @@ fn phone() -> Paired {
 }
 
 #[test]
+fn clear_history_rechecks_the_reviewed_set_and_keeps_live_relationships() -> Result<()> {
+    use crate::directory::SeenHistory;
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "sender"))?;
+    let peer = Host::start(profile(&dir, "receiver"))?;
+    discover(&host, &peer)?;
+    let db = SynraDb::open(&profile(&dir, "sender").directory.join(DB_FILE_NAME))?;
+    let [paired, blocked, first, second] = [phone(), phone(), phone(), phone()];
+    for row in [&paired, &blocked, &first, &second] {
+        db.record_seen_device(&synra_store::Seen {
+            device_id: row.device_id.clone(),
+            display_name: row.display_name.clone(),
+            platform: row.platform.clone(),
+            source: "broadcast".into(),
+            seen_at_ms: 100,
+        })?;
+    }
+    db.pair_device(&paired)?;
+    host.retry_devices()?;
+    let before = wait(&host, |s| s.devices.len() == 5 && s.paired_count == 1);
+    let stale = SeenHistory::capture(&before).unwrap();
+    assert_eq!(stale.count(), 3);
+    db.block_device(&blocked)?;
+    host.retry_devices()?;
+    let updated = wait(&host, |s| s.devices.iter().any(|d| d.blocked));
+    assert!(host.clear_seen_history(&stale).is_err());
+    assert_eq!(db.seen_devices()?.len(), 5);
+    let history = SeenHistory::capture(&updated).unwrap();
+    assert_eq!(history.count(), 2);
+    host.clear_seen_history(&history)?;
+    let after = wait(&host, |s| s.devices.len() == 3);
+    assert!(SeenHistory::capture(&after).is_none());
+    assert!(after.nearby.contains(&peer.snapshot().local_id));
+    assert!(db.seen_device(&paired.device_id)?.is_some());
+    assert!(db.seen_device(&blocked.device_id)?.is_some());
+    assert!(db.seen_device(&first.device_id)?.is_none());
+    assert!(db.seen_device(&second.device_id)?.is_none());
+    Ok(())
+}
+
+#[test]
 fn failed_device_reads_are_distinct_from_empty_results_and_retry_without_a_scan() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let config = profile(&dir, "retry");

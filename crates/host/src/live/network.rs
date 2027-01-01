@@ -51,7 +51,14 @@ pub(super) fn discover(state: Arc<State>) {
                     .is_some();
                 if let Some(to_store) = sightings.observe(row, online) {
                     changed = true;
-                    if state.db.lock().record_seen_device(&to_store).is_err() {
+                    // Only a live announcement can create history. A delayed
+                    // departure or shutdown flush must not undo removal.
+                    let result = if online {
+                        state.db.lock().record_seen_device(&to_store)
+                    } else {
+                        state.db.lock().flush_seen_device(&to_store)
+                    };
+                    if result.is_err() {
                         sightings.retry(&to_store);
                         state.report(Event::DiscoveryStore);
                     }
@@ -64,7 +71,7 @@ pub(super) fn discover(state: Arc<State>) {
     );
     let _ = state.discovery.lock().goodbye(now_ms());
     for row in sightings.pending() {
-        if state.db.lock().record_seen_device(&row).is_err() {
+        if state.db.lock().flush_seen_device(&row).is_err() {
             state.report(Event::DiscoveryStore);
         }
     }

@@ -63,6 +63,7 @@ impl Workspace {
         if let Some(change) = group.change() {
             let label = match change {
                 Change::Unblock => lang.text("解除屏蔽", "Unblock"),
+                Change::RemoveHistory => lang.text("移除记录", "Remove from history"),
                 Change::Forget => lang.text("解除配对", "Unpair"),
             };
             return Some(

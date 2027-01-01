@@ -70,6 +70,10 @@ impl Event {
             Self::Cancelled => ("Pairing canceled", "This device withdrew the request."),
             Self::Blocked => ("Device blocked", "Unblock it from the device list."),
             Self::Unblocked => ("Device unblocked", "Pair again to communicate."),
+            Self::HistoryRemoved => (
+                "Device history removed",
+                "Devices can appear nearby again if rediscovered.",
+            ),
             Self::Forgotten => (
                 "Device unpaired",
                 "Transfers and controls for this device have stopped.",

@@ -28,7 +28,8 @@ impl Group {
         match self {
             Self::Blocked => Some(DeviceChange::Unblock),
             Self::Paired => Some(DeviceChange::Forget),
-            _ => None,
+            Self::Seen => Some(DeviceChange::RemoveHistory),
+            Self::Nearby | Self::All => None,
         }
     }
 }
@@ -36,6 +37,45 @@ impl Group {
 impl Snapshot {
     pub fn device_group(&self, card: &DeviceCard) -> Group {
         Group::of(card, self.nearby.contains(&card.device_id))
+    }
+
+    pub fn seen_devices(&self) -> impl Iterator<Item = &DeviceCard> {
+        self.devices
+            .iter()
+            .filter(|card| self.device_group(card) == Group::Seen)
+    }
+}
+
+/// The full unfiltered history the user reviewed, bound to this host session.
+#[derive(Clone)]
+pub struct SeenHistory {
+    epoch: crate::RequestId,
+    pub(crate) rows: Vec<(DeviceId, String)>,
+}
+
+impl SeenHistory {
+    pub fn capture(snapshot: &Snapshot) -> Option<Self> {
+        let rows: Vec<_> = snapshot
+            .seen_devices()
+            .map(|card| (card.device_id, card.display_name.clone()))
+            .collect();
+        (!snapshot.devices_unavailable() && !rows.is_empty()).then_some(Self {
+            epoch: snapshot.epoch,
+            rows,
+        })
+    }
+
+    pub fn count(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn matches(&self, snapshot: &Snapshot) -> bool {
+        self.epoch == snapshot.epoch
+            && !snapshot.devices_unavailable()
+            && snapshot
+                .seen_devices()
+                .map(|card| (card.device_id, &card.display_name))
+                .eq(self.rows.iter().map(|(id, name)| (*id, name)))
     }
 }
 
@@ -96,7 +136,12 @@ mod tests {
             last_seen_ms: 0,
         };
         assert_eq!(Group::of(&card, false), Group::Seen);
+        assert_eq!(
+            Group::of(&card, false).change(),
+            Some(DeviceChange::RemoveHistory)
+        );
         assert_eq!(Group::of(&card, true), Group::Nearby);
+        assert_eq!(Group::of(&card, true).change(), None);
         card.paired = true;
         assert_eq!(Group::of(&card, true).change(), Some(DeviceChange::Forget));
         card.blocked = true;

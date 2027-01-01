@@ -38,6 +38,38 @@ class DeviceTest : AppUiFixture() {
     }
 
     @Test(timeout = 90000)
+    fun removingHistoryRequiresConfirmationAndStopsWhenRediscovered() = withHost {
+        val history = Device("04", "旧电脑", "desktop", false, DeviceGroup.HISTORY, false)
+        val row = mutableStateOf(history)
+        val removed = mutableStateOf<Device?>(null)
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            activity.onActivity { owner ->
+                owner.setContent {
+                    if (removed.value == null) {
+                        DeviceRow(row.value, true, pair = { error("unexpected pair") }) { removed.value = it }
+                    } else Text("已移除记录")
+                }
+            }
+            fun review() {
+                click("旧电脑")
+                click("移除记录")
+                node("确认移除记录？")
+            }
+            review()
+            click("取消")
+            review()
+            activity.onActivity { row.value = history.copy(group = DeviceGroup.NEARBY, nearby = true) }
+            node("配对")
+            assertNull(removed.value)
+            activity.onActivity { row.value = history }
+            review()
+            click("移除记录")
+            node("已移除记录")
+            assertEquals(history, removed.value)
+        }
+    }
+
+    @Test(timeout = 90000)
     fun aChangedDeviceNeedsFreshConfirmation() = withHost {
         val original = Device("01", "办公室", "desktop", false, DeviceGroup.PAIRED, false)
         val row = mutableStateOf(original)

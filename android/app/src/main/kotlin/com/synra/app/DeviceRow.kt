@@ -23,6 +23,7 @@ fun DeviceRow(device: Device, enabled: Boolean, pair: () -> Unit, remove: (Devic
         DeviceGroup.BLOCKED -> "解除屏蔽"
         DeviceGroup.PAIRED -> "解除配对"
         DeviceGroup.NEARBY -> "配对"
+        DeviceGroup.HISTORY -> "移除记录"
         else -> null
     }
     val status = when {
@@ -81,9 +82,11 @@ fun DeviceRow(device: Device, enabled: Boolean, pair: () -> Unit, remove: (Devic
             onDismissRequest = { confirm = false },
             title = { Text("确认$label？") },
             text = {
-                val effect = if (group == DeviceGroup.PAIRED) {
-                    "这会中断相关传输。对端仍保留配对记录。"
-                } else "解除屏蔽后可再次收到配对请求。"
+                val effect = when (group) {
+                    DeviceGroup.PAIRED -> "这会中断相关传输。对端仍保留配对记录。"
+                    DeviceGroup.HISTORY -> "仅移除本机上的这条发现记录。再次发现该设备时，它会重新出现在附近。"
+                    else -> "解除屏蔽后可再次收到配对请求。"
+                }
                 Text("${device.name}\n${device.id}\n\n$effect")
             },
             dismissButton = { TextButton({ confirm = false }) { Text("取消") } },
