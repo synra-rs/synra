@@ -105,6 +105,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             removeRelationship(epoch, device)
         }
 
+    fun clearHistory(epoch: String, reviewed: List<Device>) =
+        command(epoch, "未能清空曾见记录，请核对设备列表后重试") {
+            clearSeenHistory(epoch, reviewed)
+        }
+
     fun retryDevices(epoch: String) =
         command(epoch, "设备资料读取失败，请稍后重试") { this.retryDevices(epoch) }
 

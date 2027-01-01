@@ -235,3 +235,58 @@ fn history_removal_is_local_and_rediscovery_requires_fresh_confirmation() {
     assert!(phone.snapshot().devices.iter().all(|d| d.id != id));
     discover(&phone);
 }
+
+#[test]
+fn clear_history_rejects_partial_or_stale_lists_and_keeps_nearby_peers() {
+    use crate::DeviceGroup::{History, Nearby};
+    let root = tempfile::tempdir().unwrap();
+    let start = |name| MobileHost::start(root.path().join(name), Network::Loopback).unwrap();
+    let phone = start("phone");
+    let first = start("first");
+    let second = start("second");
+    let third = start("third");
+    for peer in [&first, &second, &third] {
+        phone.host.discover_local(&peer.host).unwrap();
+    }
+    until(&phone.subscribe(), |s| s.devices.len() == 3);
+    phone.shutdown().unwrap();
+
+    let phone = start("phone");
+    let reviewed = phone.snapshot();
+    assert_eq!(reviewed.devices.len(), 3);
+    assert!(reviewed.devices.iter().all(|d| d.group == History));
+    let clear = |rows| phone.clear_seen_history(reviewed.epoch.clone(), rows);
+    let mut partial = phone.snapshot().devices;
+    partial.pop();
+    assert!(clear(partial).is_err());
+    let mut renamed = phone.snapshot().devices;
+    renamed[0].name.push('!');
+    assert!(clear(renamed).is_err());
+    assert!(
+        phone
+            .clear_seen_history(first.snapshot().epoch, phone.snapshot().devices)
+            .is_err()
+    );
+    phone.host.discover_local(&first.host).unwrap();
+    let latest = until(&phone.subscribe(), |s| {
+        s.devices.iter().any(|d| d.group == Nearby)
+    });
+    assert!(clear(reviewed.devices).is_err());
+    let rows = latest
+        .devices
+        .into_iter()
+        .filter(|d| d.group == History)
+        .collect();
+    clear(rows).unwrap();
+    let after = until(&phone.subscribe(), |s| s.devices.len() == 1);
+    assert_eq!(after.devices[0].id, first.snapshot().local_id);
+    assert_eq!(after.devices[0].group, Nearby);
+    assert!(clear(vec![]).is_err());
+    phone.shutdown().unwrap();
+    let phone = start("phone");
+    assert_eq!(phone.snapshot().devices.len(), 1);
+    phone
+        .clear_seen_history(phone.snapshot().epoch, phone.snapshot().devices)
+        .unwrap();
+    until(&phone.subscribe(), |s| s.devices.is_empty());
+}

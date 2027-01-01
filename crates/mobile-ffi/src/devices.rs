@@ -1,6 +1,9 @@
 //! Device management always refers to the session the user actually saw.
 use super::{Device, MobileError, MobileHost};
-use synra_host::{PairingAction, directory::Group};
+use synra_host::{
+    PairingAction,
+    directory::{Group, SeenHistory},
+};
 
 #[derive(uniffi::Enum)]
 pub enum DeviceAction {
@@ -65,6 +68,34 @@ impl MobileHost {
             .ok_or(MobileError::Stale)?;
         self.host
             .remove_relationship(peer, &device.name, change)
+            .map_err(|_| MobileError::Unavailable)
+    }
+
+    /// Match the entire reviewed list, even when the visible rows were filtered.
+    pub fn clear_seen_history(
+        &self,
+        epoch: String,
+        reviewed: Vec<Device>,
+    ) -> Result<(), MobileError> {
+        let snapshot = self.host.snapshot();
+        let mut current = snapshot.seen_devices();
+        let matches = reviewed.iter().all(|row| {
+            Group::from(row.group) == Group::Seen
+                && !row.nearby
+                && current.next().is_some_and(|card| {
+                    row.id == card.device_id.to_string() && row.name == card.display_name
+                })
+        });
+        if snapshot.epoch.to_string() != epoch
+            || snapshot.pairing.is_some()
+            || !matches
+            || current.next().is_some()
+        {
+            return Err(MobileError::Stale);
+        }
+        let history = SeenHistory::capture(&snapshot).ok_or(MobileError::Stale)?;
+        self.host
+            .clear_seen_history(&history)
             .map_err(|_| MobileError::Unavailable)
     }
 

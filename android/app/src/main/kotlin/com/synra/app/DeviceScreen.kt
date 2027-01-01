@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.synra.app.bindings.Device
 import com.synra.app.bindings.DeviceAction
@@ -71,7 +72,11 @@ internal fun Devices(
                     SynraButton({ model.retryDevices(home.epoch) }, enabled = ready) { Text("重试读取设备") }
                 }
             } else {
-                ScanHeader(home.scanRequest, ready) { model.scan(home.epoch, it) }
+                ScanHeader(
+                    home, ready,
+                    clearHistory = { model.clearHistory(home.epoch, it) },
+                    submit = { model.scan(home.epoch, it) },
+                )
             }
         }
         if (!home.devicesUnavailable) {
@@ -121,10 +126,55 @@ internal fun Devices(
 }
 
 @Composable
-internal fun ScanHeader(request: String?, ready: Boolean, submit: (String?) -> Unit) {
+internal fun ScanHeader(
+    home: Home,
+    ready: Boolean,
+    clearHistory: (List<Device>) -> Unit,
+    submit: (String?) -> Unit,
+) {
+    val request = home.scanRequest
+    // Review the entire history, independent of the active search and filter.
+    val history = remember(home.devices) { home.devices.filter { it.group == DeviceGroup.HISTORY } }
+    var expanded by remember(home.epoch, ready) { mutableStateOf(false) }
+    var confirming by remember(home.epoch, ready, history) { mutableStateOf(false) }
     PageHeader(Page.Devices) {
         SynraButton({ submit(request) }, enabled = ready) {
             Text(if (request == null) "扫描设备" else "取消扫描")
         }
+        Box {
+            IconButton({ expanded = true }, enabled = ready) {
+                Icon(painterResource(R.drawable.ic_more), "更多设备操作")
+            }
+            DropdownMenu(expanded, { expanded = false }, modifier = Modifier.widthIn(min = 188.dp)) {
+                DropdownMenuItem(
+                    text = { Text("清空失效") },
+                    enabled = history.isNotEmpty(),
+                    colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        expanded = false
+                        confirming = true
+                    },
+                )
+            }
+        }
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("清空所有曾见记录？") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("共 ${history.size} 条曾见记录", style = MaterialTheme.typography.titleMedium)
+                    Text("将清空本机的所有曾见记录，包括未显示在当前列表中的记录。已配对、附近和已屏蔽的设备不受影响。")
+                }
+            },
+            dismissButton = { TextButton({ confirming = false }) { Text("取消") } },
+            confirmButton = {
+                TextButton({
+                    confirming = false
+                    clearHistory(history)
+                }) { Text("确认清空", color = MaterialTheme.colorScheme.error) }
+            },
+        )
     }
 }

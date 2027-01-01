@@ -38,6 +38,54 @@ class DeviceTest : AppUiFixture() {
     }
 
     @Test(timeout = 90000)
+    fun clearHistoryReviewsAllAndOnlyCurrentHistory() = withHost { host ->
+        val home = host.snapshot()
+        val first = Device("01", "旧电脑", "desktop", false, DeviceGroup.HISTORY, false)
+        val second = first.copy(id = "02", name = "旧手机")
+        val retained = listOf(
+            first.copy(id = "03", group = DeviceGroup.PAIRED),
+            first.copy(id = "04", group = DeviceGroup.BLOCKED),
+            first.copy(id = "05", group = DeviceGroup.NEARBY, nearby = true),
+        )
+        val rows = mutableStateOf(retained + first + second)
+        val cleared = mutableStateOf<List<Device>?>(null)
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            activity.onActivity { owner ->
+                owner.setContent {
+                    ScanHeader(
+                        home.copy(devices = rows.value),
+                        ready = true,
+                        clearHistory = {
+                            cleared.value = it
+                            rows.value = retained
+                        },
+                        submit = { error("unexpected scan") },
+                    )
+                }
+            }
+            fun review(count: Int) {
+                click("更多设备操作")
+                click("清空失效")
+                node("清空所有曾见记录？")
+                node("共 $count 条曾见记录")
+            }
+            review(2)
+            click("取消")
+            review(2)
+            activity.onActivity {
+                rows.value = retained + first.copy(group = DeviceGroup.NEARBY, nearby = true) + second
+            }
+            node("扫描设备")
+            assertNull(cleared.value)
+            review(1)
+            click("确认清空")
+            click("更多设备操作")
+            assertFalse(button("清空失效").isEnabled)
+            assertEquals(listOf(second), cleared.value)
+        }
+    }
+
+    @Test(timeout = 90000)
     fun removingHistoryRequiresConfirmationAndStopsWhenRediscovered() = withHost {
         val history = Device("04", "旧电脑", "desktop", false, DeviceGroup.HISTORY, false)
         val row = mutableStateOf(history)
@@ -159,12 +207,16 @@ class DeviceTest : AppUiFixture() {
     // Accessibility polling can miss the short discovery burst on a busy emulator.
     // Keep a stable active request here, and exercise the real timeout below.
     @Test(timeout = 90000)
-    fun cancelPassesTheVisibleScanRequest() = withHost {
+    fun cancelPassesTheVisibleScanRequest() = withHost { host ->
+        val home = host.snapshot()
         val captured = mutableStateOf<String?>(null)
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
             activity.onActivity { owner ->
                 owner.setContent {
-                    ScanHeader(if (captured.value == null) "active" else null, true) { captured.value = it }
+                    val request = if (captured.value == null) "active" else null
+                    ScanHeader(home.copy(scanRequest = request), true, { error("unexpected clear") }) {
+                        captured.value = it
+                    }
                 }
             }
             click("取消扫描")
