@@ -44,7 +44,9 @@ class HotkeyProbe {
         var item = checkNotNull(key)
         val ready = (item.contentDescription ?: item.text).toString() == "复制"
         if (item.contentDescription == null) item = item.parent ?: return null
-        if (ready && !item.isClickable) return null
+        // AccessKit can expose ACTION_CLICK without setting Android's clickable flag.
+        val canClick = item.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+        if (ready && !item.isClickable && !canClick) return null
         return Button(Rect().also { item.getBoundsInScreen(it) }, ready && item.isEnabled, receipt)
     }
 
@@ -90,7 +92,13 @@ class HotkeyProbe {
         val gap = args.getString("intervalMs", "0").toLong()
         check(count in 1..100 && gap in 0..2000)
         ui.waitForIdle(250, 3000)
-        val initial = checkNotNull(read(target)) { "Open the release Hotkey panel on the recording peer" }
+        val deadline = SystemClock.elapsedRealtime() + 3000
+        var panel = read(target)
+        while (panel == null && SystemClock.elapsedRealtime() < deadline) {
+            SystemClock.sleep(50)
+            panel = read(target)
+        }
+        val initial = checkNotNull(panel) { "Open the release Hotkey panel on the recording peer" }
         check(initial.ready)
         if (args.getString("batch") == "true") {
             return batch(target, initial.bounds, count, gap)
