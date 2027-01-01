@@ -12,6 +12,8 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@drawable/synra"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="dev.gpui.mobile.GpuiPathPicker" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize" />
         <activity
             android:name=".PilotActivity"
             android:exported="true"

@@ -72,6 +72,9 @@ impl Render for Workspace {
                 .bg(rgb(ui.screen))
                 .child(ui.caption(lang.text("正在关闭设备服务…", "Stopping device services…")));
         }
+        if let Some(page) = &self.embedded {
+            return div().size_full().child(page.clone());
+        }
         if self.guest.is_some() {
             let root = self.guest_window(window, cx);
             return self.incoming_layer(root, window, cx);

@@ -28,6 +28,14 @@ impl Workspace {
                 )
                 .to_string(),
         };
+        let source = if self.layout.compact && std::path::Path::new(&review.source).is_absolute() {
+            std::path::Path::new(&review.source)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(&review.source)
+        } else {
+            &review.source
+        };
         let body = section(format!("review-{}", review.request))
             .track_scroll(&self.plugins.scroll)
             .child(signature(
@@ -38,7 +46,7 @@ impl Workspace {
             ))
             .child(path(
                 ui,
-                &crate::localized!(lang, "来源 · {}", "Source · {}", review.source),
+                &crate::localized!(lang, "来源 · {}", "Source · {}", source),
             ))
             .child(
                 ui.text(lang.text("请求的能力", "Requested capabilities"))

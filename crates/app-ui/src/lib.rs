@@ -3,6 +3,7 @@ pub mod art;
 pub mod devices;
 mod diagnostics;
 mod guest;
+pub use guest::{ClipboardService, SingleWindow};
 mod hosted;
 mod icons;
 pub use hosted::{RootBack, open_hosted};

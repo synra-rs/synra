@@ -71,9 +71,10 @@ impl Workspace {
         if !guest && let Some(warning) = self.search_notice {
             failure.get_or_insert_with(|| warning.to_owned());
         }
-        let notice = if self.page == Page::Settings
-            && self.settings.publishers.is_some()
+        let notice = if (plugin
+            || self.page == Page::Settings && self.settings.publishers.is_some())
             && self.plugins.busy()
+            && self.plugins.download.is_none()
         {
             Some(lang.text("正在处理…", "Working…").to_owned())
         } else if plugin {

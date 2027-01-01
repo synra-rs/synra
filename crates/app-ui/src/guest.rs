@@ -1,5 +1,7 @@
 //! Each native plugin window owns one verified foreground page. Nothing here
 //! starts the host, schedules maintenance or consumes the main window's prompts.
+mod inline;
+pub use inline::{ClipboardService, SingleWindow};
 mod registry;
 #[cfg(feature = "smoke")]
 mod timing;
@@ -63,11 +65,21 @@ impl Workspace {
     pub(crate) fn new_guest(
         source: Source,
         ticket: Rc<Reservation>,
-        mut page: PluginPage,
+        page: PluginPage,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         ticket.bind(window);
+        Self::guest_page(source, ticket, page, window, cx)
+    }
+
+    fn guest_page(
+        source: Source,
+        ticket: Rc<Reservation>,
+        mut page: PluginPage,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut root = Self::shell(source, Page::Plugins, cx);
         root.guest = Some(Guest {
             ticket,
@@ -191,10 +203,21 @@ impl Workspace {
             gpui::App::defer(cx, move |cx| {
                 let _ = handle.update(cx, |_, w, _| w.remove_window());
             });
+        } else {
+            self.guest = None;
+            cx.notify();
         }
     }
 
     pub(crate) fn close_guest(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .guest
+            .as_ref()
+            .is_some_and(|guest| guest.ticket.window().is_none())
+        {
+            self.retire_guest(cx);
+            return;
+        }
         self.plugins.clear_draft();
         window.remove_window();
         cx.notify();

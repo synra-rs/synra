@@ -52,14 +52,14 @@ impl Workspace {
         self.focus_page(window, cx);
         self.plugins.clear_draft();
         self.plugins.error = None;
-        self.plugins.page_request = Some(cx.spawn(async move |weak, cx| {
+        self.plugins.page_request = Some(cx.spawn_in(window, async move |weak, cx| {
             let result = match slot.get() {
                 Some(host) => host.open_plugin_page(key.clone()).await,
                 None => Err(anyhow::anyhow!(
                     lang.text("宿主尚未启动", "Host has not started")
                 )),
             };
-            let opening = weak.update(cx, |this, cx| {
+            let opening = weak.update_in(cx, |this, window, cx| {
                 if !this.can_open_surface(&key) {
                     this.plugins.page_request = None;
                     cx.notify();
@@ -67,10 +67,19 @@ impl Workspace {
                 }
                 match result {
                     Ok(page) if page.session().is_some() => {
-                        #[cfg(windows)]
-                        page.attach_system_clipboard();
+                        if let Some(service) = cx.try_global::<crate::ClipboardService>() {
+                            (service.0)(&page);
+                        } else {
+                            #[cfg(windows)]
+                            page.attach_system_clipboard();
+                        }
                         #[cfg(feature = "smoke")]
                         ticket.timeline.verified();
+                        if cx.try_global::<crate::SingleWindow>().is_some() {
+                            this.plugins.page_request = None;
+                            this.embed_guest(ticket, page, window, cx);
+                            return None;
+                        }
                         let source = this.source.clone();
                         let options = crate::guest::options(&key, cx);
                         Some(cx.open_window(options, move |w, cx| {

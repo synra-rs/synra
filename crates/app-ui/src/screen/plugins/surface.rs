@@ -50,7 +50,8 @@ impl Workspace {
             .gap(px(16.))
             .child(
                 row()
-                    .gap(px(10.))
+                    .gap(px(if self.layout.compact { 4. } else { 10. }))
+                    .flex_wrap()
                     .when_some(
                         back.and_then(|(id, _, _, _)| session.activation(id)),
                         |line, event| {
@@ -81,7 +82,9 @@ impl Workspace {
                                 )
                                 .truncate(),
                             )
-                            .child(ui.caption(card.key.id.to_string()).truncate()),
+                            .when(!self.layout.compact, |el| {
+                                el.child(ui.caption(card.key.id.to_string()).truncate())
+                            }),
                     )
                     .when_some(action, |line, (id, label, _, _)| {
                         let button =
@@ -98,9 +101,14 @@ impl Workspace {
                         el.child(
                             ui.button(
                                 "refresh-view",
-                                lang.text("刷新", "Refresh"),
+                                if self.layout.compact {
+                                    "↻"
+                                } else {
+                                    lang.text("刷新", "Refresh")
+                                },
                                 ButtonStyle::Quiet,
                             )
+                            .aria_label(lang.text("刷新", "Refresh"))
                             .on_click(cx.listener(
                                 |this, _, window, cx| {
                                     this.focus_page(window, cx);
@@ -129,7 +137,7 @@ impl Workspace {
                     .overflow_y_scroll()
                     .rounded(px(12.))
                     .bg(rgb(ui.screen))
-                    .p(px(24.))
+                    .p(px(if self.layout.compact { 10. } else { 24. }))
                     .child(guest),
             )
     }

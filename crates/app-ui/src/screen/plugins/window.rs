@@ -5,11 +5,12 @@ impl Workspace {
     pub(crate) fn guest_window(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
+        let margin = px(if self.layout.compact { 8. } else { 18. });
         let root = column()
             .when(cfg!(windows), |el| el.font_family("Microsoft YaHei UI"))
             .size_full()
-            .px(px(18.))
-            .pt(px(18.))
+            .px(margin)
+            .pt(margin)
             .bg(rgb(ui.screen))
             .text_color(rgb(ui.ink))
             .track_focus(&self.plugin_focus)
@@ -24,7 +25,10 @@ impl Workspace {
             );
         }
 
-        let mut area = panel(ui).flex_1().gap(px(14.)).p(px(20.));
+        let mut area = panel(ui)
+            .flex_1()
+            .gap(px(14.))
+            .p(px(if self.layout.compact { 10. } else { 20. }));
         if let Some(key) = &self.plugins.choosing {
             area = area.child(self.sync_panel(snapshot, key, cx));
         } else if let Some(choice) = &self.plugins.file {

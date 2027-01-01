@@ -67,9 +67,9 @@ async fn choose(
         paths.len() == 1,
         lang.text("请选择一个文件", "Select one file")
     );
-    let path = paths.remove(0);
+    let path = super::picked::Picked(paths.remove(0));
     cx.background_executor()
-        .spawn(async move { dialog.choose(&path) })
+        .spawn(async move { dialog.choose(&path.0) })
         .await
         .map(Some)
 }

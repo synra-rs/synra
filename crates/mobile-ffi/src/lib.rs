@@ -127,8 +127,14 @@ impl MobileHost {
 #[uniffi::export]
 impl MobileHost {
     /// Keep ownership in SynraApplication. No pointer or second host crosses JNI.
-    pub fn bind_device_page(&self) -> Result<(), MobileError> {
-        synra_pilot::bind(&self.host, &self.directory)
+    pub fn bind_workspace(&self, clipboard: Box<dyn PhoneClipboard>) -> Result<(), MobileError> {
+        let clipboard = Arc::<dyn PhoneClipboard>::from(clipboard);
+        let service = synra_pilot::ClipboardService(Arc::new(move |page| {
+            let read = clipboard.clone();
+            let write = clipboard.clone();
+            page.attach_clipboard(move || read.read_text(), move |text| write.write_text(text));
+        }));
+        synra_pilot::bind(&self.host, &self.directory, service)
             .then_some(())
             .ok_or(MobileError::InUse)
     }

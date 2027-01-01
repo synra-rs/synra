@@ -64,7 +64,7 @@ internal class PilotSession(private val activity: PilotActivity) : DefaultLifecy
         activity.lifecycleScope.launch {
             try {
                 val owner = withContext(Dispatchers.IO) {
-                    app.host().also { it.bindDevicePage() }
+                    app.host().also { it.bindWorkspace(com.synra.app.PanelClipboard(app)) }
                 }
                 app.alerts.observe(app, owner)
                 if (activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {

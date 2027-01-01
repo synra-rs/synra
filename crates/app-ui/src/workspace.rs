@@ -45,6 +45,7 @@ impl Drop for Pending {
 pub struct Workspace {
     #[cfg(feature = "smoke")]
     pub(crate) simulate_prompt_foreground: bool,
+    pub(crate) embedded: Option<Entity<Workspace>>,
     pub(crate) guest: Option<crate::guest::Guest>,
     pub(super) page: Page,
     pub(crate) layout: crate::layout::Layout,
@@ -130,6 +131,7 @@ impl Workspace {
         Self {
             #[cfg(feature = "smoke")]
             simulate_prompt_foreground: false,
+            embedded: None,
             guest: None,
             #[cfg(windows)]
             system: Default::default(),

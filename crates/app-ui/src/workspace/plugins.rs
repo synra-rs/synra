@@ -13,6 +13,7 @@ mod download;
 mod file;
 mod observe;
 mod package;
+mod picked;
 mod review;
 use package::Resolution;
 mod surface;
@@ -119,7 +120,15 @@ impl Workspace {
                 match result {
                     Ok(Ok(Some(mut files))) => {
                         if let Some(file) = files.pop() {
-                            this.review_plugin(file, cx);
+                            let copy = picked::Picked(file);
+                            this.plugin_job(
+                                move |host| {
+                                    host.manage_plugin(PluginAction::Review(copy.0.clone()))?;
+                                    Ok(None)
+                                },
+                                None,
+                                cx,
+                            );
                         }
                     }
                     Ok(Ok(None)) => {}
@@ -136,6 +145,7 @@ impl Workspace {
         cx.notify();
     }
 
+    #[cfg(any(windows, feature = "smoke"))]
     pub(crate) fn review_plugin(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.plugin_command(PluginAction::Review(path), cx);
     }

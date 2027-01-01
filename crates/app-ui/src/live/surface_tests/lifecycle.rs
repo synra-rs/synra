@@ -200,3 +200,54 @@ fn desktop_navigation_returns_to_the_same_guest(cx: &mut TestAppContext) {
     cx.run_until_parked();
     session.close(cx);
 }
+
+#[gpui::test]
+#[ignore = "requires the SDK component from scripts/roundtrip.ps1 -GuestOnly"]
+fn inline_guest_returns_to_the_same_host_on_close_or_revocation(cx: &mut TestAppContext) {
+    let session = Session::open(cx, Page::Plugins);
+    let wasm = PathBuf::from(std::env::var_os("SYNRA_ROUNDTRIP_WASM").expect("fixture path"));
+    let package = synra_host::view_fixture(session.temp.path(), &wasm, "@acme/roundtrip").unwrap();
+    let key = install(&session, package, cx);
+    let host = session.slot.get().unwrap();
+    let baseline = host.active_snapshot_subscriptions();
+    let visual = gpui::VisualTestContext::from_window(session.window.into(), cx);
+    visual.simulate_resize(gpui::size(gpui::px(368.), gpui::px(720.)));
+    for revoke in [false, true] {
+        let page = futures_lite::future::block_on(host.open_plugin_page(key.clone())).unwrap();
+        session
+            .window
+            .update(cx, |v, w, cx| {
+                let ticket = Reservation::acquire(host.snapshot().epoch, &key, cx).unwrap();
+                v.embed_guest(ticket, page, w, cx);
+            })
+            .unwrap();
+        draw(session.window, cx);
+        assert_eq!(cx.read(|app| app.windows().len()), 1);
+        assert_eq!(host.active_snapshot_subscriptions(), baseline + 1);
+        session
+            .window
+            .update(cx, |v, w, cx| {
+                let guest = v.embedded.as_ref().unwrap();
+                guest.update(cx, |child, cx| {
+                    assert!(child.guest_binding().is_some());
+                    if revoke {
+                        child.retire_guest(cx);
+                    } else {
+                        child.close_guest(w, cx);
+                    }
+                });
+            })
+            .unwrap();
+        draw(session.window, cx);
+        session
+            .window
+            .update(cx, |v, w, _| {
+                assert!(v.embedded.is_none());
+                assert!(v.plugin_focus.is_focused(w));
+                assert_eq!(v.page, Page::Plugins);
+            })
+            .unwrap();
+        assert_eq!(host.active_snapshot_subscriptions(), baseline);
+    }
+    session.close(cx);
+}
