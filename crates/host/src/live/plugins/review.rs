@@ -93,7 +93,7 @@ pub(super) fn local(
             size: *size,
             digest: &offer.digest,
         },
-        None => PackageSource::Local(path),
+        None => PackageSource::Manual(path),
     };
     let package = source
         .review(db, backend, scratch.path(), now_ms(), facts())

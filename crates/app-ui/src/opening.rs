@@ -118,12 +118,15 @@ impl Open {
     }
 }
 
+pub(crate) fn is_package(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("synra"))
+}
+
 fn valid_file(path: &Path) -> bool {
     path.to_str()
         .is_some_and(|raw| raw.len() <= 8192 && !raw.ends_with(['/', '\\']))
-        && path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("synra"))
+        && is_package(path)
         && path.components().all(|c| match c {
             Component::Normal(name) => name.to_str().is_some_and(valid_name),
             _ => true,

@@ -26,3 +26,52 @@ fn accept_once_enables_exactly_the_reviewed_package_and_survives_restart() -> Re
     assert!(!stopped.active && !stopped.approved && !stopped.capabilities[0].granted);
     Ok(())
 }
+
+#[test]
+fn same_version_overwrite_requires_confirmation_and_rebinds_permissions() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let config = profile(&dir, "overwrite");
+    let host = Host::start(config.clone())?;
+    let original = plugin_fixture(dir.path(), ID, "1.0.0", &["device:list"])?;
+    let first = review(&host, &original)?;
+    host.manage_plugin(InstallAndEnable(first))?;
+    let old = card(&host, |p| p.active);
+    let changed = plugin_fixture(dir.path(), ID, "1.0.0", &["storage:local:read"])?;
+    let cancelled = review(&host, &changed)?;
+    let snapshot = host.snapshot();
+    let prompt = snapshot.plugins.review.as_ref().unwrap();
+    assert_eq!(prompt.previous.as_deref(), Some("1.0.0"));
+    assert_eq!(prompt.capabilities[0].name, "storage:local:read");
+    host.manage_plugin(Discard(cancelled))?;
+    wait(&host, |s| s.plugins.review.is_none());
+    assert_eq!(card(&host, |p| p.active).key, old.key);
+
+    let blocked = review(&host, &changed)?;
+    let backup = config
+        .directory
+        .join(".install-staging")
+        .join(format!("previous-{}", ID.replace('/', "_")));
+    fs::create_dir_all(&backup)?;
+    assert!(host.manage_plugin(InstallAndEnable(blocked)).is_err());
+    fs::remove_dir(&backup)?;
+    wait(&host, |s| s.plugins.review.is_none());
+    assert_eq!(card(&host, |p| p.active).key, old.key);
+
+    let approved = review(&host, &changed)?;
+    host.manage_plugin(InstallAndEnable(approved))?;
+    let new = card(&host, |p| p.active && p.key != old.key);
+    assert_eq!(new.version, old.version);
+    assert!(new.approved && new.enabled);
+    assert_eq!(new.capabilities.len(), 1);
+    assert_eq!(new.capabilities[0].name, "storage:local:read");
+    assert!(new.capabilities[0].granted);
+    assert!(host.manage_plugin(Disable(old.key)).is_err());
+    assert!(host.manage_plugin(InstallAndEnable(approved)).is_err());
+    assert_eq!(host.snapshot().plugins.installed.len(), 1);
+    host.shutdown(LIMIT)?;
+    drop(host);
+    let host = Host::start(config)?;
+    let restored = card(&host, |p| p.active);
+    assert_eq!(restored.capabilities[0].name, "storage:local:read");
+    Ok(())
+}

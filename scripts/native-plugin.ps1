@@ -85,8 +85,11 @@ try {
         $env:CARGO_TARGET_DIR = $saved['CARGO_TARGET_DIR']
         Pop-Location
     }
-    if ($PackageOnly -or ($DeferMobileTests -and $Name -eq 'synra')) { return }
+    if ($PackageOnly) { return }
     if ($Name -eq 'synra') {
+        cargo test --locked -p synra-app-ui --features smoke -- live::surface_tests::packages::documents:: --ignored --test-threads=1
+        Assert-PluginStep 'GPUI file list package review'
+        if ($DeferMobileTests) { return }
         cargo test --locked -p synra-mobile --lib tests::synra_plugin:: -- --ignored --test-threads=1
         Assert-PluginStep 'Synra clipboard and file exchange'
         return

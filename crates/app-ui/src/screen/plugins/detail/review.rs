@@ -18,8 +18,8 @@ impl Workspace {
         let subtitle = match &review.previous {
             Some(version) => crate::localized!(
                 lang,
-                "升级审核 · 当前版本 {version}，确认后授予本机可用权限并启用",
-                "Review upgrade · Installed v{version}. Grant available permissions and enable."
+                "当前版本 {version}，确认后授予本机可用权限并启用",
+                "Installed v{version}. Grant available permissions and enable."
             ),
             None => lang
                 .text(
@@ -126,7 +126,7 @@ impl Workspace {
                             el.child(command(
                                 "install-package",
                                 if updating {
-                                    lang.text("升级并启用", "Upgrade and enable")
+                                    lang.text("覆盖安装", "Overwrite")
                                 } else {
                                     lang.text("安装并启用", "Install and enable")
                                 },

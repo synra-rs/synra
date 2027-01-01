@@ -39,7 +39,7 @@ impl Workspace {
             return area
                 .child(art::Icon::Plugins.tile(ui))
                 .child(ui.section_heading(if review.previous.is_some() {
-                    lang.text("升级审核", "Review upgrade")
+                    lang.text("覆盖审核", "Review replacement")
                 } else {
                     lang.text("安装审核", "Review installation")
                 }))

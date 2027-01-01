@@ -20,7 +20,7 @@ impl Manager {
         );
         match action {
             Review(_) | ReviewReceived(_) => anyhow::bail!("插件包尚未校验"),
-            Discard(token) => self.resolve(token, false),
+            Discard(token) => self.resolve(state, token, false),
             InstallAndEnable(token) => self.install_and_enable(state, token),
             ConsentAndEnable(key, grants) => {
                 Self::check_signer(state, &key)?;
@@ -29,7 +29,7 @@ impl Manager {
                 self.consent(state, &id, &grants, true)?;
                 self.enable(state, &id)
             }
-            Install(token) => self.resolve(token, true),
+            Install(token) => self.resolve(state, token, true),
             Refresh => Ok(()),
             AuditRetention { baseline, days } => self.change_retention(baseline, days),
             Favorite(key, selected) => self.favorite(state, key, selected),
@@ -141,7 +141,7 @@ impl Manager {
             }
         }
         // The manager is the sole writer. No intermediate catalog is published.
-        self.resolve(review.request, true)?;
+        self.resolve(state, review.request, true)?;
         self.consent(state, &review.id, &grants, true)?;
         self.enable(state, &review.id)
     }

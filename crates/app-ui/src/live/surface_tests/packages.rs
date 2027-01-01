@@ -3,6 +3,7 @@ use super::*;
 use gpui::VisualTestContext;
 use synra_host::{PluginAction::*, PluginLibrary, RequestId};
 
+mod documents;
 #[cfg(debug_assertions)]
 mod keyboard;
 mod registry;
@@ -127,10 +128,10 @@ fn upgrade_cancel_and_conflict_keep_the_installed_version_retryable(cx: &mut Tes
     let first = review(&s, cx, "1.0.0");
     command(&s, cx, InstallAndEnable(first));
     publish(&s, cx, |p| p.review.is_none() && p.find_by_id(ID).is_some());
-    command(&s, cx, Disable(card(&s, cx).key));
-    publish(&s, cx, |p| p.find_by_id(ID).is_some_and(|c| !c.enabled));
     let old = |p: &PluginLibrary| {
-        p.review.is_none() && p.find_by_id(ID).is_some_and(|c| c.version == "1.0.0")
+        p.review.is_none()
+            && p.find_by_id(ID)
+                .is_some_and(|c| c.version == "1.0.0" && c.active)
     };
     review(&s, cx, "2.0.0");
     escape(&s, cx);

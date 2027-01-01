@@ -48,6 +48,9 @@ impl Workspace {
         let Some(ticket) = crate::guest::Reservation::acquire(snapshot.epoch, &key, cx) else {
             return;
         };
+        ticket
+            .owner
+            .set(window.window_handle().downcast::<Workspace>());
         let slot = slot.clone();
         self.focus_page(window, cx);
         self.plugins.clear_draft();

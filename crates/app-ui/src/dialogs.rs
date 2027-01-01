@@ -21,6 +21,10 @@ impl Global for SystemDialogs {}
 impl Workspace {
     pub(crate) fn file_action(&mut self, action: FileAction, cx: &mut Context<Self>) {
         let opening = action.is_open();
+        if opening && crate::opening::is_package(std::path::Path::new(action.name())) {
+            self.review_document(action, cx);
+            return;
+        }
         let Some(dialogs) = cx.try_global::<SystemDialogs>().cloned() else {
             #[cfg(windows)]
             if opening {

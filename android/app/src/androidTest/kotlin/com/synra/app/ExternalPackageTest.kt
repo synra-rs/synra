@@ -7,6 +7,11 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.synra.app.bindings.ExtensionAction
+import com.synra.app.bindings.PluginCatalog
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -106,10 +111,42 @@ class ExternalPackageTest {
             DevicePageTest.tap(ui, "=审核")
             DevicePageTest.await(ui, "安装并启用")
             val app = runner.targetContext.applicationContext as SynraApplication
-            val review = kotlinx.coroutines.runBlocking { app.host().library().review }
-            assertEquals("@synra-plugin/hotkey", review?.id)
+            val host = runBlocking { app.host() }
+            val id = "@synra-plugin/hotkey"
+            fun awaitCatalog(ready: (PluginCatalog) -> Boolean) = runBlocking {
+                withTimeout(15000) {
+                    var catalog = host.library()
+                    while (!ready(catalog)) {
+                        delay(50)
+                        catalog = host.library()
+                    }
+                    catalog
+                }
+            }
+            fun PluginCatalog.hotkey() = installed.singleOrNull { it.key.id == id }
+            val initial = host.library()
+            assertEquals(id, initial.review?.id)
+            assertNull(initial.hotkey())
             assertEquals(before + 1, reads())
-            DevicePageTest.tap(ui, "=取消")
+            DevicePageTest.tap(ui, "=安装并启用")
+            val first = awaitCatalog { it.hotkey()?.active == true }.hotkey()!!
+            try {
+                send(screen)
+                DevicePageTest.tap(ui, "=审核")
+                DevicePageTest.await(ui, "=覆盖安装")
+                val pending = host.library()
+                assertEquals(first.version, pending.review?.previous)
+                assertEquals(first.key, pending.hotkey()?.key)
+                DevicePageTest.tap(ui, "=覆盖安装")
+                awaitCatalog { it.review == null && it.hotkey()?.active == true && it.hotkey()?.key != first.key }
+            } finally {
+                host.library().hotkey()?.let { plugin ->
+                    if (plugin.enabled) host.manage(plugin.key, ExtensionAction.Disable)
+                    val stopped = awaitCatalog { it.hotkey()?.enabled == false }.hotkey()!!
+                    host.manage(stopped.key, ExtensionAction.Remove)
+                    awaitCatalog { it.hotkey() == null }
+                }
+            }
         }
     }
 }

@@ -111,7 +111,10 @@ fn capability_decisions_are_scoped_and_an_update_needs_new_consent() -> Result<(
     host.manage_plugin(Enable(allowed.key))?;
     let running = card(&host, |p| p.active);
     let next = plugin_fixture(dir.path(), ID, "2.0.0", &capabilities)?;
-    assert!(host.manage_plugin(Review(next.clone())).is_err());
+    let pending = review(&host, &next)?;
+    assert_eq!(card(&host, |p| p.active).key, running.key);
+    host.manage_plugin(Discard(pending))?;
+    wait(&host, |s| s.plugins.review.is_none());
     host.manage_plugin(Disable(running.key))?;
     let old = card(&host, |p| !p.enabled);
     let upgraded = install(&host, &next)?;
@@ -119,7 +122,19 @@ fn capability_decisions_are_scoped_and_an_update_needs_new_consent() -> Result<(
     assert!(!upgraded.active && !upgraded.enabled && !upgraded.approved);
     assert!(upgraded.capabilities.iter().all(|c| !c.granted));
     assert!(host.manage_plugin(Consent(old.key, vec![])).is_err());
-    assert!(host.manage_plugin(Review(v1)).is_err());
+    let restore = review(&host, &v1)?;
+    assert_eq!(
+        host.snapshot()
+            .plugins
+            .review
+            .as_ref()
+            .unwrap()
+            .previous
+            .as_deref(),
+        Some("2.0.0")
+    );
+    host.manage_plugin(Discard(restore))?;
+    assert_eq!(card(&host, |p| p.version == "2.0.0").key, upgraded.key);
     Ok(())
 }
 

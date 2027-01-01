@@ -17,7 +17,7 @@ impl Signals {
         (Self(tx), rx)
     }
 
-    pub(super) fn show(&self) {
+    pub(crate) fn show(&self) {
         let _ = self.0.force_send(Wake::Show);
     }
 

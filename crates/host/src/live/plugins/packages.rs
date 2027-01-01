@@ -83,7 +83,12 @@ impl Manager {
         Ok(())
     }
 
-    pub(super) fn resolve(&mut self, token: RequestId, install: bool) -> Result<()> {
+    pub(super) fn resolve(
+        &mut self,
+        state: &super::State,
+        token: RequestId,
+        install: bool,
+    ) -> Result<()> {
         let (card, package) = self
             .pending
             .take_if(|(card, _)| card.request == token)
@@ -120,9 +125,21 @@ impl Manager {
                 // A crash after uninstall must not give a fresh install a home shortcut.
                 super::favorites::Favorites::load(&self.db)?.forget(&self.db, card.id.as_str())?;
             }
+            // Serialize the filesystem/DB switch with remote dispatch. A refused
+            // write leaves the running instance and its foreground page intact.
+            let runtime = self.runtime.clone().filter(|_| card.previous.is_some());
+            let mut set = runtime.as_ref().map(|runtime| runtime.lock());
             package
                 .install(&mut self.db, &self.root, now_ms())
                 .map_err(refusal)?;
+            if card.previous.is_some() {
+                self.invalidate_page(&card.id);
+                if let Some(set) = set.as_mut() {
+                    set.unload(&card.id);
+                }
+                drop(set);
+                state.stop_pointer_if(|request| request.plugin_id == card.id);
+            }
             self.failures.remove(&card.id);
         }
         Ok(())

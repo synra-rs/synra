@@ -19,6 +19,7 @@ pub(crate) struct Reservation {
     #[cfg(feature = "smoke")]
     pub timeline: Rc<super::timing::Timeline>,
     pub key: PluginKey,
+    pub owner: Cell<Option<WindowHandle<Workspace>>>,
     handle: Cell<Option<WindowHandle<Workspace>>>,
 }
 
@@ -58,6 +59,7 @@ impl Reservation {
         let ticket = Rc::new(Self {
             epoch,
             key: key.clone(),
+            owner: Cell::new(None),
             handle: Cell::new(None),
             #[cfg(feature = "smoke")]
             timeline: super::timing::Timeline::start(),

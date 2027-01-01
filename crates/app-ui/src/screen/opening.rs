@@ -72,7 +72,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn ready_for_package(&self) -> bool {
+    pub(crate) fn ready_for_package(&self) -> bool {
         !self.live.recovery.plugins_paused()
             && self.settings.editor.is_none()
             && !self.plugins.busy()

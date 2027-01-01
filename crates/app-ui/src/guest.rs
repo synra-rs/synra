@@ -2,6 +2,7 @@
 //! starts the host, schedules maintenance or consumes the main window's prompts.
 mod inline;
 pub use inline::{ClipboardService, SingleWindow, TouchService};
+mod package;
 mod registry;
 #[cfg(feature = "smoke")]
 mod timing;
