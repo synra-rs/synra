@@ -71,6 +71,9 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
         if let Some(list) = self.action_list(node, window, cx) {
             return Some(list);
         }
+        if let Some(line) = self.action_row(node, window, cx) {
+            return Some(line);
+        }
         Some(match self.view.component(node)? {
             Component::Navigation { .. } => return None,
             Component::Feedback(label) => ui
@@ -158,30 +161,6 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
                         )
                     }))
                     .into_any_element()
-            }
-            Component::Group { children, .. }
-                if self.session.role(node) == Some(ViewRole::Action)
-                    && children.len() >= 2
-                    && matches!(self.view.component(children[0]), Some(Component::Text(_)))
-                    && matches!(self.view.component(children[1]), Some(Component::Status(_))) =>
-            {
-                let mut details = column().min_w_0().flex_1().gap(px(4.));
-                let mut line = row().id(id).w_full().items_center().gap(px(12.));
-                let mut actions = Vec::new();
-                for &child in children {
-                    match self.view.component(child)? {
-                        Component::Text(body) => {
-                            details = details.child(ui.text(body.clone()).truncate())
-                        }
-                        Component::Status(label) => {
-                            details = details.child(ui.caption(label.clone()))
-                        }
-                        Component::Button { .. } => actions.extend(self.node(child, window, cx)),
-                        _ => details = details.children(self.node(child, window, cx)),
-                    }
-                }
-                line = line.child(details).children(actions);
-                line.into_any_element()
             }
             Component::Group { children, .. }
                 if self.session.role(node) == Some(ViewRole::Menu) =>

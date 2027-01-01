@@ -22,7 +22,10 @@ import kotlinx.coroutines.*
 /** One foreground owner. A lost window or gesture never resumes remote input. */
 internal class TouchBridge : PlatformPresenter, DefaultLifecycleObserver {
     internal val exports = DocumentExports()
-    override fun exportFile(reader: com.synra.app.bindings.FileExport): Boolean? = exports.save(reader)
+    override fun exportFile(reader: com.synra.app.bindings.FileExport): Boolean? =
+        if (reader.isOpen()) reader.use { documentViewer.open(it) } else exports.save(reader)
+
+    private val documentViewer = DocumentViewer { active }
 
     override fun notifications() {
         main.post {
@@ -33,7 +36,7 @@ internal class TouchBridge : PlatformPresenter, DefaultLifecycleObserver {
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private var active: MainActivity? = null
+    @Volatile private var active: MainActivity? = null
     private var current: Capture? = null
 
     override fun onResume(owner: LifecycleOwner) {

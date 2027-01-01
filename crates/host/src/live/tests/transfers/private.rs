@@ -13,6 +13,7 @@ fn enable(host: &Host, dir: &tempfile::TempDir, name: &str) -> Result<PluginKey>
         "file:private:import",
         "file:private:list",
         "file:private:remove",
+        "file:private:open",
         "file:private:reveal",
         "file:transfer:read",
         "file:transfer:cancel",
@@ -74,7 +75,13 @@ fn offline_import_is_one_use_and_private_across_restart_and_deletion() -> Result
             state.private_file(&owner.id, Reveal(id)).is_err(),
             "no live press"
         );
-        for op in [Info(id), Reveal(id), Export(id), Remove(id)] {
+        assert!(
+            state.private_file(&owner.id, Open(id)).is_err(),
+            "no live press"
+        );
+        let (_, document) = state.platform_copy(owner, Open(id)).unwrap();
+        assert_eq!(fs::read(document)?, b"local copy");
+        for op in [Info(id), Open(id), Reveal(id), Export(id), Remove(id)] {
             assert!(state.private_file(&other.id, op).is_err());
         }
     }

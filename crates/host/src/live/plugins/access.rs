@@ -99,6 +99,7 @@ impl Host for NativeAccess {
             "device:input",
             "file:transfer:selection",
             "file:private:export",
+            "file:private:open",
             "file:private:reveal",
             "platform:control-pointer",
             "platform:read-clipboard",

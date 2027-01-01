@@ -46,6 +46,7 @@ impl State {
         call: FileCall,
     ) -> Result<(FileRecord, PathBuf), CallError> {
         let id = match call {
+            FileCall::Open(id) => id,
             FileCall::Reveal(id) if !self.mobile_input() => id,
             FileCall::Export(id) if self.mobile_input() => id,
             _ => return Err(unavailable()),
@@ -113,7 +114,7 @@ impl State {
                     Ok("cleanupPending".into())
                 }
             }
-            FileCall::Reveal(_) | FileCall::Export(_) => {
+            FileCall::Open(_) | FileCall::Reveal(_) | FileCall::Export(_) => {
                 let (file, _) = self.platform_copy(&owner, call)?;
                 crate::live::plugins::queue_file_action(&owner, call, file.name)
             }

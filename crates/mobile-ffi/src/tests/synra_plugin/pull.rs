@@ -21,17 +21,29 @@ pub(super) fn receive(panel: &Panel, phone: &MobileHost) {
     assert!(phone.snapshot().requests.is_empty());
     let row = &home[0];
     assert_eq!(row.label, NAME);
-    let press = |node| block_on(panel.dispatch(panel.tree().unwrap().token, node, None)).unwrap();
+    let press = |node| {
+        block_on(panel.dispatch(panel.tree().unwrap().token, node, None))
+            .unwrap_or_else(|e| panic!("press {node}: {e:?}"))
+    };
     let list = press(1000);
     assert!(
         list.nodes
             .iter()
-            .any(|n| matches!(&n.kind,ControlKind::Text{value} if value==NAME))
+            .any(|n| matches!(&n.kind,ControlKind::Button{label, enabled:true} if n.id == 1101 && label==NAME))
     );
+    let open = press(1101);
+    let viewer = panel.take_export(open.token.clone()).unwrap().unwrap();
+    assert!(viewer.is_open());
+    assert_eq!(viewer.label(), NAME);
+    assert!(panel.take_export(open.token).unwrap().is_none());
+    let first = viewer.next_chunk().unwrap();
+    assert_eq!(first, sample()[..128 * 1024]);
     press(1104);
+    assert!(viewer.next_chunk().is_err());
     assert!(panel.tree().unwrap().nodes.iter().all(|n| n.id != 1010));
     let export = press(1013);
     let reader = panel.take_export(export.token.clone()).unwrap().unwrap();
+    assert!(!reader.is_open());
     assert_eq!(reader.label(), NAME);
     assert!(panel.take_export(export.token).unwrap().is_none());
     let mut data = Vec::new();

@@ -84,6 +84,7 @@ impl Capability {
             ListFiles => lang.text("查看本插件保存的文件信息", "List this plugin’s saved files"),
             ImportFile => lang.text("导入你选择的文件到本插件", "Import files you choose into this plugin"),
             ExportFile => lang.text("将本插件的文件另存到你选择的位置", "Export private copies to a destination you choose"),
+            OpenFile => lang.text("使用系统应用打开本插件的文件", "Open private files with a system app"),
             RevealFile => lang.text("在文件管理器中定位本插件的文件", "Locate private copies in the file manager"),
             RemoveFile => lang.text("删除本插件保存的副本", "Delete this plugin’s private copies"),
             ReadTransfer => lang.text(

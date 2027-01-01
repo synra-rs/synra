@@ -103,6 +103,15 @@ impl FileAction {
         Ok(path)
     }
 
+    pub fn is_open(&self) -> bool {
+        matches!(self.intent.call, FileCall::Open(_))
+    }
+
+    pub fn open_path(&self) -> Result<PathBuf> {
+        ensure!(self.is_open(), "不是打开请求");
+        self.resolve()
+    }
+
     pub fn reveal(self) -> Result<PathBuf> {
         ensure!(
             matches!(self.intent.call, FileCall::Reveal(_)),
@@ -111,16 +120,17 @@ impl FileAction {
         self.resolve()
     }
 
-    /// Resolve only the exact document approved through the current page.
+    /// Android streams a single read-only copy for either Save As or View.
     pub fn open_export(&self) -> Result<File> {
         ensure!(
-            matches!(self.intent.call, FileCall::Export(_)),
-            "不是另存请求"
+            self.is_open() || matches!(self.intent.call, FileCall::Export(_)),
+            "不是文档请求"
         );
         Ok(File::open(self.resolve()?)?)
     }
 
     pub fn export_current(&self) -> bool {
-        matches!(self.intent.call, FileCall::Export(_)) && self.resolve().is_ok()
+        (self.is_open() || matches!(self.intent.call, FileCall::Export(_)))
+            && self.resolve().is_ok()
     }
 }

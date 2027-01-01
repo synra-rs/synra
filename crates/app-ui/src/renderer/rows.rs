@@ -15,6 +15,60 @@ fn glyph(role: ViewRole) -> Option<&'static [u8]> {
 }
 
 impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F> {
+    /// A leading button makes the title and its metadata one tap target.
+    /// Secondary controls stay outside it and keep their own focus handles.
+    pub(super) fn action_row(&self, id: u32, window: &mut Window, cx: &App) -> Option<AnyElement> {
+        if self.session.role(id) != Some(ViewRole::Action) {
+            return None;
+        }
+        let Component::Group { children, .. } = self.view.component(id)? else {
+            return None;
+        };
+        let &[main, status, ref extras @ ..] = children.as_ref() else {
+            return None;
+        };
+        let title = match self.view.component(main)? {
+            Component::Button { label, .. } | Component::Text(label) => label.clone(),
+            _ => return None,
+        };
+        let Component::Status(label) = self.view.component(status)? else {
+            return None;
+        };
+        let ui = self.ui;
+        let mut details = column()
+            .min_w_0()
+            .w_full()
+            .gap(px(4.))
+            .child(
+                ui.text(title.clone())
+                    .truncate()
+                    .when(self.session.activation(main).is_some(), |el| {
+                        el.text_color(rgb(ui.primary))
+                    }),
+            )
+            .child(ui.caption(label.clone()));
+        let mut actions = Vec::new();
+        for &child in extras {
+            match self.view.component(child)? {
+                Component::Button { .. } => actions.extend(self.node(child, window, cx)),
+                Component::Text(text) => details = details.child(ui.text(text.clone()).truncate()),
+                Component::Status(text) => details = details.child(ui.caption(text.clone())),
+                _ => details = details.children(self.node(child, window, cx)),
+            }
+        }
+        let primary = self.quiet_control(main, title.into(), details, window, cx)?;
+        Some(
+            row()
+                .id(("plugin-node", id))
+                .w_full()
+                .items_center()
+                .gap(px(12.))
+                .child(column().min_w_0().flex_1().child(primary))
+                .children(actions)
+                .into_any_element(),
+        )
+    }
+
     pub(super) fn action_list(&self, id: u32, window: &mut Window, cx: &App) -> Option<AnyElement> {
         if self.session.role(id) != Some(ViewRole::ItemList) {
             return None;

@@ -35,6 +35,10 @@ impl FileExport {
 
 #[uniffi::export]
 impl FileExport {
+    pub fn is_open(&self) -> bool {
+        matches!(&self.source, ExportSource::Publication(action) if action.is_open())
+    }
+
     pub fn label(&self) -> String {
         match &self.source {
             ExportSource::Publication(action) => action.name().to_owned(),
