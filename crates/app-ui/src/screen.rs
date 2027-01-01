@@ -111,7 +111,8 @@ impl Render for Workspace {
             .when(!self.layout.short || self.layout.height >= 320., |el| {
                 el.child(self.heading(cx))
             })
-            .children(self.recovery_banner(cx));
+            .children(self.recovery_banner(cx))
+            .children(self.external_banner(cx));
         #[cfg(windows)]
         if matches!(self.source, crate::Source::Live(..)) {
             root = root.children(self.open_banner(cx));

@@ -25,6 +25,7 @@ impl Workspace {
             );
         }
 
+        let root = root.children(self.external_banner(cx));
         let mut area = panel(ui)
             .flex_1()
             .gap(px(14.))

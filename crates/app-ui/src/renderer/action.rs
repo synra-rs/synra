@@ -22,6 +22,7 @@ impl ActionState {
             Component::Button { enabled: true, .. }
                 | Component::EditText { .. }
                 | Component::RequestFile { .. }
+                | Component::GestureSurface { .. }
                 | Component::SelectFile { .. }
         ) {
             self.button = None;
@@ -60,6 +61,34 @@ fn same_action(old: &Component, new: &Component) -> bool {
 }
 
 impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F> {
+    pub(super) fn gesture(
+        &self,
+        node: u32,
+        control: &Component,
+        window: &mut Window,
+        cx: &App,
+    ) -> AnyElement {
+        if cx.try_global::<crate::TouchService>().is_none() {
+            return self
+                .ui
+                .status(
+                    self.lang
+                        .text("请在手机上使用触摸区域", "Use the touch area on your phone"),
+                    synra_ui::Tone::Neutral,
+                )
+                .into_any_element();
+        }
+        self.button(
+            node,
+            control,
+            self.lang.text("打开触摸区域", "Open touch area").into(),
+            self.session.gesture_activation(node),
+            window,
+            cx,
+        )
+        .into_any_element()
+    }
+
     pub(super) fn quiet_control(
         &self,
         node: u32,

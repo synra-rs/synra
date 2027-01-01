@@ -40,9 +40,18 @@ extern "system" fn Java_com_synra_pilot_PilotActivity_attach(
             .and_then(|(weak, config)| Some((weak.upgrade()?, config.clone())))
             .ok_or(jni::errors::Error::NullPtr("Mobile host unavailable"))?;
         host::start(move |cx| {
+            if let Some(service) = super::TOUCH.get() {
+                cx.set_global(service.clone());
+            }
             if let Some(service) = super::CLIPBOARD.get() {
                 cx.set_global(service.clone());
             }
+            synra_app_ui::handoff::listen(
+                cx,
+                &super::REQUESTS
+                    .get_or_init(synra_app_ui::handoff::channel)
+                    .1,
+            );
             cx.set_global(synra_app_ui::SingleWindow);
             cx.set_global(synra_app_ui::RootBack(background));
             synra_app_ui::open_hosted(cx, Default::default(), config, owner);

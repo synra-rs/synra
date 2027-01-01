@@ -101,13 +101,7 @@ impl PanelTree {
         Ok(Self {
             token: token.to_owned(),
             root: view.root(),
-            shared_file_node: page.shared_file_binding().and_then(|binding| {
-                let mut matching = nodes.iter().filter(|n| {
-                    matches!(n.kind, ControlKind::File) && view.activation(n.id) == Some(binding)
-                });
-                let id = matching.next()?.id;
-                matching.next().is_none().then_some(id)
-            }),
+            shared_file_node: page.shared_file_activation().map(|event| event.node()),
             nodes,
             sync_offer,
         })

@@ -233,13 +233,7 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
                 .status(label.clone(), Tone::Neutral)
                 .id(id)
                 .into_any_element(),
-            Component::GestureSurface { .. } => ui
-                .status(
-                    lang.text("请在手机上使用触摸区域", "Use the touch area on your phone"),
-                    Tone::Neutral,
-                )
-                .id(id)
-                .into_any_element(),
+            control @ Component::GestureSurface { .. } => self.gesture(node, control, window, cx),
             control @ Component::EditText { label, .. } => {
                 let field = self.editors.get(node)?.clone();
                 let mut form = column();

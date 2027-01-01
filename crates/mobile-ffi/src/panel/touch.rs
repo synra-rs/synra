@@ -27,15 +27,21 @@ impl Panel {
             .page
             .gesture_offer(node)
             .map_err(|_| MobileError::Unavailable)?;
+        Ok(TouchOffer::new(proposal))
+    }
+}
+
+impl TouchOffer {
+    pub(crate) fn new(proposal: GestureOffer) -> Arc<Self> {
         let name = proposal.name().chars()
             .filter(|c| !c.is_control() && !matches!(c,
                 '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
             .take(64).collect();
-        Ok(Arc::new(TouchOffer {
+        Arc::new(TouchOffer {
             name,
             target: proposal.target().to_string(),
             proposal,
-        }))
+        })
     }
 }
 

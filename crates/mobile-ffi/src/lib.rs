@@ -2,6 +2,8 @@
 mod audit;
 mod devices;
 mod directory;
+#[cfg(all(target_os = "android", feature = "device-pilot"))]
+mod handoff;
 mod library;
 mod package;
 mod panel;
@@ -123,18 +125,30 @@ impl MobileHost {
     }
 }
 
+#[uniffi::export(callback_interface)]
+pub trait TouchPresenter: Send + Sync {
+    fn present(&self, offer: Arc<TouchOffer>);
+}
+
 #[cfg(all(target_os = "android", feature = "device-pilot"))]
 #[uniffi::export]
 impl MobileHost {
     /// Keep ownership in SynraApplication. No pointer or second host crosses JNI.
-    pub fn bind_workspace(&self, clipboard: Box<dyn PhoneClipboard>) -> Result<(), MobileError> {
+    pub fn bind_workspace(
+        &self,
+        clipboard: Box<dyn PhoneClipboard>,
+        presenter: Box<dyn TouchPresenter>,
+    ) -> Result<(), MobileError> {
         let clipboard = Arc::<dyn PhoneClipboard>::from(clipboard);
         let service = synra_pilot::ClipboardService(Arc::new(move |page| {
             let read = clipboard.clone();
             let write = clipboard.clone();
             page.attach_clipboard(move || read.read_text(), move |text| write.write_text(text));
         }));
-        synra_pilot::bind(&self.host, &self.directory, service)
+        let touch = synra_pilot::TouchService(Arc::new(move |offer| {
+            presenter.present(TouchOffer::new(offer))
+        }));
+        synra_pilot::bind(&self.host, &self.directory, service, touch)
             .then_some(())
             .ok_or(MobileError::InUse)
     }

@@ -1,0 +1,130 @@
+package com.synra.pilot
+
+import android.app.AlertDialog
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewTreeObserver
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import com.synra.app.TouchCaptureView
+import com.synra.app.bindings.TouchConnection
+import com.synra.app.bindings.TouchOffer
+import com.synra.app.bindings.TouchPhase
+import com.synra.app.bindings.TouchPresenter
+import kotlinx.coroutines.*
+
+/** One foreground owner. A lost window or gesture never resumes remote input. */
+internal class TouchBridge : TouchPresenter, DefaultLifecycleObserver {
+    private val main = Handler(Looper.getMainLooper())
+    private var active: PilotActivity? = null
+    private var current: Capture? = null
+
+    override fun onResume(owner: LifecycleOwner) {
+        active = owner as PilotActivity
+    }
+
+    override fun onPause(owner: LifecycleOwner) {
+        if (active !== owner) return
+        active = null
+        current?.stop()
+    }
+
+    override fun present(offer: TouchOffer) {
+        main.post {
+            val owner = active
+            if (owner == null || owner.isFinishing || !owner.hasWindowFocus() || current != null) {
+                offer.close()
+                return@post
+            }
+            val view = Capture(owner, offer)
+            current = view
+            view.show()
+        }
+    }
+
+    private inner class Capture(val owner: PilotActivity, val offer: TouchOffer) {
+        private val frame = FrameLayout(owner)
+        private val dialog = AlertDialog.Builder(owner)
+            .setTitle(offer.name().ifBlank { "触摸区域" })
+            .setView(frame)
+            .setNegativeButton("停止", null)
+            .setPositiveButton("连接", null)
+            .create()
+        private val focus = ViewTreeObserver.OnWindowFocusChangeListener { if (!it) stop() }
+        private var task: Job? = null
+
+        fun show() {
+            frame.addView(TextView(owner).apply {
+                setPadding(40, 30, 40, 30)
+                text = offer.target() + "\n\n控制流量未加密，仅在可信局域网使用。"
+            })
+            dialog.setOnDismissListener { stop() }
+            dialog.show()
+            frame.viewTreeObserver.addOnWindowFocusChangeListener(focus)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+                setOnClickListener {
+                    if (task != null || current !== this@Capture || !frame.hasWindowFocus()) return@setOnClickListener
+                    isEnabled = false
+                    text = "连接中…"
+                    task = owner.lifecycleScope.launch { connect() }
+                }
+            }
+        }
+
+        fun stop() {
+            if (current !== this) return
+            current = null
+            offer.cancel()
+            task?.cancel()
+            if (task == null) offer.close()
+            if (frame.viewTreeObserver.isAlive) frame.viewTreeObserver.removeOnWindowFocusChangeListener(focus)
+            dialog.dismiss()
+        }
+
+        private suspend fun connect() {
+            var owned: TouchConnection? = null
+            try {
+                val link = withContext(Dispatchers.IO) { offer.connect().also { owned = it } }
+                if (Log.isLoggable("SynraTouch", Log.DEBUG)) {
+                    link.beginTiming(SystemClock.uptimeMillis().toULong() * 1000uL)
+                }
+                var capturing = false
+                while (active === owner && current === this && frame.hasWindowFocus()) {
+                    val phase = withContext(Dispatchers.IO) { link.renew() }
+                    if (current !== this || !frame.hasWindowFocus()) break
+                    when (phase) {
+                        TouchPhase.PENDING -> delay(180)
+                        TouchPhase.ACTIVE -> {
+                            if (!capturing) {
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = "已连接"
+                                dialog.window?.setLayout(MATCH_PARENT, MATCH_PARENT)
+                                frame.removeAllViews()
+                                frame.addView(TouchCaptureView(owner, link, ::stop), MATCH_PARENT, MATCH_PARENT)
+                                capturing = true
+                            }
+                            delay(300)
+                        }
+                        TouchPhase.ENDED -> break
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Revoked proposals require a new user activation.
+            } finally {
+                stop()
+                owned?.stop()
+                offer.close()
+                withContext(NonCancellable + Dispatchers.IO) {
+                    owned?.use { it.timingReport()?.let { report -> Log.d("SynraTouch", report) } }
+                }
+            }
+        }
+    }
+}

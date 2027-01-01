@@ -1,7 +1,7 @@
 //! Each native plugin window owns one verified foreground page. Nothing here
 //! starts the host, schedules maintenance or consumes the main window's prompts.
 mod inline;
-pub use inline::{ClipboardService, SingleWindow};
+pub use inline::{ClipboardService, SingleWindow, TouchService};
 mod registry;
 #[cfg(feature = "smoke")]
 mod timing;

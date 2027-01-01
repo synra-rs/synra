@@ -18,7 +18,8 @@ import kotlinx.coroutines.*
  * application-context leaf. No Activity or Surface survives through this reference. */
 class PilotApplication : SynraApplication() {
     val accessibilityHost by lazy { android.view.View(this) }
-    internal val alerts = PairAlerts()
+    internal val alerts = RequestObserver()
+    internal val touch = TouchBridge()
 }
 
 /** The Activity owns a surface and a foreground Wi-Fi lock, never the profile. */
@@ -33,6 +34,7 @@ internal class PilotSession(private val activity: PilotActivity) : DefaultLifecy
 
     init {
         activity.lifecycle.addObserver(this)
+        activity.lifecycle.addObserver(app.touch)
         val missing = buildList {
             if (!allowed()) add(Manifest.permission.ACCESS_LOCAL_NETWORK)
             if (Build.VERSION.SDK_INT >= 33 &&
@@ -64,7 +66,7 @@ internal class PilotSession(private val activity: PilotActivity) : DefaultLifecy
         activity.lifecycleScope.launch {
             try {
                 val owner = withContext(Dispatchers.IO) {
-                    app.host().also { it.bindWorkspace(com.synra.app.PanelClipboard(app)) }
+                    app.host().also { it.bindWorkspace(com.synra.app.PanelClipboard(app), app.touch) }
                 }
                 app.alerts.observe(app, owner)
                 if (activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
@@ -104,7 +106,7 @@ internal class PilotSession(private val activity: PilotActivity) : DefaultLifecy
 }
 
 /** One read-only subscription survives surface loss. Notifications never carry a code or decision. */
-internal class PairAlerts {
+internal class RequestObserver {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var alerts: RequestAlerts? = null
     private var foreground = false
@@ -123,7 +125,7 @@ internal class PairAlerts {
             try {
                 while (true) {
                     val home = updates.nextSnapshot() ?: break
-                    incoming = home.pairing?.takeIf { it.incoming }?.request
+                    incoming = home.prompt
                     visible(foreground)
                 }
             } finally {

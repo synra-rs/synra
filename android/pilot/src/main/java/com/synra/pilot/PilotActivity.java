@@ -3,6 +3,7 @@ package com.synra.pilot;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.content.Intent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
@@ -40,6 +41,12 @@ public final class PilotActivity extends GpuiInputActivity implements SurfaceHol
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         new PilotSession(this);
+        if (state == null) Intents.receive(this, getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        Intents.receive(this, intent);
     }
 
     // GPUI consumes menu, modal and detail back presses before reaching the root.

@@ -101,6 +101,13 @@ impl ViewSession {
         self.snapshot.as_deref()
     }
 
+    /// The host authorizes a native touch surface, never a guest button binding.
+    pub fn gesture_activation(&self, node: u32) -> Option<Activation> {
+        let State::Active(publication) = &self.state else { return None };
+        matches!(self.view()?.component(node), Some(crate::view::Component::GestureSurface { .. }))
+            .then(|| Activation { publication: Arc::downgrade(publication), node })
+    }
+
     pub fn activation(&self, node: u32) -> Option<Activation> {
         let State::Active(publication) = &self.state else {
             return None;

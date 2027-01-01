@@ -132,6 +132,20 @@ impl Workspace {
             if !page.session().is_some_and(|session| session.accepts(event)) {
                 return;
             }
+            if page
+                .session()
+                .and_then(|s| s.gesture_activation(event.node()))
+                .is_some()
+            {
+                if let Some(service) = cx.try_global::<crate::TouchService>() {
+                    match page.gesture_offer(event.node()) {
+                        Ok(offer) => (service.0)(offer),
+                        Err(error) => self.plugins.error = Some(error.to_string()),
+                    }
+                    cx.notify();
+                }
+                return;
+            }
             if let Some(editor) = self.plugins.editors.get(event.node()) {
                 let Some(text) = editor.read(cx).draft() else {
                     self.plugins.notice = Some(

@@ -14,6 +14,7 @@ fn expired_message(lang: synra_host::Language) -> &'static str {
 async fn choose(
     cx: &mut AsyncApp,
     request: FileRequest,
+    shared: Option<crate::handoff::Import>,
     #[cfg(feature = "smoke")] fixture: Option<PathBuf>,
     #[cfg(feature = "smoke")] limit: Option<std::time::Duration>,
 ) -> Result<Option<FileChoice>> {
@@ -22,6 +23,17 @@ async fn choose(
         .background_executor()
         .spawn(async move { request.prepare() })
         .await?;
+    if let Some(import) = shared {
+        return cx
+            .background_executor()
+            .spawn(async move {
+                let path = super::picked::Picked(import().ok_or_else(|| {
+                    anyhow::anyhow!(lang.text("无法读取分享的文件", "Could not read shared file"))
+                })?);
+                dialog.choose(&path.0).map(Some)
+            })
+            .await;
+    }
     #[cfg(feature = "smoke")]
     if let Some(path) = fixture {
         return cx
@@ -76,9 +88,18 @@ async fn choose(
 
 impl Workspace {
     pub(super) fn choose_attachment(&mut self, request: FileRequest, cx: &mut Context<Self>) {
+        self.accept_selection(request, None, cx);
+    }
+
+    pub(crate) fn accept_selection(
+        &mut self,
+        request: FileRequest,
+        shared: Option<crate::handoff::Import>,
+        cx: &mut Context<Self>,
+    ) {
         self.plugins.error = None;
         if let Some(guest) = &mut self.guest {
-            guest.picking = true;
+            guest.picking = shared.is_none();
         }
         #[cfg(feature = "smoke")]
         let fixture = self.plugins.smoke_selection.take();
@@ -89,6 +110,7 @@ impl Workspace {
             let choice = choose(
                 cx,
                 request,
+                shared,
                 #[cfg(feature = "smoke")]
                 fixture,
                 #[cfg(feature = "smoke")]

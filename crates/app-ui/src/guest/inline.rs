@@ -12,6 +12,11 @@ impl Global for SingleWindow {}
 pub struct ClipboardService(pub std::sync::Arc<dyn Fn(&PluginPage) + Send + Sync>);
 impl Global for ClipboardService {}
 
+/// Raw contacts stay with the platform view and its foreground-only connection.
+#[derive(Clone)]
+pub struct TouchService(pub std::sync::Arc<dyn Fn(synra_host::GestureOffer) + Send + Sync>);
+impl Global for TouchService {}
+
 impl Workspace {
     pub(crate) fn embed_guest(
         &mut self,

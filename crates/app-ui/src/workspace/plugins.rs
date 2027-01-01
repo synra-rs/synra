@@ -120,15 +120,7 @@ impl Workspace {
                 match result {
                     Ok(Ok(Some(mut files))) => {
                         if let Some(file) = files.pop() {
-                            let copy = picked::Picked(file);
-                            this.plugin_job(
-                                move |host| {
-                                    host.manage_plugin(PluginAction::Review(copy.0.clone()))?;
-                                    Ok(None)
-                                },
-                                None,
-                                cx,
-                            );
+                            this.review_selection(Box::new(move || Some(file)), cx);
                         }
                     }
                     Ok(Ok(None)) => {}
@@ -143,6 +135,25 @@ impl Workspace {
             });
         }));
         cx.notify();
+    }
+
+    pub(crate) fn review_selection(
+        &mut self,
+        import: crate::handoff::Import,
+        cx: &mut Context<Self>,
+    ) {
+        let lang = crate::language::language(cx);
+        self.plugin_job(
+            move |host| {
+                let copy = picked::Picked(import().ok_or_else(|| {
+                    anyhow::anyhow!(lang.text("无法读取插件包", "Cannot read package"))
+                })?);
+                host.manage_plugin(PluginAction::Review(copy.0.clone()))?;
+                Ok(None)
+            },
+            None,
+            cx,
+        );
     }
 
     #[cfg(any(windows, feature = "smoke"))]

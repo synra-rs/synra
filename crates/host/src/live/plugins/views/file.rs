@@ -36,6 +36,26 @@ pub struct FileChoice {
 }
 
 impl PluginPage {
+    /// Only one visible file control may resolve the manifest's system share binding.
+    pub fn shared_file_activation(&self) -> Option<Activation> {
+        let binding = self.shared_file_binding()?;
+        let session = self.session()?;
+        let view = session.view()?;
+        let mut todo = vec![view.root()];
+        let mut found = None;
+        while let Some(node) = todo.pop() {
+            match view.component(node)? {
+                Component::SelectFile { .. } if view.activation(node) == Some(binding) => {
+                    if found.replace(session.activation(node)?).is_some() { return None; }
+                }
+                Component::Column(ids) | Component::Group { children: ids, .. }
+                    | Component::Grid { children: ids, .. } => todo.extend(ids.iter().copied()),
+                _ => {}
+            }
+        }
+        found
+    }
+
     pub(super) fn file_target(&self, event: &Activation) -> Option<DeviceId> {
         match self.session()?.view()?.component(event.node())? {
             Component::SelectFile { target, .. } => Some(*target),

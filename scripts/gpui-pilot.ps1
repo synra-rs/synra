@@ -31,7 +31,7 @@ function Write-PilotBridge([string]$Output) {
     Copy-Item -LiteralPath 'android/app/src/main/res/xml/data_extraction_rules.xml' -Destination $xml.FullName -Force
     $common = 'android/app/src/main/kotlin/com/synra/app'
     $shared = New-Item -ItemType Directory -Force -Path "$Output/kotlin"
-    foreach ($file in 'SynraApplication.kt','RequestAlerts.kt','DocumentReader.kt','PanelClipboard.kt') {
+    foreach ($file in 'SynraApplication.kt','RequestAlerts.kt','DocumentReader.kt','PanelClipboard.kt','TouchCaptureView.kt','ExternalPackages.kt','DeviceLinks.kt') {
         Copy-Item -LiteralPath "$common/$file" -Destination $shared.FullName -Force
     }
     Copy-Item -LiteralPath "$src/LICENSE-APACHE" -Destination "$Output/LICENSE-gpui-mobile" -Force
