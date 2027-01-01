@@ -51,7 +51,7 @@ impl Search {
         self.field.focus_handle(cx).is_focused(window) && self.field.read(cx).composing()
     }
 
-    fn scroll_to_selection(&self) {
+    pub(crate) fn scroll_to_selection(&self) {
         if let Some(index) = self.index.position() {
             self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
         } else {
@@ -151,7 +151,12 @@ impl Workspace {
         self.plugins.show_installed();
         self.plugins.clear_draft();
         self.plugins.error = None;
-        self.installed.list.focus(window, cx);
+        self.plugin_detail_key = Some(key.clone());
+        if self.layout.compact {
+            self.plugin_focus.focus(window, cx);
+        } else {
+            self.installed.list.focus(window, cx);
+        }
         self.installed.scroll_to_selection();
         cx.notify();
     }
@@ -168,7 +173,7 @@ impl Workspace {
         }
     }
 
-    pub(super) fn return_to_plugins(&self, window: &mut Window, cx: &mut App) -> bool {
+    pub(super) fn return_to_plugins(&mut self, window: &mut Window, cx: &mut App) -> bool {
         if self.plugins.busy()
             || self.plugins.discovering()
             || self
@@ -179,6 +184,7 @@ impl Workspace {
         {
             return false;
         }
+        self.plugin_detail_key = None;
         self.installed.field.focus_handle(cx).focus(window, cx);
         true
     }

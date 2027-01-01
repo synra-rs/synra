@@ -38,6 +38,7 @@ impl Workspace {
                 self.devices.set_filter(Filter::All);
                 self.devices.search("");
                 self.devices.select(id);
+                self.device_detail = Some(id);
                 self.show_selection();
                 self.list_focus.focus(window, cx);
             }
@@ -46,6 +47,7 @@ impl Workspace {
                 self.plugins.show_installed();
                 self.plugins.error = None;
                 self.installed.reveal(key.id.to_string(), cx);
+                self.plugin_detail_key = Some(key);
                 self.installed.list.focus(window, cx);
             }
             Target::Setting(section) => match section {

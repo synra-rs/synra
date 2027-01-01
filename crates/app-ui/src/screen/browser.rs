@@ -31,6 +31,7 @@ impl Workspace {
                     ui.choice(label, label, self.devices.filter == filter, true)
                         .flex_grow(1.)
                         .on_click(cx.listener(move |this, _, _, cx| {
+                            this.device_detail = None;
                             this.devices.set_filter(filter);
                             this.show_selection();
                             cx.notify();
@@ -61,8 +62,13 @@ impl Workspace {
             crate::devices::device_row(ui, device, selected, subtitle, label, tone)
                 .on_click(cx.listener(move |this, _, w, cx| {
                     this.devices.select(id);
+                    this.device_detail = Some(id);
                     this.copied = None;
-                    this.list_focus.focus(w, cx);
+                    if this.layout.compact {
+                        this.copy_focus.focus(w, cx);
+                    } else {
+                        this.list_focus.focus(w, cx);
+                    }
                     cx.notify();
                 }))
                 .on_aux_click(cx.listener(move |this, event: &ClickEvent, w, cx| {
@@ -102,6 +108,7 @@ impl Workspace {
         current(cx)
             .button("refresh", label, style)
             .min_w(px(100.))
+            .h(px(if self.layout.compact { 44. } else { 36. }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if retry {
                     this.host_command(synra_host::Host::retry_devices, cx);
@@ -171,12 +178,14 @@ impl Workspace {
             .min_w_0()
             .child(
                 column()
-                    .p(px(20.))
-                    .gap(px(14.))
+                    .p(px(if self.layout.compact { 10. } else { 20. }))
+                    .gap(px(if self.layout.short { 5. } else { 12. }))
                     .child(
                         row()
-                            .gap(px(10.))
-                            .child(ui.section_heading(lang.text("我的设备", "Devices")))
+                            .gap(px(if self.layout.compact { 4. } else { 10. }))
+                            .when(!self.layout.compact, |el| {
+                                el.child(ui.section_heading(lang.text("我的设备", "Devices")))
+                            })
                             .child(ui.caption(if count == self.devices.total() {
                                 crate::localized!(lang, "{count} 台", "{count} total")
                             } else {

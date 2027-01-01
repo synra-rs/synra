@@ -239,3 +239,39 @@ fn middle_click_reviews_only_the_clicked_history_row(cx: &mut TestAppContext) {
     }
     close(window, cx);
 }
+
+#[gpui::test]
+fn compact_details_require_explicit_selection_and_back_preserves_the_row(cx: &mut TestAppContext) {
+    use gpui::{px, size};
+    cx.update(|cx| cx.set_global(crate::language::Current(Language::Chinese)));
+    let window = open(cx);
+    let mut visual = VisualTestContext::from_window(window.into(), cx);
+    visual.simulate_accessibility_activation();
+    visual.simulate_resize(size(px(360.), px(720.)));
+    let list = tree(&mut visual);
+    named(&list, "ListBox", "设备列表");
+    assert!(!list.to_string().contains("返回列表"));
+    window
+        .update(cx, |view, w, cx| view.focus_page(w, cx))
+        .unwrap();
+    visual.simulate_keystrokes("down enter");
+    let details = tree(&mut visual);
+    named(&details, "Button", "返回列表");
+    let id = window
+        .update(cx, |view, _, _| view.device_detail.unwrap())
+        .unwrap();
+    visual.simulate_resize(size(px(920.), px(660.)));
+    named(&tree(&mut visual), "ListBox", "设备列表");
+    visual.simulate_resize(size(px(360.), px(720.)));
+    named(&tree(&mut visual), "Button", "返回列表");
+    visual.simulate_keystrokes("escape");
+    named(&tree(&mut visual), "ListBox", "设备列表");
+    window
+        .update(cx, |view, w, _| {
+            assert!(view.device_detail.is_none());
+            assert!(view.devices.is_selected(id));
+            assert!(view.list_focus.is_focused(w));
+        })
+        .unwrap();
+    close(window, cx);
+}

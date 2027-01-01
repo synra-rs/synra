@@ -2,7 +2,9 @@ use super::*;
 
 impl Workspace {
     pub(super) fn footer(&self, lang: synra_host::Language, cx: &mut Context<Self>) -> Div {
-        let help = if self.preview.is_some() {
+        let help = if self.layout.compact {
+            ""
+        } else if self.preview.is_some() {
             lang.text("Esc  返回设备", "Esc  Devices")
         } else if self.page == Page::Home {
             lang.text(
@@ -62,7 +64,7 @@ impl Workspace {
             .filter(|controls| self.page == Page::Home || !controls.shortcut || !controls.tray)
             .map_or(help, |controls| controls.hint(lang));
         let footer = row()
-            .h(px(50.))
+            .h(px(if self.layout.compact { 40. } else { 50. }))
             .flex_none()
             .gap(px(10.))
             .child(self.feedback(help, cx));

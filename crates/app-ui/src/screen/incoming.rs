@@ -27,6 +27,14 @@ impl Workspace {
         }
         let pair = snapshot.pairing.as_ref().filter(|p| p.id() == id);
         match event.keystroke.key.as_str() {
+            // An incoming prompt can interrupt an IME composition. Escape must
+            // never decide that request on the user's behalf.
+            "escape" if !event.is_held && matches!(pair, Some(Pairing::Outgoing(_))) => {
+                self.host_command(
+                    move |host| host.pairing(synra_host::PairingAction::Cancel(id)),
+                    cx,
+                );
+            }
             "escape" if !event.is_held && pair.is_none() => {
                 self.host_command(move |host| host.transfer(TransferAction::Later(id)), cx);
             }
@@ -129,7 +137,7 @@ impl Workspace {
         let modal = panel(ui)
             .p(px(20.))
             .gap(px(12.))
-            .w(px(490.))
+            .w(self.layout.modal_width(490.))
             .max_w_full()
             .shadow_lg();
         let (name, content) = if let Some(pair) = snapshot.pairing.as_ref().filter(|p| p.id() == id)

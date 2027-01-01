@@ -59,6 +59,15 @@ impl Workspace {
         if self.home_model.favorite_count() > 0 {
             page = page.child(self.favorites(&snapshot.plugins, short, cx));
         }
+        if self.layout.compact {
+            return column().flex_1().min_h_0().child(
+                column()
+                    .id("overview-scroll")
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .child(page.flex_none()),
+            );
+        }
         page
     }
 }

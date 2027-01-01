@@ -74,9 +74,15 @@ impl Workspace {
             .role(Role::AlertDialog)
             .aria_label(heading)
             .aria_description(description)
-            .w(px(456.))
+            .w(self.layout.modal_width(456.))
+            .max_h(px((self.layout.height - 24.).max(80.)))
+            .overflow_y_scroll()
             .shadow_lg()
-            .p(px(synra_ui::metrics::DIALOG_PADDING))
+            .p(px(if self.layout.compact {
+                14.
+            } else {
+                synra_ui::metrics::DIALOG_PADDING
+            }))
             .gap(px(16.))
             .child(title(ui, heading))
             .child(

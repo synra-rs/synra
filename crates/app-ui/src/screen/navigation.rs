@@ -55,7 +55,8 @@ impl Workspace {
     pub(super) fn sidebar(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
-        let rail = width < 1000.;
+        let compact = self.layout.compact;
+        let rail = width < 1000. && !compact;
         let live = matches!(self.source, crate::Source::Live(..));
         let sample = matches!(self.source, crate::Source::Local(Catalog::Sample(_)));
         let pending = self.live.snapshot.as_ref().map_or(0, |s| {
@@ -96,7 +97,18 @@ impl Workspace {
                         )
                     }),
             );
-        if live {
+        if compact {
+            sidebar = row()
+                .w_full()
+                .flex_none()
+                .px(px(8.))
+                .py(px(4.))
+                .gap(px(4.))
+                .bg(rgb(ui.surface))
+                .border_t_1()
+                .border_color(rgb(ui.line));
+        }
+        if live && !compact {
             let enabled = self.can_search() && !self.plugins.busy();
             sidebar = sidebar.child(
                 control(
@@ -145,7 +157,7 @@ impl Workspace {
             let mut entry = control(id, label, ui, true, selected)
                 .mb(px(4.))
                 .when(rail, |el| el.justify_center())
-                .when(selected, |el| {
+                .when(selected && !compact, |el| {
                     el.bg(rgb(ui.selected)).child(
                         div()
                             .absolute()
@@ -157,11 +169,23 @@ impl Workspace {
                             .bg(rgb(ui.primary_deep)),
                     )
                 })
+                .when(compact, |el| {
+                    el.flex_1()
+                        .min_w_0()
+                        .mb_0()
+                        .px_0()
+                        .justify_center()
+                        .gap(px(3.))
+                        .h(px(if self.layout.short { 40. } else { 54. }))
+                        .when(!self.layout.short, |el| el.flex_col())
+                        .when(selected, |el| el.bg(rgb(ui.selected)))
+                        .aria_selected(selected)
+                })
                 .child(icon.draw(20., color))
                 .when(!rail, |el| {
                     el.child(
                         ui.text(label)
-                            .text_size(px(15.))
+                            .text_size(px(if compact { 12. } else { 15. }))
                             .text_color(rgb(color))
                             .font_weight(if selected {
                                 FontWeight::BOLD
@@ -201,6 +225,9 @@ impl Workspace {
                     );
             }
             sidebar = sidebar.child(entry);
+        }
+        if compact {
+            return sidebar;
         }
         let status = match &self.source {
             crate::Source::Local(Catalog::Sample(_)) => lang.text("演示数据", "Demo"),

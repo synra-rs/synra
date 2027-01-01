@@ -29,25 +29,23 @@ impl Workspace {
         } else {
             ""
         };
-        ui.setting(lang.text("语言", "Language"), hint)
-            .child(
-                ui.choice_bar()
-                    .w(px(286.))
-                    .children(choices.map(|(mode, label)| {
-                        let active = mode == selected;
-                        ui.choice(
-                            format!("language-{mode:?}"),
-                            label,
-                            active,
-                            !locked && !busy,
-                        )
-                        .flex_1()
-                        .when(!locked && !busy && !active, |el| {
-                            el.on_click(
-                                cx.listener(move |this, _, _, cx| this.choose_locale(mode, cx)),
-                            )
-                        })
-                    })),
-            )
+        ui.setting(lang.text("语言", "Language"), hint).child(
+            ui.choice_bar()
+                .w(px(286.))
+                .when(self.layout.width < 540., |bar| bar.w_full())
+                .children(choices.map(|(mode, label)| {
+                    let active = mode == selected;
+                    ui.choice(
+                        format!("language-{mode:?}"),
+                        label,
+                        active,
+                        !locked && !busy,
+                    )
+                    .flex_1()
+                    .when(!locked && !busy && !active, |el| {
+                        el.on_click(cx.listener(move |this, _, _, cx| this.choose_locale(mode, cx)))
+                    })
+                })),
+        )
     }
 }

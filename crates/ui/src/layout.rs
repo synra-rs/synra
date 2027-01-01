@@ -33,10 +33,10 @@ impl Palette {
 
     pub fn setting(&self, label: &'static str, hint: impl Into<SharedString>) -> Div {
         let hint = hint.into();
-        row().min_h(px(48.)).gap(px(14.)).child(
+        row().min_h(px(48.)).flex_wrap().gap(px(12.)).child(
             column()
                 .flex_1()
-                .min_w_0()
+                .min_w(px(156.))
                 .gap(px(4.))
                 .child(self.text(label).font_weight(FontWeight::MEDIUM))
                 .when(!hint.is_empty(), |s| s.child(self.caption(hint))),

@@ -19,8 +19,12 @@ import org.junit.Test;
 public final class DevicePageTest {
     private static AccessibilityNodeInfo find(AccessibilityNodeInfo node, String label) {
         if (node == null) return null;
-        if (String.valueOf(node.getText()).contains(label)
-                || String.valueOf(node.getContentDescription()).contains(label)) return node;
+        String text = String.valueOf(node.getText());
+        String description = String.valueOf(node.getContentDescription());
+        if (label.startsWith("=")) {
+            String name = label.substring(1);
+            if (description.equals(name) || text.equals(name)) return node;
+        } else if (text.contains(label) || description.contains(label)) return node;
         for (int i = 0; i < node.getChildCount(); i++) {
             AccessibilityNodeInfo child = find(node.getChild(i), label);
             if (child != null) return child;
@@ -62,6 +66,13 @@ public final class DevicePageTest {
     @Test public void scanCancelRecreateAndComposeChinese() {
         UiAutomation automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
         try (ActivityScenario<PilotActivity> screen = ActivityScenario.launch(PilotActivity.class)) {
+            tap(automation, "=插件");
+            await(automation, "本地安装");
+            tap(automation, "=设置");
+            await(automation, "发布者密钥");
+            tap(automation, "=首页");
+            await(automation, "管理设备");
+            tap(automation, "=设备");
             tap(automation, "扫描设备");
             tap(automation, "取消扫描");
             await(automation, "扫描设备");

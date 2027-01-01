@@ -12,24 +12,36 @@ pub(crate) struct HostSlot {
     pub(crate) opens: std::sync::Arc<crate::opening::Inbox>,
     gate: Mutex<Option<Profile>>,
     host: OnceLock<Host>,
+    attached: Option<std::sync::Arc<Host>>,
     registry: Mutex<Option<gpui::Task<()>>>,
     #[cfg(all(test, feature = "smoke"))]
     update_passes: std::sync::atomic::AtomicUsize,
 }
 
 impl HostSlot {
+    /// An embedded window may subscribe but must never claim or shut down the platform profile.
+    pub(crate) fn attached(host: std::sync::Arc<Host>) -> Self {
+        Self {
+            attached: Some(host),
+            ..Self::default()
+        }
+    }
+
     pub fn reserve(&self, profile: Profile) {
         *self.gate.lock() = Some(profile);
     }
 
     pub fn get(&self) -> Option<&Host> {
-        self.host.get()
+        self.attached.as_deref().or_else(|| self.host.get())
     }
 
     pub(super) fn start(
         &self,
         startup: synra_host::StartupPreferences,
     ) -> Result<(Subscription, Recovery)> {
+        if let Some(host) = &self.attached {
+            return Ok((host.subscribe(), Recovery::default()));
+        }
         let mut gate = self.gate.lock();
         let profile = gate.as_mut().context("宿主正在退出")?;
         let recovery = profile.begin_desktop();
@@ -83,7 +95,7 @@ impl HostSlot {
     pub fn shutdown(&self) -> Result<()> {
         let mut gate = self.gate.lock();
         self.registry.lock().take();
-        if let Some(host) = self.get() {
+        if let Some(host) = self.host.get() {
             host.shutdown(Duration::from_secs(8))?;
         }
         if let Some(profile) = gate.as_mut() {

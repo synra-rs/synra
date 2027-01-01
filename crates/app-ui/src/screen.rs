@@ -4,6 +4,7 @@ mod device_dialog;
 mod event_dialog;
 mod feedback;
 mod footer;
+mod frame;
 mod home;
 mod incoming;
 pub(crate) use incoming::Incoming;
@@ -58,6 +59,8 @@ fn option(selected: bool) -> ButtonStyle {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.layout = crate::layout::Layout::read(window);
+        let compact = self.layout.compact;
         let lang = crate::language::language(cx);
         let ui = current(cx);
         #[cfg(windows)]
@@ -80,7 +83,7 @@ impl Render for Workspace {
             self.close_palette(window, cx);
         }
         let width = f32::from(window.viewport_size().width);
-        let sidebar = self.sidebar(width, cx);
+        let navigation = self.sidebar(width, cx);
         let mut root = column()
             .when(cfg!(windows), |el| el.font_family("Microsoft YaHei UI"))
             .flex_1()
@@ -91,7 +94,9 @@ impl Render for Workspace {
             } else {
                 1240.
             }))
-            .px(px(if width < 1000. {
+            .px(px(if compact {
+                12.
+            } else if width < 1000. {
                 16.
             } else if width < 1100. {
                 24.
@@ -100,30 +105,16 @@ impl Render for Workspace {
             }))
             .bg(rgb(ui.screen))
             .text_color(rgb(ui.ink))
-            .child(
-                row()
-                    .flex_none()
-                    .h(px(if window.viewport_size().height < px(690.) {
-                        62.
-                    } else {
-                        82.
-                    }))
-                    .gap(px(12.))
-                    .child(
-                        title(ui, self.page.label(lang))
-                            .text_size(px(30.))
-                            .font_weight(FontWeight::BOLD),
-                    )
-                    .child(div().flex_1())
-                    .children(self.pointer_banner(cx)),
-            )
+            .when(!self.layout.short || self.layout.height >= 320., |el| {
+                el.child(self.heading(cx))
+            })
             .children(self.recovery_banner(cx));
         #[cfg(windows)]
         if matches!(self.source, crate::Source::Live(..)) {
             root = root.children(self.open_banner(cx));
         }
         if self.page == Page::Home {
-            root = root.child(self.home(window.viewport_size().height < px(706.), cx));
+            root = root.child(self.home(compact || window.viewport_size().height < px(706.), cx));
             if !self.home_model.marked_ready
                 && self.live.snapshot.is_some()
                 && let crate::Source::Live(_, slot) = &self.source
@@ -140,10 +131,11 @@ impl Render for Workspace {
         } else if let Some(preview) = &self.preview {
             root = root.child(preview.render(window, cx));
         } else {
+            let detail = self.showing_device();
             root = root.child(
                 synra_ui::split_view()
-                    .child(self.browser(cx))
-                    .child(self.detail(cx)),
+                    .when(!compact || !detail, |el| el.child(self.browser(cx)))
+                    .when(!compact || detail, |el| el.child(self.detail(cx))),
             );
         }
         let root = div()
@@ -153,14 +145,18 @@ impl Render for Workspace {
             .when(cfg!(windows), |el| el.font_family("Microsoft YaHei UI"))
             .capture_key_down(cx.listener(Self::emergency_key))
             .on_key_down(cx.listener(Self::key))
-            .child(sidebar)
+            .when(compact, |el| el.flex_col_reverse())
+            .child(navigation)
             .child(
                 div()
                     .flex()
                     .min_w_0()
+                    .min_h_0()
                     .flex_1()
                     .justify_center()
-                    .child(root.child(self.footer(lang, cx))),
+                    .child(root.when(self.layout.height >= 390., |body| {
+                        body.child(self.footer(lang, cx))
+                    })),
             );
         let root = self.workspace_actions(root, cx);
         #[cfg(windows)]

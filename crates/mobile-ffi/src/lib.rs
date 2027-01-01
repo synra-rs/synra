@@ -128,7 +128,7 @@ impl MobileHost {
 impl MobileHost {
     /// Keep ownership in SynraApplication. No pointer or second host crosses JNI.
     pub fn bind_device_page(&self) -> Result<(), MobileError> {
-        synra_pilot::bind(&self.host)
+        synra_pilot::bind(&self.host, &self.directory)
             .then_some(())
             .ok_or(MobileError::InUse)
     }

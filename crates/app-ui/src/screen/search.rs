@@ -33,7 +33,15 @@ impl Workspace {
             .tab_stop(false)
             .on_click(cx.listener(|this, _, w, cx| this.clear_palette(w, cx)));
         let close = ui
-            .button("close-search", "Esc", ButtonStyle::Quiet)
+            .button(
+                "close-search",
+                if self.layout.compact {
+                    lang.text("关闭", "Close")
+                } else {
+                    "Esc"
+                },
+                ButtonStyle::Quiet,
+            )
             .tab_stop(false)
             .aria_label(lang.text("关闭搜索", "Close search"))
             .on_click(cx.listener(|this, _, w, cx| this.close_palette(w, cx)));
@@ -41,8 +49,8 @@ impl Workspace {
         let extra = if has_error { 46. } else { 0. };
         let height = 122. + 56. * count.clamp(1, 6) as f32 + extra;
         let mut body = panel(ui)
-            .w(px(606.))
-            .h(px(height))
+            .w(self.layout.modal_width(606.))
+            .h(px(height.min((self.layout.height - 32.).max(100.))))
             .p(px(18.))
             .gap(px(12.))
             .shadow_lg()
@@ -115,7 +123,7 @@ impl Workspace {
             .inset_0()
             .flex()
             .items_start()
-            .pt(px(80.))
+            .pt(px(if self.layout.compact { 12. } else { 80. }))
             .justify_center()
             .child(
                 div()

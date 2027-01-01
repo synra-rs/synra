@@ -16,8 +16,11 @@ impl Workspace {
             crate::localized!(lang, "{count} / {total} 个", "{count} of {total}")
         };
         let mut area = panel(ui)
-            .w(px(300.))
-            .flex_none()
+            .when_else(
+                self.layout.compact,
+                |el| el.flex_1().min_w_0(),
+                |el| el.w(px(300.)).flex_none(),
+            )
             .p(px(18.))
             .gap(px(12.))
             .child(
@@ -89,7 +92,11 @@ impl Workspace {
         area.child(self.installed.field.clone())
             .child(self.installed_filters(cx))
             .child(self.installed_rows(cx))
-            .child(ui.caption(lang.text("Ctrl+F 搜索 · ↑↓ 选择", "Ctrl+F Search · ↑↓ Select")))
+            .when(!self.layout.compact, |el| {
+                el.child(
+                    ui.caption(lang.text("Ctrl+F 搜索 · ↑↓ 选择", "Ctrl+F Search · ↑↓ Select")),
+                )
+            })
     }
 
     fn installed_filters(&self, cx: &mut Context<Self>) -> Div {

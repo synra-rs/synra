@@ -3,9 +3,12 @@ pub mod art;
 pub mod devices;
 mod diagnostics;
 mod guest;
+mod hosted;
 mod icons;
+pub use hosted::{RootBack, open_hosted};
 mod language;
 use language::localized;
+mod layout;
 mod live;
 pub mod model;
 #[cfg(windows)]
@@ -39,7 +42,7 @@ fn settings(hidden: bool, cx: &gpui::App) -> WindowOptions {
         show: !hidden,
         focus: !hidden,
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        window_min_size: Some(size(px(860.), px(620.))),
+        window_min_size: Some(size(px(330.), px(430.))),
         titlebar: Some(TitlebarOptions {
             title: Some("Synra".into()),
             ..Default::default()
@@ -98,18 +101,7 @@ pub fn run_desktop(application: fn() -> gpui::Application) -> Result<()> {
     application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx| {
-            guest::track_closures(cx);
-            cx.set_global(language::Current(preferences.0.language()));
-            cx.set_global(preferences);
-            cx.set_global(synra_ui::InputMessages {
-                invalid_line: |limit, cx| {
-                    localized!(
-                        language::language(cx),
-                        "修改未应用，请输入不超过 {limit} 字节的单行文本",
-                        "Edit rejected. Enter a single line of up to {limit} bytes."
-                    )
-                },
-            });
+            initialize(cx, preferences);
             cx.spawn(async move |cx| {
                 #[cfg(windows)]
                 if let Some(resident) = resident {
@@ -149,4 +141,19 @@ pub fn run_desktop(application: fn() -> gpui::Application) -> Result<()> {
             .close()?;
     }
     result.replace(Ok(()))
+}
+
+fn initialize(cx: &mut gpui::App, preferences: language::Startup) {
+    guest::track_closures(cx);
+    cx.set_global(language::Current(preferences.0.language()));
+    cx.set_global(preferences);
+    cx.set_global(synra_ui::InputMessages {
+        invalid_line: |limit, cx| {
+            localized!(
+                language::language(cx),
+                "修改未应用，请输入不超过 {limit} 字节的单行文本",
+                "Edit rejected. Enter a single line of up to {limit} bytes."
+            )
+        },
+    });
 }

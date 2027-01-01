@@ -93,17 +93,24 @@ impl Workspace {
             _ => art::Icon::Plugins,
         };
         row()
+            .when(self.layout.compact, |el| {
+                el.flex_col().items_start().flex_none()
+            })
             .gap(px(16.))
             .p(px(20.))
             .bg(rgb(ui.raised))
             .rounded(px(14.))
             .border_1()
             .border_color(rgb(ui.line))
-            .child(icon.tile(ui))
+            .when(!self.layout.short, |el| el.child(icon.tile(ui)))
             .child(
                 column()
                     .min_w_0()
-                    .flex_1()
+                    .when_else(
+                        self.layout.compact,
+                        |el| el.w_full().flex_none(),
+                        |el| el.flex_1(),
+                    )
                     .gap(px(6.))
                     .child(
                         ui.text(heading)

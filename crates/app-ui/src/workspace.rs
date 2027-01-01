@@ -47,6 +47,9 @@ pub struct Workspace {
     pub(crate) simulate_prompt_foreground: bool,
     pub(crate) guest: Option<crate::guest::Guest>,
     pub(super) page: Page,
+    pub(crate) layout: crate::layout::Layout,
+    pub(crate) device_detail: Option<DeviceId>,
+    pub(crate) plugin_detail_key: Option<synra_host::PluginKey>,
     pub(super) palette: Option<search::Palette>,
     pub(super) search_notice: Option<&'static str>,
     pub(super) home_focus: FocusHandle,
@@ -95,6 +98,7 @@ impl Workspace {
             Page::Devices
         };
         let mut view = Self::shell(source, page, cx);
+        view.layout = crate::layout::Layout::read(window);
         view.observe_appearance(window, cx);
         cx.observe_window_activation(window, |view, w, cx| {
             if !w.is_window_active() {
@@ -118,6 +122,7 @@ impl Workspace {
             )
         });
         let query = cx.subscribe(&field, |this, _field, event: &QueryChanged, cx| {
+            this.device_detail = None;
             this.devices.search(&event.0);
             this.show_selection();
             cx.notify();
@@ -137,6 +142,9 @@ impl Workspace {
             #[cfg(windows)]
             open_timer: None,
             page,
+            layout: Default::default(),
+            device_detail: None,
+            plugin_detail_key: None,
             palette: None,
             search_notice: None,
             home_focus: cx.focus_handle().tab_stop(true),

@@ -35,13 +35,13 @@ extern "system" fn Java_com_synra_pilot_PilotActivity_attach(
             )?;
             return Err(jni::errors::Error::JavaException);
         }
-        let owner = super::OWNER
+        let (owner, config) = super::OWNER
             .get()
-            .and_then(|weak| weak.upgrade())
+            .and_then(|(weak, config)| Some((weak.upgrade()?, config.clone())))
             .ok_or(jni::errors::Error::NullPtr("Mobile host unavailable"))?;
         host::start(move |cx| {
-            cx.set_global(synra_app_ui::devices::RootBack(background));
-            synra_app_ui::devices::open(cx, Default::default(), None, owner);
+            cx.set_global(synra_app_ui::RootBack(background));
+            synra_app_ui::open_hosted(cx, Default::default(), config, owner);
         });
         Ok(())
     })

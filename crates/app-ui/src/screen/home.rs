@@ -46,7 +46,9 @@ impl Workspace {
                 .min_h_0()
                 .gap(px(18.))
                 .child(self.approval_panel(prompt, snapshot, cx))
-                .child(devices(snapshot, false, cx).w(px(302.)).flex_none());
+                .when(!self.layout.compact, |el| {
+                    el.child(devices(snapshot, false, cx).w(px(302.)).flex_none())
+                });
         }
         self.overview(snapshot, short, cx)
     }

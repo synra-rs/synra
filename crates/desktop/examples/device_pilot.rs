@@ -14,7 +14,7 @@ fn main() -> anyhow::Result<()> {
         .map(|dir| dir.path().to_owned())
         .or_else(|| dirs::data_local_dir().map(|dir| dir.join("SynraDevicePilot")))
         .ok_or_else(|| anyhow::anyhow!("无法获取本机资料目录"))?;
-    let owner = Host::start(HostConfig {
+    let config = HostConfig {
         directory,
         network: if capture {
             Network::Loopback
@@ -22,8 +22,8 @@ fn main() -> anyhow::Result<()> {
             Network::Lan
         },
         display_name: None,
-    })
-    .map(Arc::new);
+    };
+    let owner = Host::start(config.clone()).map(Arc::new);
     #[cfg(windows)]
     if let Err(error) = &owner {
         use winsafe::{HWND, co::MB, prelude::Handle};
@@ -41,12 +41,12 @@ fn main() -> anyhow::Result<()> {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(330.), px(430.))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Synra · 设备预览".into()),
+                    title: Some("Synra · 共享界面预览".into()),
                     ..Default::default()
                 }),
                 ..Default::default()
             };
-            synra_app_ui::devices::open(cx, options, Some("Microsoft YaHei UI"), host);
+            synra_app_ui::open_hosted(cx, options, config, host);
             #[cfg(feature = "smoke")]
             if capture {
                 cx.spawn(async move |cx| {

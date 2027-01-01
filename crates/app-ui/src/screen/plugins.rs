@@ -76,7 +76,21 @@ impl Workspace {
                 .child(ui.text(lang.text("设备服务尚未就绪", "Device service is not ready")));
         };
         let library = &snapshot.plugins;
-        let mut area = panel(ui).flex_1().min_w_0().p(px(22.)).gap(px(14.));
+        let compact = self.layout.compact;
+        let show_content = self.showing_plugin()
+            || library.review.is_some()
+            || self.plugins.download.is_some()
+            || self.plugins.choosing.is_some()
+            || self.plugins.discovering()
+            || self.plugins.inspection.is_some();
+        if compact && !show_content {
+            return self.plugin_list(library, cx);
+        }
+        let mut area = panel(ui)
+            .flex_1()
+            .min_w_0()
+            .p(px(if compact { 12. } else { 22. }))
+            .gap(px(14.));
         if let Some(task) = snapshot
             .transfers
             .iter()
@@ -143,7 +157,7 @@ impl Workspace {
             area = area.child(empty(lang, ui, self.live.recovery.plugins_paused()));
         }
         synra_ui::split_view()
-            .child(self.plugin_list(library, cx))
+            .when(!compact, |el| el.child(self.plugin_list(library, cx)))
             .child(area)
     }
 }

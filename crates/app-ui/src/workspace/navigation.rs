@@ -18,6 +18,7 @@ impl Workspace {
             Page::Home => self.home_focus.focus(window, cx),
             Page::Settings => self.settings_focus.focus(window, cx),
             Page::Plugins => self.plugin_focus.focus(window, cx),
+            Page::Devices if self.layout.compact => self.list_focus.focus(window, cx),
             Page::Devices => self.field.focus_handle(cx).focus(window, cx),
             Page::Preview => self.preview_focus.focus(window, cx),
         }
@@ -45,6 +46,8 @@ impl Workspace {
         self.search_notice = None;
         self.live.approval.clear();
         self.page = page;
+        self.device_detail = None;
+        self.plugin_detail_key = None;
         self.plugins.clear_draft();
         self.live.confirm = None;
         self.preview = (page == Page::Preview).then(|| Preview::new(crate::language::language(cx)));
@@ -130,6 +133,10 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
+        if key.key == "escape" && !event.is_held && self.back_to_list(window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if self.page == Page::Plugins && self.plugin_search_key(event, window, cx) {
             cx.stop_propagation();
             return;
@@ -141,6 +148,18 @@ impl Workspace {
                 {
                     log.update(cx, |panel, cx| panel.inspect_current(cx));
                 }
+            }
+            "enter"
+                if devices
+                    && self.layout.compact
+                    && !event.is_held
+                    && (self.list_focus.is_focused(window)
+                        || self.field.focus_handle(cx).is_focused(window))
+                    && let Some(card) = self.devices.current() =>
+            {
+                self.device_detail = Some(card.device_id);
+                self.copy_focus.focus(window, cx);
+                cx.notify();
             }
             "enter" if searching && !event.is_held => self.search_plugins(false, window, cx),
             #[cfg(windows)]
@@ -171,6 +190,14 @@ impl Workspace {
                 self.focus_page(window, cx);
                 self.cancel_sync(cx);
             }
+            "escape"
+                if self.page == Page::Plugins
+                    && self.layout.compact
+                    && !self.showing_plugin()
+                    && !self.plugins.busy() =>
+            {
+                self.navigate(Page::Home, window, cx);
+            }
             "escape" if self.page == Page::Plugins => {
                 let editing = self.plugins.draft.is_some() || self.plugins.confirm.is_some();
                 self.plugins.clear_draft();
@@ -179,9 +206,19 @@ impl Workspace {
                 }
                 cx.notify();
             }
+            "escape" if !event.is_held && self.page != Page::Home && self.layout.compact => {
+                self.navigate(Page::Home, window, cx);
+            }
+            "escape"
+                if !event.is_held
+                    && let Some(back) = cx.try_global::<crate::RootBack>() =>
+            {
+                (back.0)();
+            }
             "tab" if key.modifiers.shift => window.focus_prev(cx),
             "tab" => window.focus_next(cx),
             "f" if self.page != Page::Preview && key.modifiers.secondary(cx) => {
+                self.device_detail = None;
                 self.navigate(Page::Devices, window, cx);
                 if self.page == Page::Devices {
                     self.field.focus_handle(cx).focus(window, cx)

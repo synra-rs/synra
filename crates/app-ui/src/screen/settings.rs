@@ -165,7 +165,7 @@ impl Workspace {
         let follow = |id: &'static str, content| focus_row(&self.settings.scroll, id, content);
         let page = column()
             .gap(px(if compact { 8. } else { 14. }))
-            .px(px(24.))
+            .px(px(if self.layout.compact { 16. } else { 24. }))
             .py(px(if compact { 14. } else { 24. }))
             .child(follow("settings-heading", heading))
             .child(follow("settings-theme", self.theme_controls(cx)))

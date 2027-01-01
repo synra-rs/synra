@@ -34,6 +34,7 @@ impl Workspace {
         ui.setting(lang.text("外观", "Appearance"), hint).child(
             ui.choice_bar()
                 .w(px(286.))
+                .when(self.layout.width < 540., |bar| bar.w_full())
                 .children(choices.map(|(mode, label)| {
                     let active = mode == selected;
                     ui.choice(format!("theme-{mode:?}"), label, active, !locked && !busy)
