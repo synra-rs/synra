@@ -98,24 +98,21 @@ impl Workspace {
                         }))
                     })
                     .when(!self.plugins.busy(), |el| {
-                        el.child(
-                            ui.button(
+                        let label = lang.text("刷新", "Refresh");
+                        let refresh = if self.layout.compact {
+                            ui.icon_button(
                                 "refresh-view",
-                                if self.layout.compact {
-                                    "↻"
-                                } else {
-                                    lang.text("刷新", "Refresh")
-                                },
-                                ButtonStyle::Quiet,
+                                label,
+                                div().child(art::Icon::Refresh.draw(20., ui.muted)),
                             )
-                            .aria_label(lang.text("刷新", "Refresh"))
-                            .on_click(cx.listener(
-                                |this, _, window, cx| {
-                                    this.focus_page(window, cx);
-                                    this.refresh_surface(cx);
-                                },
-                            )),
-                        )
+                            .size(px(44.))
+                        } else {
+                            ui.button("refresh-view", label, ButtonStyle::Quiet)
+                        };
+                        el.child(refresh.on_click(cx.listener(|this, _, window, cx| {
+                            this.focus_page(window, cx);
+                            this.refresh_surface(cx);
+                        })))
                     })
                     .child(
                         ui.button(
