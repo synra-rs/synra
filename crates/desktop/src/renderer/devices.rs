@@ -1,9 +1,9 @@
 //! A device relation consists of two summaries, a connector and an optional
 //! two-option menu. All content and actions are supplied by the guest.
 use super::{Component, Renderer, ViewRole};
-use gpui::{AnyElement, App, Div, FontWeight, SharedString, Window, prelude::*, px, rgb};
+use gpui::{AnyElement, App, Div, SharedString, Window, prelude::*, px};
 use synra_host::Activation;
-use synra_ui::{column, row};
+use synra_ui::column;
 
 impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F> {
     fn group_children(&self, id: u32, role: ViewRole) -> Option<&[u32]> {
@@ -43,70 +43,29 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
                 .truncate()
                 .text_size(px(24.)),
         };
-        let body = column()
-            .flex_1()
-            .min_w_0()
-            .items_center()
-            .gap(px(4.))
-            .p(px(8.))
-            .child(
-                row()
-                    .size(px(52.))
-                    .justify_center()
-                    .rounded(px(15.))
-                    .bg(rgb(ui.selected))
-                    .child(art),
-            )
-            .child(ui.caption(label.clone()).mt(px(4.)).max_w_full().truncate())
-            .child(
-                ui.text(name.clone())
-                    .text_size(px(16.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .max_w_full()
-                    .truncate(),
-            );
+        let body = ui.endpoint(art, label.clone().into(), name.clone());
         Some((title, name, body))
     }
 
     fn segments(&self, menu: u32, window: &mut Window, cx: &App) -> Option<Div> {
         let ui = self.ui;
         let tabs = self.group_children(menu, ViewRole::Menu)?;
-        if tabs.len() != 2
-            || tabs
-                .iter()
-                .filter(|&&id| matches!(self.view.component(id), Some(Component::Status(_))))
-                .count()
-                != 1
-        {
+        let &[first, second] = tabs else { return None };
+        let segment = |id| -> Option<(u32, SharedString, bool)> {
+            match self.view.component(id)? {
+                Component::Status(label) => Some((id, label.clone().into(), true)),
+                Component::Button { label, .. } => Some((id, label.clone().into(), false)),
+                _ => None,
+            }
+        };
+        let items = [segment(first)?, segment(second)?];
+        if items[0].2 == items[1].2 {
             return None;
         }
-        let mut bar = row()
-            .w_full()
-            .p(px(4.))
-            .gap(px(4.))
-            .rounded(px(14.))
-            .bg(rgb(ui.selected));
-        for &id in tabs {
-            let (text, selected) = match self.view.component(id)? {
-                Component::Status(label) => (label, true),
-                Component::Button { label, .. } => (label, false),
-                _ => return None,
-            };
-            let pill = row()
-                .min_w_0()
-                .flex_1()
-                .h(px(38.))
-                .justify_center()
-                .rounded(px(10.))
-                .when(selected, |el| el.bg(rgb(ui.surface)))
-                .child(
-                    ui.text(text.clone())
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .max_w_full()
-                        .truncate()
-                        .text_color(rgb(if selected { ui.lilac } else { ui.muted })),
-                );
-            bar = bar.child(self.quiet_control(id, text.clone().into(), pill, window, cx)?);
+        let mut bar = ui.segment_bar();
+        for (id, label, selected) in items {
+            let pill = ui.segment(label.clone(), selected);
+            bar = bar.child(self.quiet_control(id, label, pill, window, cx)?);
         }
         Some(bar)
     }
@@ -129,33 +88,13 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
             stack = stack.child(self.segments(menu, window, cx)?);
         }
         let left = self.quiet_control(l_id, l_label, l_body, window, cx)?;
-        let middle = row()
-            .flex_none()
-            .w(px(64.))
-            .h(px(52.))
-            .mt(px(8.))
-            .justify_center()
-            .child(
-                ui.text(label.clone())
-                    .text_size(px(32.))
-                    .text_color(rgb(ui.lilac))
-                    .max_w_full()
-                    .truncate(),
-            );
+        let middle = ui.connector(label.clone());
         let middle = self.quiet_control(connector, label, middle, window, cx)?;
         let right = self.quiet_control(r_id, r_label, r_body, window, cx)?;
-        let pair = row()
-            .items_start()
-            .w_full()
-            .py(px(12.))
-            .px(px(16.))
-            .rounded(px(16.))
-            .border_1()
-            .border_color(rgb(ui.line))
-            .bg(rgb(ui.surface))
-            .child(left)
-            .child(middle)
-            .child(right);
-        Some(stack.child(pair).into_any_element())
+        Some(
+            stack
+                .child(ui.relation(left, middle, right))
+                .into_any_element(),
+        )
     }
 }

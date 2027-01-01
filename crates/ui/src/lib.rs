@@ -4,6 +4,7 @@ mod input;
 pub mod metrics;
 pub mod overlay;
 pub mod palette;
+mod relation;
 
 pub use button::Button;
 use gpui::{Div, SharedString, div, prelude::*, px, rgb};
