@@ -1,5 +1,7 @@
 mod approval;
 mod command;
+#[cfg(all(test, debug_assertions))]
+mod devices;
 mod host_slot;
 #[cfg(all(test, feature = "smoke"))]
 mod settings_tests;

@@ -6,7 +6,9 @@ use synra_host::{Host, HostConfig, StartupPreferences};
 
 use crate::{Source, Workspace, language, live::HostSlot};
 
-pub use crate::devices::RootBack;
+/// Invoked when system back reaches the root of the navigation stack.
+pub struct RootBack(pub fn());
+impl gpui::Global for RootBack {}
 
 /// Bind to the caller's host. No profile is opened by this entry point.
 pub fn open_hosted(cx: &mut App, options: WindowOptions, config: HostConfig, owner: Arc<Host>) {

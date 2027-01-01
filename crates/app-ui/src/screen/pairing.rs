@@ -19,7 +19,9 @@ impl Workspace {
         } else {
             ButtonStyle::Quiet
         };
-        let mut button = ui.button(label, label, style);
+        let mut button = ui
+            .button(label, label, style)
+            .debug_selector(|| label.into());
         if let Some(dialog) = &self.live.incoming
             && !matches!(action, Start(_))
         {

@@ -1,6 +1,5 @@
 //! Shared GPUI workspace. Launchers supply the native platform and own the profile.
 pub mod art;
-pub mod devices;
 mod diagnostics;
 mod guest;
 pub use guest::{ClipboardService, SingleWindow, TouchService};

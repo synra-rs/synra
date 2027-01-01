@@ -1,3 +1,4 @@
+mod row;
 use gpui::{ClickEvent, Role, uniform_list};
 use synra_ui::{ActionMenu, MenuEntry};
 
@@ -59,7 +60,7 @@ impl Workspace {
             device.platform.clone()
         };
         div().h(px(ROW_HEIGHT)).px(px(10.)).pb(px(6.)).child(
-            crate::devices::device_row(ui, device, selected, subtitle, label, tone)
+            row::device_row(ui, device, selected, subtitle, label, tone)
                 .on_click(cx.listener(move |this, _, w, cx| {
                     this.devices.select(id);
                     this.device_detail = Some(id);

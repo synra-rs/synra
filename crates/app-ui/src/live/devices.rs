@@ -1,8 +1,31 @@
-use super::*;
+use super::{HostSlot, Source, Workspace};
+use crate::{
+    model::{Devices, Filter},
+    workspace::Page,
+};
+use gpui::px;
 use gpui::{TestAppContext, VisualTestContext, size};
+use std::{sync::Arc, time::Duration};
+use synra_host::{DeviceId, Host, Pairing, PairingAction, Snapshot};
 
 mod session;
 use session::{seed, wait};
+
+fn open(cx: &mut TestAppContext, host: Arc<Host>) -> gpui::WindowHandle<Workspace> {
+    let config = synra_host::HostConfig {
+        directory: Default::default(),
+        network: synra_host::Network::Loopback,
+        display_name: None,
+    };
+    let source = Source::Live(config, Arc::new(HostSlot::attached(host.clone())));
+    cx.add_window(|w, cx| {
+        let mut page = Workspace::shell(source, Page::Devices, cx);
+        page.layout = crate::layout::Layout::read(w);
+        page.apply_snapshot(host.snapshot(), cx);
+        page.list_focus.focus(w, cx);
+        page
+    })
+}
 
 fn frame(ui: &mut VisualTestContext) -> String {
     ui.run_until_parked();
@@ -25,8 +48,7 @@ fn open_clear(ui: &mut VisualTestContext) {
 fn one_device_page_supports_narrow_and_wide_confirmation(cx: &mut TestAppContext) {
     for width in [340., 920.] {
         let (_profile, host) = seed();
-        let window =
-            cx.add_window(|w, cx| DevicePage::new(None, host.clone(), Task::ready(()), w, cx));
+        let window = open(cx, host.clone());
         let mut ui = VisualTestContext::from_window(window.into(), cx);
         ui.simulate_accessibility_activation();
         ui.simulate_resize(size(px(width), px(680.)));
@@ -41,7 +63,7 @@ fn one_device_page_supports_narrow_and_wide_confirmation(cx: &mut TestAppContext
         frame(&mut ui);
         window
             .update(&mut ui, |page, w, _| {
-                assert!(page.apply.is_focused(w));
+                assert!(page.live.confirm.as_ref().unwrap().apply.is_focused(w));
             })
             .unwrap();
         ui.update(|w, cx| {
@@ -57,13 +79,13 @@ fn one_device_page_supports_narrow_and_wide_confirmation(cx: &mut TestAppContext
         // GPUI's deterministic test executor must receive publications on this thread.
         let next = wait(&host, |s| s.seen_devices().next().is_none());
         window
-            .update(&mut ui, |page, w, cx| page.publish(next, w, cx))
+            .update(&mut ui, |page, _, cx| page.apply_snapshot(next, cx))
             .unwrap();
         frame(&mut ui);
         window
             .update(&mut ui, |page, w, _| {
-                assert_eq!(page.state.list.total(), 2);
-                assert!(page.state.review.is_none());
+                assert_eq!(page.devices.total(), 2);
+                assert!(page.live.confirm.is_none());
                 w.remove_window();
             })
             .unwrap();
@@ -73,7 +95,7 @@ fn one_device_page_supports_narrow_and_wide_confirmation(cx: &mut TestAppContext
 #[gpui::test]
 fn list_detail_preserves_device_identity_when_resized(cx: &mut TestAppContext) {
     let (_profile, host) = seed();
-    let window = cx.add_window(|w, cx| DevicePage::new(None, host.clone(), Task::ready(()), w, cx));
+    let window = open(cx, host.clone());
     let mut ui = VisualTestContext::from_window(window.into(), cx);
     ui.simulate_accessibility_activation();
     ui.simulate_resize(size(px(390.), px(780.)));
@@ -86,14 +108,17 @@ fn list_detail_preserves_device_identity_when_resized(cx: &mut TestAppContext) {
     assert!(!tree.contains("返回列表"));
     ui.simulate_resize(size(px(780.), px(336.)));
     frame(&mut ui);
-    assert!(ui.debug_bounds("device-list").unwrap().size.height >= px(136.));
+    assert!(frame(&mut ui).contains("返回列表"));
     ui.simulate_resize(size(px(365.), px(720.)));
     assert!(frame(&mut ui).contains("返回列表"));
     ui.simulate_keystrokes("escape");
     assert!(frame(&mut ui).contains("设备列表"));
+    ui.simulate_resize(size(px(780.), px(336.)));
+    frame(&mut ui);
+    assert!(ui.debug_bounds("devices-list").unwrap().size.height >= px(72.));
     window
         .update(&mut ui, |page, w, _| {
-            assert_eq!(page.state.list.position(), Some(1));
+            assert_eq!(page.devices.position(), Some(1));
             w.remove_window();
         })
         .unwrap();
@@ -106,10 +131,8 @@ fn desktop_can_start_and_accept_real_pairing_and_invalidates_history(cx: &mut Te
     sender.discover_local(&receiver).unwrap();
     wait(&sender, |s| s.devices.len() == 1 && !s.nearby.is_empty());
     wait(&receiver, |s| s.devices.len() == 5);
-    let first =
-        cx.add_window(|w, cx| DevicePage::new(None, sender.clone(), Task::ready(()), w, cx));
-    let second =
-        cx.add_window(|w, cx| DevicePage::new(None, receiver.clone(), Task::ready(()), w, cx));
+    let first = open(cx, sender.clone());
+    let second = open(cx, receiver.clone());
     let mut desktop = VisualTestContext::from_window(first.into(), cx);
     let mut phone = VisualTestContext::from_window(second.into(), cx);
     desktop.simulate_accessibility_activation();
@@ -119,21 +142,23 @@ fn desktop_can_start_and_accept_real_pairing_and_invalidates_history(cx: &mut Te
     frame(&mut phone);
     open_clear(&mut phone);
     assert!(frame(&mut desktop).contains("发起配对"));
-    let trigger = desktop.debug_bounds("device-action").unwrap();
+    let trigger = desktop.debug_bounds("发起配对").unwrap();
     desktop.simulate_click(trigger.center(), Default::default());
     frame(&mut desktop);
     let offer = wait(&sender, |s| s.pairing.is_some());
     let ask = wait(&receiver, |s| s.pairing.is_some());
     first
-        .update(&mut desktop, |page, w, cx| page.publish(offer, w, cx))
+        .update(&mut desktop, |page, _, cx| page.apply_snapshot(offer, cx))
         .unwrap();
     second
-        .update(&mut phone, |page, w, cx| page.publish(ask, w, cx))
+        .update(&mut phone, |page, _, cx| page.apply_snapshot(ask, cx))
         .unwrap();
+    desktop.update(|w, _| w.activate_window());
     assert!(frame(&mut desktop).contains("撤回配对"));
+    phone.update(|w, _| w.activate_window());
     let tree = frame(&mut phone);
     assert!(!tree.contains("确认清空"));
-    assert!(tree.contains("收到配对请求"));
+    assert!(tree.contains("设备配对") && tree.contains("数字一致，确认配对"));
     let accept = phone.debug_bounds("数字一致，确认配对").unwrap();
     phone.simulate_click(accept.center(), Default::default());
     frame(&mut phone);
