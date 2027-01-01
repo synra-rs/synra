@@ -41,12 +41,16 @@ fn real_panel_persists_layout_but_never_a_target() -> Result<()> {
     let first = start(&a, false)?;
     let second = start(&b, true)?;
     discover(&a, &b)?;
-    let receiver = block_on(b.open_plugin_page(second))?;
+    let mut receiver = block_on(b.open_plugin_page(second))?;
     assert!(
         text(&receiver, 3).contains("已开启快捷键"),
         "{}",
         text(&receiver, 3)
     );
+    // A receiver can also initiate commands, even with local key simulation enabled.
+    press(&mut receiver, 6)?;
+    press(&mut receiver, 10)?;
+    assert!(text(&receiver, 4).contains("目标设备"));
     drop(receiver);
     let mut page = block_on(a.open_plugin_page(first.clone()))?;
     for node in [10, 20, 34, 100, 102, 21] {

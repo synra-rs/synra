@@ -61,7 +61,7 @@ impl Host for Recorder {
         Err(CallError::unknown(name))
     }
     fn can(&self, _: &PluginId, cap: &str) -> bool {
-        matches!(cap, "device:input" | "device:list")
+        matches!(cap, "device:input" | "device:list") || cap.starts_with("device:send:")
     }
     fn host_kind(&self) -> String {
         "mobile".into()
@@ -76,7 +76,7 @@ impl Host for Recorder {
         true
     }
     fn platform_capabilities(&self) -> Vec<String> {
-        vec![]
+        vec!["device:input".into()]
     }
     fn log(&self, _: &PluginId, _: &str, _: &str, _: Option<&str>) -> Reply<()> {
         Err(CallError::unknown("log"))

@@ -100,9 +100,13 @@ fn exchange_with_phone(mobile: bool) {
     let dir = tempfile::tempdir().unwrap();
     let (a, b) = hosts(&dir);
     b.host.emulate_controller(true).unwrap();
-    a.host
-        .emulate_mobile_peer(b.host.snapshot().local_id)
-        .unwrap();
+    // Deliberately keep the desktop pairing label for this foreground-only
+    // receiver. The plugin must use the live grant, not the device icon.
+    if mobile {
+        a.host
+            .emulate_mobile_peer(b.host.snapshot().local_id)
+            .unwrap();
+    }
     if mobile {
         a.host.emulate_controller(true).unwrap();
         b.host

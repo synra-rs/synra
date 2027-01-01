@@ -31,7 +31,9 @@ class TouchProbe {
         var area: Rect? = null
         fun visit(node: AccessibilityNodeInfo) {
             node.text?.let { labels.add(it.toString()) }
-            if (node.contentDescription?.toString() == "电脑指针触摸区") {
+            val description = node.contentDescription?.toString()
+            if (description != null) labels.add(description)
+            if (description?.startsWith("指针触摸区 · ") == true) {
                 check(area == null && node.isVisibleToUser)
                 area = Rect().also { node.getBoundsInScreen(it) }
             }
@@ -43,7 +45,7 @@ class TouchProbe {
 
     private fun screen(expected: String): Rect? {
         val panel = read() ?: return null
-        check(panel.labels.containsAll(listOf(expected, "Synra Lab", "正在控制电脑", "@synra-plugin/touchpad")))
+        check(panel.labels.containsAll(listOf("指针触摸区 · $expected", "Synra Lab", "已连接")))
         return panel.area
     }
 
@@ -52,7 +54,7 @@ class TouchProbe {
         while (SystemClock.uptimeMillis() < deadline) {
             val panel = read()
             if (panel != null && panel.area == null &&
-                panel.labels.any { it.startsWith("控制已结束") }
+                panel.labels.any { it == "停止并返回" || it == "选择目标设备" || it == "打开触摸区域" || it == "开始控制" }
             ) return
             SystemClock.sleep(50)
         }

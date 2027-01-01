@@ -29,7 +29,8 @@ pub(super) fn receive(panel: &Panel, phone: &MobileHost) {
             .any(|n| matches!(&n.kind,ControlKind::Text{value} if value==NAME))
     );
     press(1104);
-    let export = press(1010);
+    assert!(panel.tree().unwrap().nodes.iter().all(|n| n.id != 1010));
+    let export = press(1013);
     let reader = panel.take_export(export.token.clone()).unwrap().unwrap();
     assert_eq!(reader.label(), NAME);
     assert!(panel.take_export(export.token).unwrap().is_none());
@@ -43,7 +44,7 @@ pub(super) fn receive(panel: &Panel, phone: &MobileHost) {
     }
     assert_eq!(data.len(), sample().len());
     assert!(data == sample());
-    let stale = press(1010);
+    let stale = press(1013);
     let pending = panel.take_export(stale.token).unwrap().unwrap();
     press(1014);
     assert!(pending.next_chunk().is_err());
@@ -51,7 +52,7 @@ pub(super) fn receive(panel: &Panel, phone: &MobileHost) {
     let confirm = press(1011);
     assert!(confirm.nodes.iter().any(|n| n.id == 1012));
     let detail = press(1015);
-    assert!(detail.nodes.iter().any(|n| n.id == 1010));
+    assert!(detail.nodes.iter().any(|n| n.id == 1013));
     assert!(block_on(panel.dispatch(confirm.token, 1012, None)).is_err());
     press(1011);
     let empty = press(1012);

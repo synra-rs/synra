@@ -80,8 +80,8 @@ class PluginTest {
                     val first = panel.tree()
                     assertTrue(first.nodes.any {
                         val kind = it.kind
-                        kind is ControlKind.Text && kind.value.contains("没有已配对的电脑") ||
-                            kind is ControlKind.Status && kind.value.contains("没有已配对的电脑")
+                        kind is ControlKind.Text && kind.value.contains("没有已配对的设备") ||
+                            kind is ControlKind.Status && kind.value.contains("没有已配对的设备")
                     })
                     panel.hide()
                     assertThrows(MobileException.Stale::class.java) { panel.tree() }

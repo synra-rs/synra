@@ -24,7 +24,7 @@ impl State {
 pub(super) fn candidate(state: &State, key: &PluginKey, peer: DeviceId) -> Result<String> {
     ensure!(
         state.mobile_input() && !state.stop.is_cancelled(),
-        "手机控制不可用"
+        "本设备无法发起控制"
     );
     let db = state.db.lock();
     let auth = db
@@ -49,13 +49,11 @@ pub(super) fn candidate(state: &State, key: &PluginKey, peer: DeviceId) -> Resul
         .filter(|p| !p.blocked)
         .context("设备未配对")?;
     drop(db);
-    ensure!(
-        matches!(row.platform.as_str(), "windows" | "desktop"),
-        "不支持的接收设备"
-    );
+    // The remote input handshake verifies the receiver and its grant.
+    // A paired platform label is neither authorization nor proof of support.
     ensure!(
         state.kernel.lock().recent_address(peer, now_ms()).is_some(),
-        "电脑离线"
+        "目标设备离线"
     );
     Ok(row.display_name)
 }

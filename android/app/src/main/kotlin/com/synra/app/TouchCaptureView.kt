@@ -30,7 +30,7 @@ internal class TouchCaptureView(
     private val hold = Runnable { tick() }
 
     init {
-        contentDescription = context.label("电脑指针触摸区", "Computer pointer touch area")
+        contentDescription = context.label("指针触摸区", "Pointer touch area")
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

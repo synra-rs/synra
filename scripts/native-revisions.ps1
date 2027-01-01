@@ -4,13 +4,13 @@ param([switch]$GitHubOutput)
 $ErrorActionPreference = 'Stop'
 # The host and packaging CLI use core. Plugin manifests pin their SDK independently.
 $revisions = [ordered]@{
-    core = '5e010c918045f1b8e54b5586d37b9171efae426f'
-    synraSdk = '97c2cd764bec5d1f32b5a34d2b144a435256eb34'
-    demoSdk = '97c2cd764bec5d1f32b5a34d2b144a435256eb34'
-    synra = '2ae4f09e80dc440e2e166c2bc10c715d180245f2'
-    starter = '755cf733dcb99712bf2b48957ddbaff7e809a086'
-    hotkey = 'eb42dd46e362c1bb0b98210cee35dca8b59c3b95'
-    touchpad = 'd0cf47d95e9f7fec8afe972f5143f92a0c9118ce'
+    core = 'e22d4052781a255e07caf46cd4c63f1d7c73e5f7'
+    synraSdk = 'e22d4052781a255e07caf46cd4c63f1d7c73e5f7'
+    demoSdk = 'e22d4052781a255e07caf46cd4c63f1d7c73e5f7'
+    synra = 'ac0f6a16485fe8de719aace0926d8de6078cc03a'
+    starter = '487db17a00c2983f6c518407ae387c4c7fb89a31'
+    hotkey = 'd4f9708ce318c85efede01523c31e59589894abc'
+    touchpad = 'a4bfcc966f9f666cfaa91c58d4524090d5c28c55'
 }
 
 foreach ($entry in $revisions.GetEnumerator()) {

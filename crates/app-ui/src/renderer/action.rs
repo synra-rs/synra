@@ -72,8 +72,10 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
             return self
                 .ui
                 .status(
-                    self.lang
-                        .text("请在手机上使用触摸区域", "Use the touch area on your phone"),
+                    self.lang.text(
+                        "本设备不支持触摸区域",
+                        "Touch input is unavailable on this device",
+                    ),
                     synra_ui::Tone::Neutral,
                 )
                 .into_any_element();

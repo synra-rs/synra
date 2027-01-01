@@ -228,10 +228,12 @@ impl<F: Fn(Activation, &mut Window, &mut App) + 'static + Clone> Renderer<'_, F>
                 }
                 grid.into_any_element()
             }
-            Component::Text(body) => ui.text(body.clone()).id(id).into_any_element(),
+            Component::Text(body) => ui.readable(id, body.clone()).into_any_element(),
             Component::Status(label) => ui
                 .status(label.clone(), Tone::Neutral)
                 .id(id)
+                .role(gpui::Role::Label)
+                .aria_label(label.clone())
                 .into_any_element(),
             control @ Component::GestureSurface { .. } => self.gesture(node, control, window, cx),
             control @ Component::EditText { label, .. } => {

@@ -96,6 +96,10 @@ impl Host for NativeAccess {
             return vec![];
         };
         let mut capabilities: Vec<_> = [
+            "device:input",
+            "file:transfer:selection",
+            "file:private:export",
+            "file:private:reveal",
             "platform:control-pointer",
             "platform:read-clipboard",
             "platform:share-selection",
@@ -110,6 +114,11 @@ impl Host for NativeAccess {
         .filter(|name| state.supports_plugin_capability(name))
         .map(str::to_owned)
         .collect();
+        // A foreground clipboard bridge requires a local gesture. Background
+        // receivers must use a ticketed adapter or request user confirmation.
+        if state.mobile_input() {
+            capabilities.push("platform:write-clipboard:foreground".into());
+        }
         if state.approval.available(ReviewAction::OpenApplication)
             && state.events.can_list_applications()
         {

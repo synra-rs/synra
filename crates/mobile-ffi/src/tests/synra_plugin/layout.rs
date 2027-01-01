@@ -45,6 +45,26 @@ pub(super) fn direction(panel: &Panel, get: bool) -> PanelTree {
     } else {
         tree
     };
+    let tree = if get && !tree.nodes.iter().any(|n| matches!(n.id, 22 | 32 | 31)) {
+        block_on(smol::future::race(
+            async {
+                loop {
+                    assert!(panel.changed().await);
+                    if let Some(next) = panel.observe().await.unwrap()
+                        && next.nodes.iter().any(|n| matches!(n.id, 22 | 32 | 31))
+                    {
+                        return next;
+                    }
+                }
+            },
+            async {
+                smol::Timer::after(Duration::from_secs(8)).await;
+                panic!("file route did not resolve")
+            },
+        ))
+    } else {
+        tree
+    };
     check_direction(&tree, get);
     tree
 }

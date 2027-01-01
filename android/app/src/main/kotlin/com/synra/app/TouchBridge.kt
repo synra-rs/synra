@@ -117,7 +117,9 @@ internal class TouchBridge : PlatformPresenter, DefaultLifecycleObserver {
                                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = owner.label("已连接", "Connected")
                                 dialog.window?.setLayout(MATCH_PARENT, MATCH_PARENT)
                                 frame.removeAllViews()
-                                frame.addView(TouchCaptureView(owner, link, ::stop), MATCH_PARENT, MATCH_PARENT)
+                                val surface = TouchCaptureView(owner, link, ::stop)
+                                surface.contentDescription = "${surface.contentDescription} · ${offer.target()}"
+                                frame.addView(surface, MATCH_PARENT, MATCH_PARENT)
                                 capturing = true
                             }
                             delay(300)

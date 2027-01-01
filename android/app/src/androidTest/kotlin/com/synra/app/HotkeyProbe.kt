@@ -32,8 +32,8 @@ class HotkeyProbe {
         var receipt = false
         var key: AccessibilityNodeInfo? = null
         fun visit(node: AccessibilityNodeInfo) {
-            when (node.text?.toString()) {
-                "目标电脑 · Synra Lab · $target" -> matched = true
+            when ((node.contentDescription ?: node.text)?.toString()) {
+                "目标设备 · Synra Lab · $target" -> matched = true
                 "Synra Lab · 复制 · 已执行" -> receipt = true
                 "复制", "复制…" -> key = node
             }
@@ -42,8 +42,8 @@ class HotkeyProbe {
         visit(root)
         if (!matched || key == null) return null
         var item = checkNotNull(key)
-        val ready = item.text.toString() == "复制"
-        item = item.parent ?: return null
+        val ready = (item.contentDescription ?: item.text).toString() == "复制"
+        if (item.contentDescription == null) item = item.parent ?: return null
         if (ready && !item.isClickable) return null
         return Button(Rect().also { item.getBoundsInScreen(it) }, ready && item.isEnabled, receipt)
     }
