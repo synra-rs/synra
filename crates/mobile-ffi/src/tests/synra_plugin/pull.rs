@@ -12,11 +12,74 @@ pub(super) fn select(dir: &tempfile::TempDir, desktop: &MobileHost) {
     desktop.host.record_selected_file(path).unwrap();
 }
 
+// A file request includes transfer, verification and publication. Match the host's
+// pull deadline, and require both the plugin feedback and this request's bytes.
+fn completed_pull(
+    panel: &Panel,
+    phone: &MobileHost,
+    phase: &str,
+    dispatched: impl FnOnce(),
+) -> Vec<IncomingTransfer> {
+    let page = layout::direction(panel, true);
+    let before = phone.host.snapshot();
+    let mut tree = block_on(panel.dispatch(page.token, 22, None)).unwrap();
+    dispatched();
+    let mut feedback = None;
+    let complete = block_on(smol::future::or(
+        async {
+            loop {
+                feedback = tree.nodes.iter().find_map(|node| match &node.kind {
+                    ControlKind::Text { value } if node.id == 30 => Some(value.clone()),
+                    _ => None,
+                });
+                if feedback.as_deref() == Some("获取完成，已保存到「我的文件」") {
+                    return true;
+                }
+                // No cancel control means the request already ended or was refused.
+                if !tree.nodes.iter().any(|node| node.id == 31) || !panel.changed().await {
+                    return false;
+                }
+                if let Some(next) = panel.observe().await.unwrap() {
+                    tree = next;
+                }
+            }
+        },
+        async {
+            smol::Timer::after(Duration::from_secs(30)).await;
+            false
+        },
+    ));
+    let after = phone.host.snapshot();
+    let rows: Vec<_> = after
+        .transfers
+        .iter()
+        .filter(|row| !row.is_plugin())
+        .collect();
+    let new: Vec<_> = rows
+        .iter()
+        .filter(|row| !before.transfers.iter().any(|prior| prior.id == row.id))
+        .collect();
+    let states: Vec<_> = new
+        .iter()
+        .map(|r| (r.status, r.received, r.total))
+        .collect();
+    assert!(
+        complete && new.len() == 1,
+        "{phase}: feedback={feedback:?}, new transfers={states:?}"
+    );
+    let row = new[0];
+    assert_eq!(
+        IncomingTransfer::from(*row).status,
+        TransferStatus::Received,
+        "{phase}"
+    );
+    let saved = std::fs::read(row.saved_path.as_ref().unwrap()).unwrap();
+    assert!(saved == sample(), "{phase}: saved content differs");
+    rows.into_iter().map(Into::into).collect()
+}
+
 pub(super) fn receive(panel: &Panel, phone: &MobileHost) {
-    run(panel, 22, "获取完成，已保存到「我的文件」");
-    let home = until_delivery(phone, |s| {
-        s.iter().any(|f| f.status == TransferStatus::Received)
-    });
+    let home = completed_pull(panel, phone, "initial pull", || {});
     assert_eq!(home.len(), 1);
     assert!(phone.snapshot().requests.is_empty());
     let row = &home[0];
@@ -110,17 +173,22 @@ pub(super) fn fail_and_cancel(
     started.recv_timeout(Duration::from_secs(4)).unwrap();
     let cancel = block_on(panel.dispatch(waiting.token, 31, None)).unwrap();
     wait_status(panel, cancel, "已取消获取");
-    release.send(()).unwrap();
-
-    // A late reply cannot satisfy the next click, even for the same file.
-    select(dir, desktop);
-    run(panel, 22, "获取完成，已保存到「我的文件」");
-    let snapshot = until_delivery(phone, |s| {
-        s.iter()
-            .filter(|r| r.status == TransferStatus::Received)
-            .count()
-            == 2
+    // Keep the fixture immutable while the cancelled provider can still read it.
+    // Only release the stale answer once the new request has its own identity.
+    desktop
+        .host
+        .record_selected_file(dir.path().join(NAME))
+        .unwrap();
+    let snapshot = completed_pull(panel, phone, "retry after cancellation", || {
+        release.send(()).unwrap();
     });
+    assert_eq!(
+        snapshot
+            .iter()
+            .filter(|r| r.status == TransferStatus::Received)
+            .count(),
+        2
+    );
     assert_eq!(
         snapshot
             .iter()
