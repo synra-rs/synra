@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'crates/desktop/**'
+      - 'crates/app-ui/**'
       - 'crates/host/**'
       - 'crates/ui/**'
       - 'packaging/windows/**'
@@ -56,11 +57,11 @@ jobs:
         run: cargo run --manifest-path ../synra-core/Cargo.toml --locked -q -p guards -- --lines-only
       - name: Check desktop and host
         run: |
-          cargo fmt -p synra-desktop -p synra-host -p synra-ui --check
+          cargo fmt -p synra-desktop -p synra-host -p synra-ui -p synra-app-ui --check
           if ($LASTEXITCODE) { throw 'Formatting' }
-          cargo test --frozen -p synra-desktop -p synra-host -p synra-ui --all-features -- --test-threads=1
+          cargo test --frozen -p synra-desktop -p synra-host -p synra-ui -p synra-app-ui --all-features -- --test-threads=1
           if ($LASTEXITCODE) { throw 'Tests' }
-          cargo clippy --frozen -p synra-desktop -p synra-host -p synra-ui --all-targets --all-features -- -D warnings
+          cargo clippy --frozen -p synra-desktop -p synra-host -p synra-ui -p synra-app-ui --all-targets --all-features -- -D warnings
       - name: Verify desktop package inventory rules
         run: |
           ./scripts/windows-inventory-check.ps1

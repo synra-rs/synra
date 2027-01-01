@@ -166,7 +166,7 @@ pub(super) async fn refuse(
     until(view, cx, "unblocked without pairing", |v| {
         !v.command_pending()
             && v.live.confirm.is_none()
-            && v.devices.len() == 0
+            && v.devices.is_empty()
             && v.live
                 .snapshot
                 .as_ref()

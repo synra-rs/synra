@@ -87,7 +87,7 @@ pub(super) async fn run(
         });
         v.devices.set_filter(crate::model::Filter::Blocked);
     })?;
-    ensure!(view.read_with(cx, |v, _| v.devices.len() == 0)?);
+    ensure!(view.read_with(cx, |v, _| v.devices.is_empty())?);
     key(cx, "ctrl-k")?;
     view.update(cx, |v, w, cx| {
         let palette = v

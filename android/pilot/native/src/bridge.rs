@@ -1,0 +1,115 @@
+//! This module alone owns the JNI entry points for PilotActivity.
+//! The VM supplies local references valid for the current call only.
+#![allow(unsafe_code)]
+use gpui_mobile::android::{host, jni as platform};
+use jni::{EnvUnowned, errors::ThrowRuntimeExAndDefault, objects::JObject};
+use ndk::native_window::NativeWindow;
+use std::sync::Once;
+
+// The pinned backend links NativeActivity glue even in host mode. Resolve
+// its required Rust ABI symbol, but never start a second application loop.
+#[unsafe(no_mangle)]
+fn android_main(_: android_activity::AndroidApp) {
+    log::error!("The pilot requires PilotActivity");
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_synra_pilot_PilotActivity_attach(
+    mut env: EnvUnowned,
+    activity: JObject,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        static LOG: Once = Once::new();
+        LOG.call_once(|| {
+            android_logger::init_once(
+                android_logger::Config::default()
+                    .with_tag("SynraPilot")
+                    .with_max_level(log::LevelFilter::Info),
+            );
+            platform::install_panic_hook();
+        });
+        if let Err(message) = platform::set_host_activity(env, &activity) {
+            env.throw_new(
+                jni::jni_str!("java/lang/IllegalStateException"),
+                jni::strings::JNIString::from(message),
+            )?;
+            return Err(jni::errors::Error::JavaException);
+        }
+        host::start(|cx| synra_app_ui::devices::open(cx, Default::default(), None));
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_synra_pilot_PilotActivity_surface(
+    mut env: EnvUnowned,
+    _: JObject,
+    surface: JObject,
+    density: f32,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        if surface.is_null() {
+            host::surface_destroyed();
+        } else {
+            // SAFETY: surface is a live android.view.Surface from SurfaceHolder.
+            // Both JNI references belong to this UI thread's current call.
+            // The returned NativeWindow owns its acquired reference until drop.
+            let window = unsafe {
+                NativeWindow::from_surface(env.get_raw().cast(), surface.as_raw().cast())
+            }
+            .ok_or(jni::errors::Error::NullPtr("Android surface unavailable"))?;
+            host::surface_created(window, density);
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_synra_pilot_PilotActivity_active(
+    mut env: EnvUnowned,
+    _: JObject,
+    active: u8,
+) {
+    env.with_env(|_| -> Result<(), jni::errors::Error> {
+        if active != 0 {
+            host::resumed()
+        } else {
+            host::paused()
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_synra_pilot_PilotActivity_key(
+    mut env: EnvUnowned,
+    _: JObject,
+    code: i32,
+    action: i32,
+    meta: i32,
+) {
+    env.with_env(|_| -> Result<(), jni::errors::Error> {
+        host::key(code, action, meta);
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_synra_pilot_PilotActivity_motion(
+    mut env: EnvUnowned,
+    _: JObject,
+    action: i32,
+    id: i32,
+    x: f32,
+    y: f32,
+) -> u8 {
+    env.with_env(|_| -> Result<u8, jni::errors::Error> {
+        let pointer = host::Pointer { id, x, y };
+        Ok(host::motion_event(action as u32, 0, &[pointer]).into())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}

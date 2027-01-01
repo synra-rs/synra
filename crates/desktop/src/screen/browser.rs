@@ -45,49 +45,31 @@ impl Workspace {
         let id = device.device_id;
         let selected = self.devices.is_selected(id);
         let (label, tone) = trust(device, lang);
-        let name = device.display_name.clone();
+        let subtitle = if device.online {
+            lang.text("已连接", "Connected").to_owned()
+        } else if self
+            .live
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| s.nearby.contains(&id))
+        {
+            lang.text("附近可见", "Nearby").to_owned()
+        } else {
+            device.platform.clone()
+        };
         div().h(px(ROW_HEIGHT)).px(px(10.)).pb(px(6.)).child(
-            ui.option_row(
-                format!("device-{id}"),
-                format!("{name} · {} · {label}", device.platform),
-                selected,
-                true,
-            )
-            .on_click(cx.listener(move |this, _, w, cx| {
-                this.devices.select(id);
-                this.copied = None;
-                this.list_focus.focus(w, cx);
-                cx.notify();
-            }))
-            .on_aux_click(cx.listener(move |this, event: &ClickEvent, w, cx| {
-                if event.is_middle_click() {
-                    this.review_history_row(id, w, cx);
-                }
-            }))
-            .child(art::thumbnail(ui, &device.platform))
-            .child(
-                column()
-                    .min_w_0()
-                    .flex_1()
-                    .gap(px(3.))
-                    .child(ui.text(name).truncate().font_weight(FontWeight::MEDIUM))
-                    .child(
-                        ui.caption(if device.online {
-                            lang.text("已连接", "Connected").to_owned()
-                        } else if self
-                            .live
-                            .snapshot
-                            .as_ref()
-                            .is_some_and(|s| s.nearby.contains(&id))
-                        {
-                            lang.text("附近可见", "Nearby").to_owned()
-                        } else {
-                            device.platform.clone()
-                        })
-                        .truncate(),
-                    ),
-            )
-            .child(ui.status(label, tone)),
+            synra_app_ui::devices::device_row(ui, device, selected, subtitle, label, tone)
+                .on_click(cx.listener(move |this, _, w, cx| {
+                    this.devices.select(id);
+                    this.copied = None;
+                    this.list_focus.focus(w, cx);
+                    cx.notify();
+                }))
+                .on_aux_click(cx.listener(move |this, event: &ClickEvent, w, cx| {
+                    if event.is_middle_click() {
+                        this.review_history_row(id, w, cx);
+                    }
+                })),
         )
     }
 

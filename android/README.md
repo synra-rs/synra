@@ -1,6 +1,6 @@
 # Synra Android 原生预览
 
-Android 工程使用 Kotlin 和 Compose。`crates/mobile-ffi` 将共享的 `synra-host` 暴露给移动端。Android 工程不依赖 GPUI、Tauri、WebView 或 Node.js。
+默认的 `:app` 使用 Kotlin 和 Compose。`crates/mobile-ffi` 将共享的 `synra-host` 暴露给移动端。默认应用不依赖 GPUI、Tauri、WebView 或 Node.js。[共享 GPUI 设备页试点](./pilot/README.md)通过单独的 Gradle 模块、应用标识和构建脚本运行。
 
 ## Windows 构建
 

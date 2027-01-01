@@ -161,7 +161,7 @@ impl Workspace {
     }
 
     fn focus_devices(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page == Page::Devices && self.devices.len() > 0 {
+        if self.page == Page::Devices && !self.devices.is_empty() {
             self.list_focus.focus(window, cx);
         } else {
             self.focus_page(window, cx);
@@ -190,7 +190,7 @@ impl Workspace {
         let lost_action =
             self.device_action_focus.is_focused(window) && self.live.snapshot.is_none();
         if lost_action
-            || (self.list_focus.is_focused(window) && self.devices.len() == 0)
+            || (self.list_focus.is_focused(window) && self.devices.is_empty())
             || ((self.device_action_focus.is_focused(window) || self.copy_focus.is_focused(window))
                 && (pending || self.devices.current().is_none()))
         {

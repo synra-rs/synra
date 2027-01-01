@@ -228,7 +228,7 @@ pub async fn run(
         });
     })?;
     ensure!(
-        handle.read_with(cx, |view, _| view.devices.len() > 0
+        handle.read_with(cx, |view, _| !view.devices.is_empty()
             && view.devices.len() < count)?,
         "search failed"
     );

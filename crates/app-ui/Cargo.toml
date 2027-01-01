@@ -1,0 +1,20 @@
+[package]
+name = "synra-app-ui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+smoke = []
+test-support = []
+
+[dependencies]
+gpui.workspace = true
+synra-ui.workspace = true
+synra-host.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true
