@@ -6,7 +6,7 @@ impl Workspace {
         let lang = crate::language::language(cx);
         let ui = current(cx);
         let key = card.key.clone();
-        let actions = row().gap(px(8.)).justify_end();
+        let actions = synra_ui::action_bar();
         if let Some((target, allowed)) = &self.plugins.draft
             && target == &key
         {

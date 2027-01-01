@@ -35,9 +35,7 @@ impl Workspace {
                     },
                 ),
         ));
-        if let Some(error) = &self.settings.error {
-            body = body.child(ui.text(error.clone()).text_color(rgb(ui.warn)));
-        }
+
         if self.settings.source_edit().is_some() {
             body = body.child(follow("updates-editor", self.sources_editor(library, cx)));
         } else if !library.ready {
@@ -76,14 +74,6 @@ impl Workspace {
                     lang.text("安全模式下只读", "Read only in safe mode"),
                     Tone::Warning,
                 ));
-            } else if self.plugins.error.is_some() {
-                body = body.child(
-                    ui.text(lang.text(
-                        "策略保存失败。请重试。",
-                        "Could not save the policy. Try again.",
-                    ))
-                    .text_color(rgb(ui.warn)),
-                );
             }
             body = body
                 .child(follow(
@@ -168,14 +158,7 @@ impl Workspace {
         );
         let choices = modes.map(|(mode, label)| {
             let active = library.policy == mode;
-            let style = if active {
-                ButtonStyle::Selected
-            } else if enabled {
-                ButtonStyle::Quiet
-            } else {
-                ButtonStyle::Disabled
-            };
-            ui.button(format!("policy-{mode:?}"), label, style)
+            ui.choice(format!("policy-{mode:?}"), label, active, enabled)
                 .when(enabled && !active, |b| {
                     b.on_click(cx.listener(move |this, _, _, cx| {
                         this.settings.error = None;
@@ -190,6 +173,6 @@ impl Workspace {
                     .font_weight(FontWeight::SEMIBOLD),
             )
             .child(ui.caption(hint))
-            .child(row().gap(px(8.)).children(choices))
+            .child(ui.choice_bar().children(choices))
     }
 }

@@ -58,20 +58,18 @@ impl Workspace {
         };
         let stop = lang.text("停止控制", "Stop control");
         let action = PointerAction::Stop(id);
-        let peer = column()
+        let peer = column().flex_1().min_w_0().gap(px(3.)).child(
+            ui.text(format!(
+                "{} · {}",
+                session.peer_name,
+                session.plugin_id.as_str()
+            ))
+            .truncate(),
+        );
+        let bar = row()
+            .max_w(px(540.))
             .flex_1()
             .min_w_0()
-            .gap(px(3.))
-            .child(
-                ui.text(format!(
-                    "{} · {}",
-                    session.peer_name,
-                    session.plugin_id.as_str()
-                ))
-                .truncate(),
-            )
-            .child(ui.caption(session.peer.to_string()));
-        let bar = row()
             .gap(px(12.))
             .child(ui.status(heading, Tone::Warning))
             .child(peer)

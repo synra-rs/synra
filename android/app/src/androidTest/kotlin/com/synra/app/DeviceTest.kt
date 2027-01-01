@@ -54,15 +54,17 @@ class DeviceTest : AppUiFixture() {
                     }
                 }
             }
+            click("办公室")
             click("解除配对")
             node("确认解除配对？")
             val renamed = original.copy(name = "工作室")
             activity.onActivity { row.value = renamed }
-            node("工作室")
+            click("工作室")
             click("解除配对")
             node("确认解除配对？")
             val blocked = renamed.copy(group = DeviceGroup.BLOCKED)
             activity.onActivity { row.value = blocked }
+            click("工作室")
             node("解除屏蔽")
             assertNull(result.value)
             click("解除屏蔽")

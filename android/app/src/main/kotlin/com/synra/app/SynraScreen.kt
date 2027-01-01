@@ -84,56 +84,53 @@ fun SynraScreen(
                         .then(if (tabs) Modifier else Modifier.navigationBarsPadding().imePadding())
                         .padding(horizontal = 16.dp).padding(top = 16.dp),
                 ) {
-                    if (allowed && home != null) {
-                        TransferBanner(home, requests, pluginState.opened?.id)
-                    }
-                    val panel = pluginState.opened?.let { key ->
-                        state.catalog?.installed?.find { it.key == key && it.active }
-                    }
-                    if (panel != null && allowed && home != null) {
-                        PluginHeader(
-                            panel, pluginState.tree,
-                            !pluginState.busy && pluginState.offer == null &&
-                                state.catalog?.ready == true && !state.catalog.failed,
-                            plugins.openedFromHome, ::back, plugins::submit,
-                        )
-                    } else if (detail) {
-                        TextButton(::back) { Text(if (plugins.openedFromHome) "返回首页" else "返回插件") }
-                    } else if (page != Page.Plugins && notice != null && allowed && home != null) {
-                        SynraOutline({ navigate(Page.Plugins) }) { Text("插件 · $notice") }
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    when {
-                        !allowed -> ActionMessage(
-                            "允许访问局域网",
-                            "Synra 需要在同一网络中发现设备、发起配对并接收连接。",
-                            "继续", requestPermission,
-                        )
-                        home == null -> {
-                            if (state.error != null) ActionMessage("无法连接", state.error, "重试", model::connect)
-                            else LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                        val panel = pluginState.opened?.let { key ->
+                            state.catalog?.installed?.find { it.key == key && it.active }
                         }
-                        else -> pages.SaveableStateProvider(page.name) {
-                            when (page) {
-                                Page.Home -> {
-                                    Overview(home, state, ::navigate, requests) {
-                                        HomeActions(state.catalog, pluginState, plugins::change) { plugin ->
-                                            navigate(Page.Plugins)
-                                            plugins.open(plugin, fromHome = true)
+                        if (panel != null && allowed && home != null) {
+                            PluginHeader(
+                                panel, pluginState.tree,
+                                !pluginState.busy && pluginState.offer == null &&
+                                    state.catalog?.ready == true && !state.catalog.failed,
+                                plugins.openedFromHome, ::back, plugins::submit,
+                            )
+                        } else if (detail) {
+                            TextButton(::back) { Text(if (plugins.openedFromHome) "返回首页" else "返回插件") }
+                        }
+                        when {
+                            !allowed -> ActionMessage(
+                                "允许访问局域网",
+                                "Synra 需要在同一网络中发现设备、发起配对并接收连接。",
+                                "继续", requestPermission,
+                            )
+                            home == null -> {
+                                if (state.error != null) ActionMessage("无法连接", state.error, "重试", model::connect)
+                                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                            }
+                            else -> pages.SaveableStateProvider(page.name) {
+                                when (page) {
+                                    Page.Home -> {
+                                        Overview(home, state, ::navigate, requests) {
+                                            HomeActions(state.catalog, pluginState, plugins::change) { plugin ->
+                                                navigate(Page.Plugins)
+                                                plugins.open(plugin, fromHome = true)
+                                            }
                                         }
                                     }
-                                }
-                                Page.Devices -> Devices(home, state, model)
-                                Page.Plugins -> {
-                                    if (state.catalog == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                                    else PluginScreen(home, state.catalog, pluginState, external, plugins) {
-                                        PendingRequests(home, state.deliveredAt, requests, packagesOnly = true)
+                                    Page.Devices -> Devices(home, state, model)
+                                    Page.Plugins -> {
+                                        if (state.catalog == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                        else PluginScreen(home, state.catalog, pluginState, external, plugins) {
+                                            PendingRequests(home, state.deliveredAt, requests, packagesOnly = true)
+                                        }
                                     }
+                                    Page.Settings -> Settings(home, appearance, changeTheme) { model.editName(home) }
                                 }
-                                Page.Settings -> Settings(home, appearance, changeTheme) { model.editName(home) }
                             }
                         }
                     }
+                    if (allowed && home != null) FeedbackHost(page, home, state, pluginState, requests)
                 }
                 if (tabs) {
                     NavigationBar(page, notice, home.incoming.any { it.awaiting }, ::navigate)

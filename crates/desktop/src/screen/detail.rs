@@ -1,13 +1,13 @@
 use super::{panel, title, trust};
 use crate::{art, workspace::Workspace};
 use gpui::{ClipboardItem, Context, Div, div, prelude::*, px, rgb};
-use synra_ui::{ButtonStyle, column, palette::*, row};
+use synra_ui::{ButtonStyle, palette::*, row};
 
 impl Workspace {
     pub(super) fn detail(&self, cx: &mut Context<Self>) -> Div {
         let lang = crate::language::language(cx);
         let ui = current(cx);
-        let detail = panel(ui).w(px(352.)).flex_none().p(px(22.)).gap(px(14.));
+        let detail = panel(ui).w(px(332.)).flex_none().p(px(22.)).gap(px(14.));
         let Some(card) = self.devices.current() else {
             return detail.items_center().justify_center().child(
                 ui.caption(lang.text("选择设备查看详情", "Select a device to see details")),
@@ -17,19 +17,23 @@ impl Workspace {
         let id = card.device_id;
         let copied = self.copied == Some(id);
         detail
-            .child(
-                row()
-                    .justify_between()
-                    .child(ui.caption(lang.text("设备详情", "Device details")))
-                    .child(ui.status(label, tone)),
-            )
-            .child(art::illustration(ui, &card.platform))
+            .child(row().justify_center().mt(px(14.)).child(art::hardware(
+                ui,
+                &card.platform,
+                true,
+            )))
             .child(
                 title(ui, card.display_name.clone())
                     .text_center()
                     .truncate(),
             )
-            .child(ui.caption(card.platform.clone()).text_center().truncate())
+            .child(
+                row()
+                    .gap_2()
+                    .justify_center()
+                    .child(ui.caption(card.platform.clone()).truncate())
+                    .child(ui.status(label, tone)),
+            )
             .child(div().h(px(1.)).bg(rgb(ui.line)).my(px(5.)))
             .child(
                 row()
@@ -43,32 +47,33 @@ impl Workspace {
                         Some(_) => lang.text("未发现", "Not found"),
                     })),
             )
-            .child(
-                column()
-                    .gap(px(5.))
-                    .child(ui.caption(lang.text("设备 ID", "Device ID")))
-                    .child(ui.text(id.to_string()).text_size(px(13.))),
-            )
+            .child(ui.divider())
+            .child(ui.caption(lang.text("设备 ID", "Device ID")))
+            .child(ui.caption(id.to_string()))
             .child(div().flex_1())
-            .when_some(self.device_action(card, cx), |el, action| el.child(action))
             .child(
-                ui.button(
-                    "copy-id",
-                    if copied {
-                        lang.text("已复制", "Copied")
-                    } else {
-                        lang.text("复制设备 ID", "Copy device ID")
-                    },
-                    ButtonStyle::Selected,
-                )
-                .track_focus(&self.copy_focus)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if this.devices.is_selected(id) {
-                        cx.write_to_clipboard(ClipboardItem::new_string(id.to_string()));
-                        this.copied = Some(id);
-                        cx.notify();
-                    }
-                })),
+                synra_ui::action_bar()
+                    .when_some(self.device_action(card, cx), |el, action| el.child(action))
+                    .child(
+                        ui.button(
+                            "copy-id",
+                            if copied {
+                                lang.text("已复制", "Copied")
+                            } else {
+                                lang.text("复制 ID", "Copy ID")
+                            },
+                            ButtonStyle::Quiet,
+                        )
+                        .min_w(px(86.))
+                        .track_focus(&self.copy_focus)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.devices.is_selected(id) {
+                                cx.write_to_clipboard(ClipboardItem::new_string(id.to_string()));
+                                this.copied = Some(id);
+                                cx.notify();
+                            }
+                        })),
+                    ),
             )
     }
 }

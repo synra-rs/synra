@@ -67,18 +67,24 @@ impl Workspace {
         };
         let button = action.map(|label| {
             let expected = guide.clone();
-            ui.button("home-next", label, ButtonStyle::Primary)
-                .flex_none()
-                .on_click(cx.listener(move |this, _, w, cx| this.home_step(&expected, w, cx)))
+            ui.button(
+                "home-next",
+                label,
+                if compact {
+                    ButtonStyle::Quiet
+                } else {
+                    ButtonStyle::Primary
+                },
+            )
+            .flex_none()
+            .on_click(cx.listener(move |this, _, w, cx| this.home_step(&expected, w, cx)))
         });
         if compact {
             return row()
                 .flex_none()
                 .gap(px(12.))
-                .p(px(12.))
-                .bg(rgb(ui.raised))
-                .rounded(px(12.))
-                .child(ui.text(heading).flex_1().min_w_0().truncate())
+                .child(art::Icon::Plugins.draw(20., ui.lilac))
+                .child(ui.caption(heading).flex_1().min_w_0().truncate())
                 .children(button);
         }
         let icon = match guide {

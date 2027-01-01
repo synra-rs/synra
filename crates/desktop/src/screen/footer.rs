@@ -1,7 +1,12 @@
 use super::*;
 
 impl Workspace {
-    pub(super) fn footer(&self, ui: &Palette, lang: synra_host::Language) -> Div {
+    pub(super) fn footer(
+        &self,
+        ui: &Palette,
+        lang: synra_host::Language,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let help = if self.preview.is_some() {
             lang.text("Esc  返回设备", "Esc  Devices")
         } else if self.page == Page::Home {
@@ -59,26 +64,13 @@ impl Workspace {
         let help = self
             .controls
             .as_ref()
+            .filter(|controls| self.page == Page::Home || !controls.shortcut || !controls.tray)
             .map_or(help, |controls| controls.hint(lang));
-        let notice = self
-            .live
-            .snapshot
-            .as_ref()
-            .and_then(|snapshot| snapshot.notice)
-            .map(|event| event.describe_in(lang).message);
         let footer = row()
-            .h(px(48.))
+            .h(px(50.))
             .flex_none()
-            .gap(px(16.))
-            .child(ui.caption(help).flex_none())
-            .child(div().flex_1())
-            .child(
-                ui.caption(
-                    notice.unwrap_or_else(|| lang.text("Tab  切换焦点", "Tab  Next control")),
-                )
-                .min_w_0()
-                .truncate(),
-            );
+            .gap(px(10.))
+            .child(self.feedback(help, cx));
         #[cfg(windows)]
         let footer = footer.when_some(self.controls.as_ref(), |footer, controls| {
             let signals = controls.signals.clone();

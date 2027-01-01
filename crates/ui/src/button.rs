@@ -45,22 +45,30 @@ impl Palette {
             .font_weight(FontWeight::SEMIBOLD)
             .text_size(px(metrics::BODY))
             .border_1()
-            .border_color(rgb(if matches!(style, ButtonStyle::Quiet) {
-                self.line
-            } else {
-                bg
-            }))
-            .bg(rgb(bg))
+            .border_color(rgb(bg))
+            .when(!matches!(style, ButtonStyle::Quiet), |el| el.bg(rgb(bg)))
+            .when(matches!(style, ButtonStyle::Quiet), |el| {
+                el.border_color(gpui::transparent_black())
+            })
             .text_color(rgb(ink))
             .child(div().min_w_0().truncate().child(label.clone()));
         let mut button = Button::new(content, id, label, matches!(style, ButtonStyle::Disabled));
         if !button.disabled {
             let focus = self.lilac;
+            let line = if matches!(style, ButtonStyle::Quiet) {
+                self.line
+            } else {
+                hover
+            };
             let pressed = self.primary_deep;
             let on_pressed = self.on_primary;
             button.body = button
                 .body
-                .hover(move |s| s.bg(rgb(hover)).text_color(rgb(active_ink)))
+                .hover(move |s| {
+                    s.bg(rgb(hover))
+                        .text_color(rgb(active_ink))
+                        .border_color(rgb(line))
+                })
                 .focus_visible(move |s| s.border_color(rgb(focus)))
                 .active(move |s| s.bg(rgb(pressed)).text_color(rgb(on_pressed)));
         }

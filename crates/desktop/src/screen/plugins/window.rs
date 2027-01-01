@@ -8,7 +8,8 @@ impl Workspace {
         let root = column()
             .when(cfg!(windows), |el| el.font_family("Microsoft YaHei UI"))
             .size_full()
-            .p(px(22.))
+            .px(px(18.))
+            .pt(px(18.))
             .bg(rgb(ui.screen))
             .text_color(rgb(ui.ink))
             .track_focus(&self.plugin_focus)
@@ -22,19 +23,8 @@ impl Workspace {
                 ui.caption(lang.text("返回此窗口以继续", "Return to this window to resume")),
             );
         }
-        let root = self.transfer_banner(root, cx);
+
         let mut area = panel(ui).flex_1().gap(px(14.)).p(px(20.));
-        if let Some(error) = &self.plugins.error {
-            area = area.child(
-                ui.text(error.clone())
-                    .text_color(rgb(ui.danger))
-                    .max_h(px(68.))
-                    .overflow_hidden(),
-            );
-        }
-        if let Some(notice) = &self.plugins.notice {
-            area = area.child(ui.text(notice.clone()).text_color(rgb(ui.lilac)));
-        }
         if let Some(key) = &self.plugins.choosing {
             area = area.child(self.sync_panel(snapshot, key, cx));
         } else if let Some(choice) = &self.plugins.file {
@@ -50,5 +40,6 @@ impl Workspace {
             area = area.child(self.surface(card, session, window, cx));
         }
         root.child(area)
+            .child(row().flex_none().h(px(42.)).child(self.feedback("", cx)))
     }
 }

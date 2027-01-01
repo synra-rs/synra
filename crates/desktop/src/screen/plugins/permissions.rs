@@ -72,10 +72,7 @@ impl Workspace {
             .draft
             .as_ref()
             .filter(|(key, _)| *key == card.key);
-        let mut body = column().flex_none().gap(px(9.)).child(
-            ui.text(lang.text("能力授权", "Permissions"))
-                .font_weight(FontWeight::SEMIBOLD),
-        );
+        let mut body = column().flex_none().gap(px(9.));
         if card.capabilities.is_empty() {
             body = body.child(
                 ui.caption(lang.text("未请求额外能力。", "No additional access requested.")),

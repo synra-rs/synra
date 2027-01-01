@@ -1,8 +1,6 @@
 package com.synra.app
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,16 +16,11 @@ internal fun Overview(
     requests: RequestsViewModel,
     shortcuts: @Composable () -> Unit,
 ) {
-    val palette = MaterialTheme.colorScheme
     val nearby = home.devices.count { it.nearby }
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        PageHeader(Page.Home)
+    ScrollPage(Page.Home) {
         PendingRequests(home, state.deliveredAt, requests)
-        state.error?.let { Text(it, color = palette.error) }
-        when {
+        // A deferred request already gives the user a next action.
+        if (home.incoming.none { it.deferred && it.awaiting }) when {
             home.devicesUnavailable -> Guidance(
                 R.drawable.ic_devices, "暂时无法读取设备", "请在设备页重新读取配对信息。", "查看设备",
             ) { navigate(Page.Devices) }
@@ -48,19 +41,18 @@ internal fun Overview(
                 "请在另一台设备上打开 Synra，并检查局域网连接。", "查看设备",
             ) { navigate(Page.Devices) }
         }
-        SynraPanel {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionTitle(R.drawable.ic_devices, "设备概况") {
-                    SynraOutline({ navigate(Page.Devices) }) { Text("管理设备") }
-                }
-                Row {
-                    Metric(if (home.devicesUnavailable) "—" else nearby.toString(), "附近可见")
-                    Metric(if (home.devicesUnavailable) "—" else home.pairedCount.toString(), "已配对")
-                    Metric(home.installedPlugins.toString(), "已安装插件")
-                }
-            }
-        }
         shortcuts()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        SectionTitle(R.drawable.ic_devices, "设备概况") {
+            TextButton({ navigate(Page.Devices) }) { Text("管理设备") }
+        }
+        val summary = if (home.devicesUnavailable) "设备信息暂不可用"
+            else "附近 $nearby  ·  已配对 ${home.pairedCount}"
+        Text(
+            "$summary  ·  已安装插件 ${home.installedPlugins}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -76,13 +68,5 @@ private fun Guidance(icon: Int, title: String, hint: String, action: String, onC
                 SynraButton(onClick) { Text(action) }
             }
         }
-    }
-}
-
-@Composable
-private fun RowScope.Metric(value: String, label: String) {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(value, style = MaterialTheme.typography.headlineSmall)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

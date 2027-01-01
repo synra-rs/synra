@@ -42,7 +42,7 @@ impl Workspace {
                     })),
             );
         }
-        let mut area = panel(ui).flex_1().p(px(18.)).gap(px(12.)).child(
+        let area = column().flex_1().min_h(px(148.)).gap(px(14.)).child(
             row()
                 .justify_between()
                 .child(
@@ -54,17 +54,9 @@ impl Workspace {
                 )
                 .child(controls.flex_none()),
         );
-        if self.plugins.error.is_some() {
-            area = area.child(
-                ui.caption(lang.text(
-                    "操作失败，请在插件页核对状态。",
-                    "Operation failed. Check Plugins for details.",
-                ))
-                .text_color(rgb(ui.warn)),
-            );
-        }
         area.child(
-            column()
+            row()
+                .items_start()
                 .id(("home-favorites", page))
                 .flex_1()
                 .min_h_0()
@@ -91,7 +83,21 @@ impl Workspace {
         } else {
             lang.text("管理", "Manage")
         };
-        let mut actions = row().gap(px(8.));
+        let name = card
+            .navigation
+            .home
+            .as_ref()
+            .map_or_else(|| card.title.clone(), crate::screen::shortcut_label);
+        let source = if card.navigation.home.is_some() {
+            card.title.clone()
+        } else {
+            card.key.id.to_string()
+        };
+        let mut actions = row()
+            .gap(px(4.))
+            .h(px(36.))
+            .child(art::Icon::Plugins.draw(23., ui.lilac))
+            .child(div().flex_1());
         if reviewing || self.plugins.busy() {
             actions = actions.child(ui.caption(if reviewing {
                 lang.text("请先完成安装审核", "Finish package review first")
@@ -144,44 +150,45 @@ impl Workspace {
                         })),
                     );
             }
-            actions = actions.child(div().flex_1()).child(
-                ui.button(
-                    format!("favorite-{}-{}", key.id, key.revision),
-                    label,
-                    ButtonStyle::Selected,
-                )
-                .aria_label(format!("{label} · {} · {}", card.title, key.id))
-                .on_click(
-                    cx.listener(move |this, _, w, cx| this.favorite_action(&key, false, w, cx)),
-                ),
-            );
         }
-        let (title, source) = match &card.navigation.home {
-            Some(entry) => (
-                crate::screen::shortcut_label(entry),
-                format!("{} · {}", card.title, card.key.id),
-            ),
-            None => (card.title.clone(), card.key.id.to_string()),
-        };
-        column()
-            .gap(px(8.))
-            .p(px(12.))
-            .flex_none()
-            .rounded(px(12.))
-            .bg(rgb(ui.raised))
-            .child(
-                row()
-                    .gap(px(8.))
+        let enabled = !reviewing && !self.plugins.busy();
+        let title = ui
+            .text(name)
+            .truncate()
+            .text_size(px(20.))
+            .font_weight(FontWeight::SEMIBOLD);
+        let tile = ui
+            .row_button(
+                format!("favorite-{}-{}", key.id, key.revision),
+                format!("{label} · {} · {}", card.title, key.id),
+                column()
+                    .relative()
+                    .h(px(100.))
+                    .w_full()
+                    .justify_end()
+                    .gap(px(6.))
+                    .p_4()
+                    .child(title)
                     .child(
-                        ui.text(title)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .min_w_0()
-                            .flex_1()
-                            .truncate(),
-                    )
-                    .child(plugins::state(lang, ui, card).flex_none()),
+                        row()
+                            .gap_2()
+                            .child(ui.caption(source).flex_1().min_w_0().truncate())
+                            .when(!can_open, |el| el.child(plugins::state(lang, ui, card)))
+                            .child(ui.caption("›").text_size(px(18.))),
+                    ),
+                enabled,
             )
-            .child(ui.caption(source).truncate())
-            .child(actions)
+            .on_click(cx.listener(move |this, _, w, cx| this.favorite_action(&key, false, w, cx)));
+        // Separate sibling hit targets. Reordering or unpinning must never open the guest.
+        column()
+            .flex_1()
+            .min_w_0()
+            .max_w(px(398.))
+            .hover(|style| style.bg(rgb(ui.row_hover)))
+            .h(px(148.))
+            .bg(rgb(ui.surface))
+            .rounded_lg()
+            .child(div().pt_2().pr_2().pl_4().child(actions))
+            .child(tile)
     }
 }

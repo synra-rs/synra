@@ -29,44 +29,21 @@ impl Workspace {
         } else if selected == Theme::System {
             lang.text("当前系统使用浅色", "System appearance is light")
         } else {
-            lang.text("宿主和插件共用此外观", "Shared by Synra and plugins")
+            ""
         };
-        row()
-            .gap(px(6.))
-            .child(
-                column()
-                    .gap(px(6.))
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        ui.text(lang.text("外观", "Appearance"))
-                            .font_weight(FontWeight::SEMIBOLD),
-                    )
-                    .child(
-                        ui.caption(if self.theme.failed {
-                            lang.text(
-                                "未能保存主题，请检查资料目录",
-                                "Could not save appearance. Check the profile folder.",
+        ui.setting(lang.text("外观", "Appearance"), hint).child(
+            ui.choice_bar()
+                .w(px(286.))
+                .children(choices.map(|(mode, label)| {
+                    let active = mode == selected;
+                    ui.choice(format!("theme-{mode:?}"), label, active, !locked && !busy)
+                        .flex_1()
+                        .when(!locked && !busy && !active, |el| {
+                            el.on_click(
+                                cx.listener(move |this, _, _, cx| this.choose_theme(mode, cx)),
                             )
-                        } else {
-                            hint
                         })
-                        .truncate(),
-                    ),
-            )
-            .child(
-                ui.choice_bar()
-                    .w(px(286.))
-                    .children(choices.map(|(mode, label)| {
-                        let active = mode == selected;
-                        ui.choice(format!("theme-{mode:?}"), label, active, !locked && !busy)
-                            .flex_1()
-                            .when(!locked && !busy && !active, |el| {
-                                el.on_click(
-                                    cx.listener(move |this, _, _, cx| this.choose_theme(mode, cx)),
-                                )
-                            })
-                    })),
-            )
+                })),
+        )
     }
 }

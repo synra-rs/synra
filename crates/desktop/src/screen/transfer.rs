@@ -37,7 +37,7 @@ pub(super) fn badge(ui: &Palette, task: &Transfer, lang: synra_host::Language) -
     ui.status(label, tone)
 }
 
-fn progress(ui: &Palette, task: &Transfer) -> Div {
+pub(super) fn progress(ui: &Palette, task: &Transfer) -> Div {
     let fraction = task.received as f32 / task.total.max(1) as f32;
     column()
         .gap(px(8.))

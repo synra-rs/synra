@@ -23,24 +23,19 @@ impl Workspace {
                 ));
         }
         let Some(edit) = &self.settings.editor else {
-            return card.child(
-                row()
-                    .gap(px(12.))
-                    .child(
-                        ui.text(snapshot.local_name.clone())
-                            .min_w_0()
-                            .flex_1()
-                            .truncate(),
+            return ui
+                .setting(
+                    lang.text("设备名称", "Device name"),
+                    snapshot.local_name.clone(),
+                )
+                .child(
+                    ui.button(
+                        "edit-name",
+                        lang.text("修改名称", "Rename"),
+                        ButtonStyle::Quiet,
                     )
-                    .child(
-                        ui.button(
-                            "edit-name",
-                            lang.text("修改名称", "Rename"),
-                            ButtonStyle::Quiet,
-                        )
-                        .on_click(cx.listener(|this, _, w, cx| this.edit_name(w, cx))),
-                    ),
-            );
+                    .on_click(cx.listener(|this, _, w, cx| this.edit_name(w, cx))),
+                );
         };
         if self.settings.saving.is_some() {
             return card.child(ui.status(lang.text("正在保存…", "Saving…"), Tone::Neutral));
@@ -48,22 +43,23 @@ impl Workspace {
         let conflict = edit.baseline != snapshot.local_name;
         let leaving = self.settings.destination.is_some();
         let can_save = !conflict && edit.valid(cx) && edit.dirty(cx);
-        card = card
-            .child(edit.field.clone())
-            .child(ui.caption(crate::localized!(
+        let invalid = edit
+            .field
+            .read(cx)
+            .draft()
+            .is_some_and(|text| synra_host::rules::device_name(text).is_err());
+        let hint = if invalid {
+            ui.caption(lang.text("请检查设备名称和长度", "Check the name and length"))
+                .text_color(rgb(ui.danger))
+        } else {
+            ui.caption(crate::localized!(
                 lang,
                 "最多 {} 个 UTF-8 字节  ·  Ctrl + S 保存",
                 "Up to {} UTF-8 bytes  ·  Ctrl + S to save",
                 Host::NAME_BYTES
-            )));
-        if let Some(text) = edit.field.read(cx).draft()
-            && synra_host::rules::device_name(text).is_err()
-        {
-            card = card.child(ui.status(
-                lang.text("请检查设备名称和长度", "Check the name and length"),
-                Tone::Warning,
-            ));
-        }
+            ))
+        };
+        card = card.child(edit.field.clone()).child(hint);
         if conflict {
             card = card.child(
                 row()
@@ -84,8 +80,6 @@ impl Workspace {
                         .on_click(cx.listener(|this, _, w, cx| this.edit_name(w, cx))),
                     ),
             );
-        } else if let Some(message) = &self.settings.error {
-            card = card.child(ui.status(message.clone(), Tone::Warning));
         }
         if leaving {
             card = card.child(

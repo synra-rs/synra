@@ -35,14 +35,6 @@ internal fun ColumnScope.PluginScreen(
     state.attachment?.let { ConfirmAttachment(it, error, model::decideFile) }
     state.offer?.let { ConfirmSync(it, error, model::resolve) }
     SharedFileEntry(catalog, state, model)
-    state.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-    if (state.opened != null) {
-        Box(Modifier.fillMaxWidth().height(4.dp)) {
-            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-    } else if (state.busy && state.importPhase == null) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-    }
     state.importPhase?.let { phase ->
         Text(phase.description, Modifier.padding(vertical = 8.dp))
         if (phase == PackagePhase.READING) {
@@ -50,8 +42,6 @@ internal fun ColumnScope.PluginScreen(
         }
         return
     }
-    state.progress?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
-    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     val revoked = remember(catalog.publisherRequest) {
         catalog.publishers.asSequence()
             .filter { it.trust == PublisherTrust.REVOKED }
@@ -111,7 +101,7 @@ internal fun ColumnScope.PluginScreen(
                     }
                 }
             }
-            if (home.packages.isNotEmpty()) {
+            if (home.incoming.any { it.deferred && it.awaiting && it.packageOffer }) {
                 item(key = "package-requests") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { pendingRequests() }
                 }
@@ -131,15 +121,13 @@ internal fun ColumnScope.PluginScreen(
             }
             if (catalog.installed.isEmpty()) {
                 item {
-                    SynraPanel {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SectionTitle(R.drawable.ic_application, "还没有安装插件")
-                            Text(
-                                "选择 .synra 文件，核对来源和权限后即可安装并启用。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    PanelSection {
+                        SectionTitle(R.drawable.ic_application, "还没有安装插件")
+                        Text(
+                            "选择 .synra 文件，核对来源和权限后即可安装并启用。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             } else if (matches.isEmpty()) {
@@ -176,13 +164,11 @@ private fun PluginCard(
         ExtensionStatus.DISABLED -> "已停用"
         ExtensionStatus.PENDING -> "待授权"
     }
-    SynraPanel {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PluginIdentity(plugin, status)
-            if (blocked) Text("签名密钥已吊销，无法启用。", color = MaterialTheme.colorScheme.error)
-            plugin.missingComponent?.let { Text("本机不支持组件 $it，无法打开插件界面。") }
-            PluginActions(plugin, ready, model, { permissions = true }, { picking = true }) { confirm = it }
-        }
+    PanelSection {
+        PluginIdentity(plugin, status)
+        if (blocked) Text("签名密钥已吊销，无法启用。", color = MaterialTheme.colorScheme.error)
+        plugin.missingComponent?.let { Text("本机不支持组件 $it，无法打开插件界面。") }
+        PluginActions(plugin, ready, model, { permissions = true }, { picking = true }) { confirm = it }
     }
     if (picking) {
         ChoosePeer(devices, { picking = false }) {

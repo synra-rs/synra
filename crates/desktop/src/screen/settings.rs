@@ -19,11 +19,10 @@ use synra_host::{Host, Snapshot, diagnostics::CAPACITY};
 impl Workspace {
     fn local_device_id(&self, snapshot: &Snapshot, cx: &mut Context<Self>) -> Div {
         let id = snapshot.local_id;
-        let details = row()
-            .justify_between()
-            .flex_wrap()
-            .gap(px(10.))
-            .child(current(cx).caption(id.to_string()));
+        let details = current(cx).setting(
+            crate::language::language(cx).text("设备 ID", "Device ID"),
+            id.to_string(),
+        );
         #[cfg(windows)]
         let details = details.child(self.copy_link_button(id, cx));
         details
@@ -165,70 +164,40 @@ impl Workspace {
             .child(heading);
         let follow = |id: &'static str, content| focus_row(&self.settings.scroll, id, content);
         let page = column()
-            .gap(px(if compact { 10. } else { 20. }))
+            .gap(px(if compact { 8. } else { 14. }))
             .px(px(24.))
             .py(px(if compact { 14. } else { 24. }))
             .child(follow("settings-heading", heading))
             .child(follow("settings-theme", self.theme_controls(cx)))
             .child(follow("settings-language", self.language_controls(cx)))
-            .child(div().h(px(1.)).bg(rgb(ui.line)))
+            .child(ui.divider())
             .child(follow("settings-name", self.device_name(snapshot, cx)))
-            .child(div().h(px(1.)).bg(rgb(ui.line)))
-            .child(
-                column()
-                    .gap(px(9.))
-                    .child(
-                        ui.text(lang.text("设备 ID", "Device ID"))
-                            .font_weight(FontWeight::SEMIBOLD),
-                    )
-                    .child(follow("settings-id", self.local_device_id(snapshot, cx)))
-                    .child(ui.caption(if snapshot.devices_unavailable() {
-                        lang.text(
-                            "暂时无法读取配对信息，请在设备页重试。",
-                            "Pairings unavailable. Retry on the Devices page.",
-                        )
-                        .to_owned()
-                    } else {
-                        crate::localized!(
-                            lang,
-                            "已配对 {} 台设备  ·  改名不会改变设备 ID 或已有配对。",
-                            "Paired devices · {}  ·  Renaming keeps this ID and all pairings.",
-                            snapshot.paired_count
-                        )
-                    })),
-            )
+            .child(ui.divider())
+            .child(follow("settings-id", self.local_device_id(snapshot, cx)))
             .when(self.settings.editor.is_none(), |el| {
-                el.child(div().h(px(1.)).bg(rgb(ui.line))).child(follow(
+                el.child(ui.divider()).child(follow(
                     "settings-log",
-                    row()
-                        .gap(px(12.))
-                        .child(
-                            column()
-                                .flex_1()
-                                .gap(px(8.))
-                                .child(
-                                    ui.text(lang.text("运行诊断", "Diagnostics"))
-                                        .font_weight(FontWeight::SEMIBOLD),
-                                )
-                                .child(ui.caption(lang.text(
-                                    "查看本次运行的宿主事件，可按级别筛选、复制或导出。",
-                                    "Filter, copy or export host events from this session.",
-                                ))),
-                        )
-                        .child(
-                            ui.button(
-                                "open-log",
-                                lang.text("查看事件", "View events"),
-                                ButtonStyle::Quiet,
-                            )
-                            .on_click(cx.listener(|this, _, w, cx| this.open_diagnostics(w, cx))),
+                    ui.setting(
+                        lang.text("运行诊断", "Diagnostics"),
+                        lang.text(
+                            "筛选、复制或导出本次运行的事件",
+                            "Filter, copy or export events from this session",
                         ),
+                    )
+                    .child(
+                        ui.button(
+                            "open-log",
+                            lang.text("查看事件", "View events"),
+                            ButtonStyle::Quiet,
+                        )
+                        .on_click(cx.listener(|this, _, w, cx| this.open_diagnostics(w, cx))),
+                    ),
                 ))
             })
             .when(
                 self.settings.editor.is_none() && snapshot.plugins.ready,
                 |el| {
-                    el.child(div().h(px(1.)).bg(rgb(ui.line))).child(follow(
+                    el.child(ui.divider()).child(follow(
                         "settings-retention",
                         self.audit_retention(snapshot, cx),
                     ))
@@ -236,7 +205,7 @@ impl Workspace {
             );
         #[cfg(windows)]
         let page = page.when(self.settings.editor.is_none(), |it| {
-            it.child(div().h(px(1.)).bg(rgb(ui.line)))
+            it.child(ui.divider())
                 .child(self.application_controls(snapshot, cx))
         });
         panel(ui).flex_1().child(

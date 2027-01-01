@@ -2,19 +2,6 @@ use super::*;
 use crate::resident::login::{Action, Status};
 use synra_host::Language;
 
-fn section(ui: &Palette, name: &'static str, detail: &'static str) -> Div {
-    column()
-        .flex_1()
-        .min_w_0()
-        .gap(px(6.))
-        .child(ui.text(name).font_weight(FontWeight::SEMIBOLD))
-        .child(ui.caption(detail))
-}
-
-fn rule(ui: &Palette) -> Div {
-    div().h(px(1.)).bg(rgb(ui.line))
-}
-
 impl Workspace {
     pub(super) fn system_page(&self, cx: &mut Context<Self>) -> Div {
         let ui = current(cx);
@@ -46,13 +33,8 @@ impl Workspace {
                 "Tray unavailable. Closing the window quits Synra.",
             )
         };
-        let tray = row()
-            .gap(px(14.))
-            .child(section(
-                ui,
-                lang.text("系统托盘", "System tray"),
-                tray_detail,
-            ))
+        let tray = ui
+            .setting(lang.text("系统托盘", "System tray"), tray_detail)
             .child(availability(ui, controls.tray, lang))
             .when(!controls.tray, |el| {
                 let caption = retry(lang, self.system.tray_failed);
@@ -75,13 +57,8 @@ impl Workspace {
                 "Could not register Ctrl + Shift + Space. If another app uses it, release it and retry.",
             )
         };
-        let shortcut = row()
-            .gap(px(14.))
-            .child(section(
-                ui,
-                lang.text("唤醒快捷键", "Global shortcut"),
-                shortcut_detail,
-            ))
+        let shortcut = ui
+            .setting(lang.text("唤醒快捷键", "Global shortcut"), shortcut_detail)
             .child(availability(ui, controls.shortcut, lang))
             .when(!controls.shortcut, |el| {
                 let caption = retry(lang, self.system.shortcut_failed);
@@ -98,11 +75,11 @@ impl Workspace {
             .gap(px(18.))
             .p(px(22.))
             .child(follow("system-heading", heading))
-            .child(rule(ui))
+            .child(ui.divider())
             .child(follow("system-login", self.login_controls(lang, cx)))
-            .child(rule(ui))
+            .child(ui.divider())
             .child(follow("system-tray", tray))
-            .child(rule(ui))
+            .child(ui.divider())
             .child(follow("system-shortcut", shortcut));
         panel(ui).flex_1().child(
             div()
@@ -160,13 +137,7 @@ impl Workspace {
         column()
             .gap(px(10.))
             .child(
-                row()
-                    .gap(px(12.))
-                    .child(section(
-                        ui,
-                        lang.text("登录启动", "Launch at sign-in"),
-                        detail,
-                    ))
+                ui.setting(lang.text("登录启动", "Launch at sign-in"), detail)
                     .child(ui.status(label, tone)),
             )
             .when(report.is_some_and(|r| r.failed), |el| {

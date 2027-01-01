@@ -17,12 +17,7 @@ impl Workspace {
             (Locale::Fixed(Language::Chinese), "简体中文"),
             (Locale::Fixed(Language::English), "English"),
         ];
-        let hint = if self.language.failed {
-            lang.text(
-                "无法保存，请检查资料目录后重试",
-                "Could not save. Check the profile folder and try again.",
-            )
-        } else if locked {
+        let hint = if locked {
             lang.text(
                 "由 SYNRA_LOCALE 指定，当前会话只读",
                 "Set by SYNRA_LOCALE for this session",
@@ -30,29 +25,11 @@ impl Workspace {
         } else if busy {
             lang.text("正在保存…", "Saving…")
         } else if selected == Locale::System {
-            lang.text(
-                "当前使用简体中文，启动时读取系统语言",
-                "Using English. System language is checked at startup.",
-            )
+            lang.text("当前使用简体中文", "Using English")
         } else {
-            lang.text(
-                "插件可以读取当前语言",
-                "Plugins can read the selected language.",
-            )
+            ""
         };
-        row()
-            .gap(px(6.))
-            .child(
-                column()
-                    .gap(px(6.))
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        ui.text(lang.text("语言", "Language"))
-                            .font_weight(FontWeight::SEMIBOLD),
-                    )
-                    .child(ui.caption(hint).truncate()),
-            )
+        ui.setting(lang.text("语言", "Language"), hint)
             .child(
                 ui.choice_bar()
                     .w(px(286.))

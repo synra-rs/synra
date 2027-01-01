@@ -45,7 +45,16 @@ impl Workspace {
         let conflict = !library.ready || edit.baseline != library.sources;
         let leaving = self.settings.destination.is_some();
         let save = !conflict && edit.dirty(cx) && edit.field.read(cx).valid_text().is_some();
-        body = body.child(edit.field.clone());
+        body = body.child(edit.field.clone()).child(
+            column()
+                .flex_none()
+                .h(px(46.))
+                .id("source-problem")
+                .overflow_y_scroll()
+                .when_some(self.settings.error.as_ref(), |el, err| {
+                    el.child(ui.caption(err.clone()).text_color(rgb(ui.danger)))
+                }),
+        );
         if conflict {
             body = body.child(
                 ui.text(lang.text(

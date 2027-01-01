@@ -100,31 +100,59 @@ impl Workspace {
         if let Some(name) = card.missing_view_component {
             body = body.child(ui.text(unavailable(lang, name)).text_color(rgb(ui.warn)));
         }
-        if let Some(failure) = &card.failure {
-            body = body.child(ui.text(failure.clone()).text_color(rgb(ui.danger)));
-        }
-        body = body
-            .child(div().h(px(1.)).flex_none().bg(rgb(ui.line)))
-            .child(self.capabilities(card, cx));
-        if !editing {
-            let mut files = column()
+        let deciding = editing || self.plugins.confirm.is_some();
+        body = body.child(ui.divider());
+        let permissions = self.capabilities(card, cx);
+        if deciding {
+            body = body
+                .child(ui.section_heading(lang.text("能力授权", "Permissions")))
+                .child(permissions);
+        } else {
+            let available = card.capabilities.iter().filter(|c| c.granted).count();
+            let id = format!("{}-{}", card.key.id, card.key.revision);
+            let total = card.capabilities.len();
+            if total > 0 && (card.failure.is_some() || !card.approved) {
+                body = body
+                    .child(ui.section_heading(lang.text("能力授权", "Permissions")))
+                    .child(permissions);
+            } else {
+                let summary = if total == 0 {
+                    lang.text("未请求", "None").to_owned()
+                } else {
+                    crate::localized!(
+                        lang,
+                        "已授权 {available} / {total}",
+                        "{available} of {total} granted"
+                    )
+                };
+                body = body.child(synra_ui::Disclosure {
+                    id: format!("permissions-{id}"),
+                    label: lang.text("能力授权", "Permissions"),
+                    summary,
+                    content: permissions,
+                });
+            }
+            let files = column()
                 .flex_none()
                 .gap(px(6.))
-                .p(px(12.))
+                .p_3()
                 .rounded(px(10.))
-                .bg(rgb(ui.raised));
-            if let Some(source) = &card.source {
-                files = files
-                    .child(ui.text(lang.text("来源", "Source")))
-                    .child(path(ui, source));
-            }
-            body = body.child(
-                files
-                    .child(ui.text(lang.text("安装位置", "Installed at")).mt(px(4.)))
-                    .child(path(ui, &card.directory.display().to_string())),
-            );
+                .bg(rgb(ui.raised))
+                .child(ui.text(lang.text("插件 ID", "Plugin ID")))
+                .child(ui.caption(card.key.id.to_string()))
+                .when_some(card.source.as_deref(), |el, source| {
+                    el.child(ui.text(lang.text("来源", "Source")))
+                        .child(path(ui, source))
+                })
+                .child(ui.text(lang.text("安装位置", "Installed at")))
+                .child(path(ui, &card.directory.display().to_string()));
+            body = body.child(synra_ui::Disclosure {
+                id: format!("info-{id}"),
+                label: lang.text("安装信息", "Installation"),
+                summary: "Wasm".into(),
+                content: files,
+            });
         }
-        let deciding = editing || self.plugins.confirm.is_some();
         column()
             .flex_1()
             .min_h_0()
@@ -133,23 +161,33 @@ impl Workspace {
                 row()
                     .gap(px(12.))
                     .justify_between()
-                    .child(heading(
-                        lang,
-                        ui,
-                        &card.title,
-                        card.key.id.as_str(),
-                        &card.version,
-                    ))
+                    .child(art::Icon::Plugins.tile(ui))
+                    .child(
+                        column()
+                            .min_w_0()
+                            .flex_1()
+                            .gap_1()
+                            .child(title(ui, card.title.clone()).truncate())
+                            .child(ui.caption(format!("v{}", card.version))),
+                    )
                     .child(state(lang, ui, card)),
             )
-            .when(
-                !self.plugins.busy()
-                    && !deciding
+            .when(!deciding, |panel| {
+                let available = !self.plugins.busy()
                     && self.palette.is_none()
                     && self.live.incoming.is_none()
-                    && self.live.confirm.is_none(),
-                |panel| panel.child(self.plugin_actions(card, cx)),
-            )
+                    && self.live.confirm.is_none();
+                panel.child(
+                    column()
+                        .flex_none()
+                        .h(px(36.))
+                        .justify_center()
+                        .when(available, |slot| slot.child(self.plugin_actions(card, cx)))
+                        .when(self.plugins.busy(), |slot| {
+                            slot.child(ui.caption(lang.text("处理中…", "Working…")))
+                        }),
+                )
+            })
             .child(body)
             .when(!self.plugins.busy() && deciding, |el| {
                 el.child(self.decisions(card, cx))

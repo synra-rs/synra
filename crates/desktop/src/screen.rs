@@ -2,6 +2,7 @@ mod browser;
 mod detail;
 mod device_dialog;
 mod event_dialog;
+mod feedback;
 mod footer;
 mod home;
 mod incoming;
@@ -38,12 +39,7 @@ fn trust(card: &DeviceCard, lang: synra_host::Language) -> (&'static str, Tone) 
 }
 
 fn panel(ui: &Palette) -> Div {
-    column()
-        .min_h_0()
-        .bg(rgb(ui.surface))
-        .border_1()
-        .border_color(rgb(ui.line))
-        .rounded(px(synra_ui::metrics::PANEL_RADIUS))
+    ui.panel()
 }
 
 fn title(ui: &Palette, value: impl Into<gpui::SharedString>) -> Div {
@@ -117,22 +113,15 @@ impl Render for Workspace {
                         title(ui, self.page.label(lang))
                             .text_size(px(30.))
                             .font_weight(FontWeight::BOLD),
-                    ),
+                    )
+                    .child(div().flex_1())
+                    .children(self.pointer_banner(cx)),
             )
-            .when_some(self.search_notice, |el, text| {
-                el.child(ui.caption(text).text_color(rgb(ui.warn)))
-            })
             .children(self.recovery_banner(cx));
-        if let Some(banner) = self.pointer_banner(cx) {
-            root = root.child(banner);
-        }
         #[cfg(windows)]
         if matches!(self.source, crate::Source::Live(..)) {
-            root = root
-                .children(self.drop_warning(cx))
-                .children(self.open_banner(cx));
+            root = root.children(self.open_banner(cx));
         }
-        root = self.transfer_banner(root, cx);
         if self.page == Page::Home {
             root = root.child(self.home(window.viewport_size().height < px(706.), cx));
             if !self.home_model.marked_ready
@@ -152,11 +141,7 @@ impl Render for Workspace {
             root = root.child(preview.render(window, cx));
         } else {
             root = root.child(
-                div()
-                    .flex()
-                    .min_h_0()
-                    .flex_1()
-                    .gap(px(18.))
+                synra_ui::split_view()
                     .child(self.browser(cx))
                     .child(self.detail(cx)),
             );
@@ -175,7 +160,7 @@ impl Render for Workspace {
                     .min_w_0()
                     .flex_1()
                     .justify_center()
-                    .child(root.child(self.footer(ui, lang))),
+                    .child(root.child(self.footer(ui, lang, cx))),
             );
         let root = self.workspace_actions(root, cx);
         #[cfg(windows)]

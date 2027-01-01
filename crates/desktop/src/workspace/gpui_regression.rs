@@ -6,6 +6,7 @@ mod accessibility;
 mod actions;
 mod button;
 mod controls;
+mod feedback;
 mod menu;
 
 use super::*;

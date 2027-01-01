@@ -84,12 +84,6 @@ internal fun Devices(
                 }
             }
         }
-        val message = state.error ?: home.notice
-        if (!message.isNullOrBlank()) {
-            item(key = "notice") {
-                Text(message, color = if (state.error == null) palette.onSurfaceVariant else palette.error)
-            }
-        }
         if (home.devicesUnavailable) return@LazyColumn
         if (devices.isEmpty() && (query.isNotBlank() || group != DeviceGroup.ALL)) {
             item(key = "no-result") {
@@ -133,5 +127,4 @@ internal fun ScanHeader(request: String?, ready: Boolean, submit: (String?) -> U
             Text(if (request == null) "扫描设备" else "取消扫描")
         }
     }
-    if (request != null) LinearProgressIndicator(Modifier.fillMaxWidth())
 }

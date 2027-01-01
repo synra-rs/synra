@@ -1,4 +1,4 @@
-use crate::{Button, palette::Palette, row};
+use crate::{Button, palette::Palette};
 use gpui::{ElementId, SharedString, div, prelude::*, px, rgb};
 
 impl Palette {
@@ -11,14 +11,16 @@ impl Palette {
         let star = div()
             .font_family("Segoe UI Symbol")
             .text_size(px(23.))
-            .text_color(rgb(if pinned { 0xffb800 } else { self.muted }))
+            .text_color(rgb(if pinned {
+                if self.surface == super::palette::LIGHT.surface {
+                    0x9a6500
+                } else {
+                    0xffb800
+                }
+            } else {
+                self.muted
+            }))
             .child(if pinned { "★" } else { "☆" });
-        self.row_button(
-            id,
-            label,
-            row().size(px(36.)).justify_center().child(star),
-            true,
-        )
-        .aria_selected(pinned)
+        self.icon_button(id, label, star).aria_selected(pinned)
     }
 }

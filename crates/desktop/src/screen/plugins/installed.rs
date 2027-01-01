@@ -23,44 +23,36 @@ impl Workspace {
             .child(
                 row()
                     .justify_between()
-                    .child(title(ui, lang.text("插件库", "Library")).text_size(px(18.)))
+                    .child(ui.section_heading(lang.text("插件库", "Library")))
                     .child(ui.caption(summary)),
             );
         if !library.ready {
             return area;
         }
         if let Some(review) = &library.review {
-            let kind = if review.previous.is_some() {
-                lang.text(
-                    "升级前请核对版本和权限。",
-                    "Check the version and permissions before upgrading.",
-                )
-            } else {
-                lang.text(
-                    "确认后自动授权并启用。",
-                    "Confirmation grants available permissions and enables the plugin.",
-                )
-            };
             return area
-                .child(ui.text(review.id.to_string()).truncate())
-                .child(ui.caption(kind))
-                .child(ui.caption(if busy {
-                    lang.text("正在处理，请稍候…", "Working on your request…")
+                .child(art::Icon::Plugins.tile(ui))
+                .child(ui.section_heading(if review.previous.is_some() {
+                    lang.text("升级审核", "Review upgrade")
                 } else {
-                    lang.text("按 Esc 取消审核", "Esc to cancel review")
-                }));
+                    lang.text("安装审核", "Review installation")
+                }))
+                .child(ui.caption(lang.text(
+                    "请核对来源、签名和权限。",
+                    "Check the source, signature and permissions.",
+                )));
         }
-        if busy {
-            return area
-                .child(ui.caption(lang.text("正在处理插件请求…", "Working on plugin request…")))
-                .child(self.installed_rows(cx));
-        }
+
         if !self.live.recovery.plugins_paused() {
             let pick = ui
                 .button(
                     "pick-package",
-                    lang.text("选择插件包", "Choose package"),
-                    ButtonStyle::Quiet,
+                    lang.text("＋ 本地安装", "＋ Install locally"),
+                    if busy {
+                        ButtonStyle::Disabled
+                    } else {
+                        ButtonStyle::Quiet
+                    },
                 )
                 .on_click(cx.listener(|this, _, w, cx| this.choose_plugin(w, cx)));
             let toggle = ui
@@ -71,7 +63,11 @@ impl Workspace {
                     } else {
                         lang.text("发现插件", "Discover")
                     },
-                    ButtonStyle::Selected,
+                    if busy {
+                        ButtonStyle::Disabled
+                    } else {
+                        ButtonStyle::Selected
+                    },
                 )
                 .on_click(cx.listener(|this, _, w, cx| this.toggle_discovery(w, cx)));
             area = area.child(row().gap(px(6.)).child(pick.flex_1()).child(toggle));
@@ -105,9 +101,14 @@ impl Workspace {
             (Filter::Active, lang.text("运行中", "Active")),
         ];
         ui.choice_bar().children(filters.map(|(filter, label)| {
-            ui.choice(label, label, self.installed.index.filter == filter, true)
-                .flex_1()
-                .on_click(cx.listener(move |this, _, w, cx| this.filter_installed(filter, w, cx)))
+            ui.choice(
+                label,
+                label,
+                self.installed.index.filter == filter,
+                !self.plugins.busy(),
+            )
+            .flex_1()
+            .on_click(cx.listener(move |this, _, w, cx| this.filter_installed(filter, w, cx)))
         }))
     }
 
@@ -157,22 +158,13 @@ impl Workspace {
         let selected =
             !self.plugins.discovering() && self.installed.index.selected(key.id.as_str());
         let label = format!("{} · {}", card.title, key.id);
-        let item = row()
-            .id(format!("plugin-{}", key.id))
-            .role(Role::ListBoxOption)
-            .aria_label(label)
-            .aria_selected(selected)
-            .size_full()
-            .rounded(px(9.))
-            .gap(px(6.))
-            .px(px(9.))
-            .when(!self.plugins.busy(), |el| el.cursor_pointer())
-            .when(selected, |el| {
-                el.bg(rgb(ui.selected)).aria_active_descendant()
-            })
-            .when(!self.plugins.busy() && !selected, |el| {
-                el.hover(|style| style.bg(rgb(ui.raised)))
-            })
+        let item = ui
+            .option_row(
+                format!("plugin-{}", key.id),
+                label,
+                selected,
+                !self.plugins.busy(),
+            )
             .child(
                 column()
                     .min_w_0()
@@ -183,7 +175,21 @@ impl Workspace {
                             .truncate()
                             .font_weight(FontWeight::SEMIBOLD),
                     )
-                    .child(ui.caption(key.id.to_string()).truncate()),
+                    .child(
+                        ui.caption(
+                            if self.live.snapshot.as_ref().is_some_and(|s| {
+                                s.plugins
+                                    .installed
+                                    .iter()
+                                    .any(|p| p.title == card.title && p.key != card.key)
+                            }) {
+                                key.id.to_string()
+                            } else {
+                                format!("v{}", card.version)
+                            },
+                        )
+                        .truncate(),
+                    ),
             )
             .child(state(lang, ui, card))
             .on_click(cx.listener(move |this, _, w, cx| this.select_installed(&key, w, cx)));

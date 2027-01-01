@@ -77,17 +77,6 @@ impl Workspace {
         };
         let library = &snapshot.plugins;
         let mut area = panel(ui).flex_1().min_w_0().p(px(22.)).gap(px(14.));
-        if let Some(error) = self.plugins.error.as_ref().or(library.error.as_ref()) {
-            area = area.child(
-                ui.text(error.clone())
-                    .text_color(rgb(ui.danger))
-                    .max_h(px(68.))
-                    .overflow_hidden(),
-            );
-        }
-        if let Some(notice) = &self.plugins.notice {
-            area = area.child(ui.text(notice.clone()).text_color(rgb(ui.lilac)));
-        }
         if let Some(task) = snapshot
             .transfers
             .iter()
@@ -100,12 +89,6 @@ impl Workspace {
                     .overflow_y_scroll()
                     .child(self.transfer_card(task, false, cx)),
             );
-        } else if let Some(task) = snapshot
-            .transfers
-            .iter()
-            .find(|t| t.is_plugin() && !t.status.active())
-        {
-            area = area.child(super::transfer::history(task, cx));
         }
         if !library.ready {
             area = area.child(ui.caption(lang.text("正在读取本机插件…", "Loading plugins…")));
@@ -159,11 +142,7 @@ impl Workspace {
         } else {
             area = area.child(empty(lang, ui, self.live.recovery.plugins_paused()));
         }
-        div()
-            .flex()
-            .min_h_0()
-            .flex_1()
-            .gap(px(18.))
+        synra_ui::split_view()
             .child(self.plugin_list(library, cx))
             .child(area)
     }

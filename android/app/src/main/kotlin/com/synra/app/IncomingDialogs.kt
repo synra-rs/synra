@@ -5,15 +5,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.synra.app.bindings.*
-import kotlinx.coroutines.delay
 
 @Composable
 internal fun IncomingDialogs(
@@ -86,39 +82,6 @@ internal fun ReceiveDialog(
 }
 
 @Composable
-internal fun TransferBanner(home: Home, requests: RequestsViewModel, panel: String?) {
-    val screen by requests.screen.collectAsStateWithLifecycle()
-    fun shownInPanel(row: IncomingTransfer) = panel != null && row.requestedBy == panel
-    val active = home.incoming.filter { it.active && !it.awaiting && !shownInPanel(it) }
-    val results = home.packages.filterNot { it.active }
-    val tokens = results.map { it.token }
-    var seen by rememberSaveable(home.epoch) { mutableStateOf(ArrayList(tokens)) }
-    var notice by remember { mutableStateOf<List<IncomingTransfer>>(emptyList()) }
-    LaunchedEffect(tokens) {
-        val added = results.filterNot { it.token in seen || shownInPanel(it) }
-        seen = ArrayList(tokens)
-        if (added.isNotEmpty()) {
-            notice = added
-            delay(5000)
-        }
-        notice = emptyList()
-    }
-    val visible = (active + notice.filterNot(::shownInPanel)).take(3)
-    if (visible.isEmpty()) return
-    SynraPanel(Modifier.fillMaxWidth().padding(bottom = 8.dp), raised = true) {
-        for (row in visible) {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(row.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(row.summary, style = MaterialTheme.typography.bodySmall)
-                }
-                TransferProgress(row, !screen.deciding) { requests.decide(home.epoch, row, it) }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun PendingRequests(home: Home, deliveredAt: Long, requests: RequestsViewModel, packagesOnly: Boolean = false) {
     val pending = home.incoming.filter { it.deferred && it.awaiting && (!packagesOnly || it.packageOffer) }
     val screen by requests.screen.collectAsStateWithLifecycle()
@@ -126,14 +89,6 @@ internal fun PendingRequests(home: Home, deliveredAt: Long, requests: RequestsVi
     for (row in pending) {
         key(home.epoch, row.token) {
             TransferRow(row, deliveredAt, !screen.deciding) { requests.decide(home.epoch, row, it) }
-            if (screen.failedRequest == row.token) {
-                Text("操作未完成，请核对请求后重试。", color = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
-    if (packagesOnly) {
-        home.packages.firstOrNull { !it.active }?.let { row ->
-            Text("${row.label} · ${row.summary}", style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

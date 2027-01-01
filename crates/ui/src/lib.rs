@@ -1,7 +1,9 @@
 //! Shared visual language. Plugin authors never receive these GPUI handles.
 mod button;
 mod favorite;
+mod layout;
 mod menu;
+pub use layout::{Disclosure, action_bar, split_view};
 pub use menu::{ActionMenu, MenuEntry};
 mod input;
 pub mod metrics;

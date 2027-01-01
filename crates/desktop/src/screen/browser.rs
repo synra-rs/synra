@@ -46,40 +46,42 @@ impl Workspace {
         let (label, tone) = trust(device, lang);
         let name = device.display_name.clone();
         div().h(px(ROW_HEIGHT)).px(px(10.)).pb(px(6.)).child(
-            row()
-                .id(format!("device-{id}"))
-                .role(Role::ListBoxOption)
-                .aria_label(format!("{name} · {} · {label}", device.platform))
-                .aria_selected(selected)
-                .size_full()
-                .cursor_pointer()
-                .rounded(px(10.))
-                .border_1()
-                .border_color(rgb(ui.surface))
-                .px(px(12.))
-                .gap(px(12.))
-                .when(selected, |el| {
-                    el.bg(rgb(ui.row_hover))
-                        .border_color(rgb(ui.primary))
-                        .aria_active_descendant()
-                })
-                .when(!selected, |el| el.hover(|s| s.bg(rgb(ui.raised))))
-                .on_click(cx.listener(move |this, _, w, cx| {
-                    this.devices.select(id);
-                    this.copied = None;
-                    this.list_focus.focus(w, cx);
-                    cx.notify();
-                }))
-                .child(art::thumbnail(ui, &device.platform))
-                .child(
-                    column()
-                        .min_w_0()
-                        .flex_1()
-                        .gap(px(3.))
-                        .child(ui.text(name).truncate().font_weight(FontWeight::MEDIUM))
-                        .child(ui.caption(device.platform.clone()).truncate()),
-                )
-                .child(ui.status(label, tone)),
+            ui.option_row(
+                format!("device-{id}"),
+                format!("{name} · {} · {label}", device.platform),
+                selected,
+                true,
+            )
+            .on_click(cx.listener(move |this, _, w, cx| {
+                this.devices.select(id);
+                this.copied = None;
+                this.list_focus.focus(w, cx);
+                cx.notify();
+            }))
+            .child(art::thumbnail(ui, &device.platform))
+            .child(
+                column()
+                    .min_w_0()
+                    .flex_1()
+                    .gap(px(3.))
+                    .child(ui.text(name).truncate().font_weight(FontWeight::MEDIUM))
+                    .child(
+                        ui.caption(if device.online {
+                            lang.text("已连接", "Connected").to_owned()
+                        } else if self
+                            .live
+                            .snapshot
+                            .as_ref()
+                            .is_some_and(|s| s.nearby.contains(&id))
+                        {
+                            lang.text("附近可见", "Nearby").to_owned()
+                        } else {
+                            device.platform.clone()
+                        })
+                        .truncate(),
+                    ),
+            )
+            .child(ui.status(label, tone)),
         )
     }
 
@@ -111,6 +113,7 @@ impl Workspace {
         };
         current(cx)
             .button("refresh", label, style)
+            .min_w(px(100.))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if retry {
                     this.host_command(synra_host::Host::retry_devices, cx);
@@ -155,42 +158,34 @@ impl Workspace {
         .size_full();
         let count = self.devices.len();
         let scan = self.live.snapshot.as_ref().and_then(|s| s.scan);
-        let mut content = panel(ui).flex_1().min_w_0().child(
-            column()
-                .p(px(20.))
-                .gap(px(14.))
-                .child(
-                    row()
-                        .gap(px(10.))
-                        .child(title(ui, lang.text("设备列表", "Device list")).text_size(px(18.)))
-                        .child(ui.caption(if count == self.devices.total() {
-                            crate::localized!(lang, "{count} 台", "{count} total")
-                        } else {
-                            crate::localized!(
-                                lang,
-                                "{count} / {} 台",
-                                "{count} of {}",
-                                self.devices.total()
-                            )
-                        }))
-                        .child(div().flex_1())
-                        .child(self.refresh_button(cx)),
-                )
-                .child(self.field.clone())
-                .child(self.filters(cx)),
-        );
-        if let Some(error) = self
-            .error
-            .as_deref()
-            .or_else(|| self.devices.action_error())
-        {
-            content = content.child(
-                ui.text(error.to_owned())
-                    .text_color(rgb(ui.danger))
-                    .px(px(18.))
-                    .truncate(),
+        let content = panel(ui)
+            .debug_selector(|| "device-browser".into())
+            .flex_1()
+            .min_w_0()
+            .child(
+                column()
+                    .p(px(20.))
+                    .gap(px(14.))
+                    .child(
+                        row()
+                            .gap(px(10.))
+                            .child(ui.section_heading(lang.text("我的设备", "Devices")))
+                            .child(ui.caption(if count == self.devices.total() {
+                                crate::localized!(lang, "{count} 台", "{count} total")
+                            } else {
+                                crate::localized!(
+                                    lang,
+                                    "{count} / {} 台",
+                                    "{count} of {}",
+                                    self.devices.total()
+                                )
+                            }))
+                            .child(div().flex_1())
+                            .child(self.refresh_button(cx)),
+                    )
+                    .child(self.field.clone())
+                    .child(self.filters(cx)),
             );
-        }
         if count == 0 {
             let message = if self
                 .live
@@ -218,7 +213,7 @@ impl Workspace {
             } else {
                 lang.text("没有符合条件的设备", "No matching devices")
             };
-            return content.child(row().flex_1().justify_center().child(ui.caption(message)));
+            return content.child(ui.empty_state(message));
         }
         content.child(
             div()

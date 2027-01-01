@@ -68,7 +68,6 @@ impl Workspace {
             .min_h_0()
             .flex_1()
             .gap(px(16.))
-            .child(ui.text(subtitle).text_color(rgb(ui.lilac)))
             .child(heading(
                 lang,
                 ui,
@@ -76,6 +75,7 @@ impl Workspace {
                 review.id.as_str(),
                 &review.version,
             ))
+            .child(ui.caption(subtitle))
             .child(body)
             .when(unsupported, |el| {
                 el.child(
@@ -97,9 +97,7 @@ impl Workspace {
             })
             .when(!self.plugins.busy(), |el| {
                 el.child(
-                    row()
-                        .gap(px(8.))
-                        .justify_end()
+                    synra_ui::action_bar()
                         .child(command(
                             "discard-package",
                             lang.text("取消", "Cancel"),

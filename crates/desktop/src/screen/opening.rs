@@ -108,13 +108,12 @@ impl Workspace {
     pub(super) fn drop_warning(&self, cx: &mut Context<Self>) -> Option<Div> {
         let lang = crate::language::language(cx);
         let ui = current(cx);
-        let error = self.drop_error.as_ref()?;
+        self.drop_error.as_ref()?;
         Some(
             row()
                 .gap(px(12.))
                 .py(px(10.))
                 .child(ui.status(lang.text("无法打开", "Cannot open"), Tone::Warning))
-                .child(ui.caption(error.clone()))
                 .child(
                     ui.button(
                         "dismiss-drop",

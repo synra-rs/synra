@@ -22,7 +22,9 @@ internal fun FavoriteButton(plugin: Extension, ready: Boolean, change: (Extensio
         enabled = ready,
         colors = IconButtonDefaults.iconToggleButtonColors(
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            checkedContentColor = Color(0xFFFFB800),
+            checkedContentColor = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
+                Color(0xFFFFC13D)
+            } else Color(0xFF996600),
         ),
     ) {
         Icon(

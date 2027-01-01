@@ -92,15 +92,17 @@ impl Diagnostics {
             )
             .child(ui.text(info.message).min_w_0().flex_1().truncate())
             .child(
-                ui.button(
+                ui.icon_button(
                     format!("event-{id}"),
                     if expanded {
                         lang.text("收起", "Collapse")
                     } else {
                         lang.text("详情", "Details")
                     },
-                    choice(expanded),
+                    ui.caption(if expanded { "⌄" } else { "›" })
+                        .text_size(px(18.)),
                 )
+                .aria_expanded(expanded)
                 .on_click(cx.listener(move |this, _, _, cx| this.expand(id, cx))),
             );
         column()
@@ -109,6 +111,7 @@ impl Diagnostics {
             .py(px(5.))
             .border_b_1()
             .border_color(rgb(ui.line))
+            .hover(|el| el.bg(rgb(ui.row_hover)))
             .when(expanded, |el| el.bg(rgb(ui.raised)))
             .child(line)
             .when(expanded, |el| {

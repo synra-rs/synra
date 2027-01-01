@@ -7,18 +7,24 @@ impl Workspace {
         let lang = crate::language::language(cx);
         let step = !matches!(self.home_model.guide, Guide::Ready | Guide::Waiting);
         let mut page = column().flex_1().min_h_0().gap(px(18.));
-        if let Some(error) = &self.error {
-            page = page.child(ui.text(error.clone()).text_color(rgb(ui.danger)));
-        }
-        let heading = row()
-            .gap(px(10.))
-            .child(art::Icon::Devices.draw(22., ui.lilac))
-            .child(
-                ui.text(lang.text("设备概况", "Devices"))
-                    .text_size(px(18.))
-                    .font_weight(FontWeight::SEMIBOLD),
+        let shortcuts = self.home_model.favorite_count() > 0;
+        let summary = if snapshot.devices_unavailable() {
+            lang.text("暂时无法读取设备", "Devices unavailable")
+                .to_owned()
+        } else {
+            crate::localized!(
+                lang,
+                "附近 {} 台  ·  已配对 {} 台",
+                "{} nearby  ·  {} paired",
+                snapshot.nearby.len(),
+                snapshot.paired_count
             )
-            .child(div().flex_1())
+        };
+        let stats = row()
+            .flex_none()
+            .gap(px(10.))
+            .child(art::Icon::Devices.draw(20., ui.muted))
+            .child(ui.caption(summary).flex_1().min_w_0().truncate())
             .child(
                 ui.button(
                     "manage-devices",
@@ -27,31 +33,6 @@ impl Workspace {
                 )
                 .on_click(cx.listener(|this, _, w, cx| this.navigate(Page::Devices, w, cx))),
             );
-        let stats = panel(ui).gap(px(12.)).p(px(20.)).child(heading).when_else(
-            snapshot.devices_unavailable(),
-            |it| it.child(ui.caption(lang.text("暂时无法读取设备", "Cannot load devices"))),
-            |it| {
-                it.child(
-                    row()
-                        .child(metric(
-                            ui,
-                            snapshot.nearby.len(),
-                            lang.text("附近可见", "Nearby"),
-                        ))
-                        .child(metric(
-                            ui,
-                            snapshot.paired_count,
-                            lang.text("已配对", "Paired"),
-                        ))
-                        .child(metric(
-                            ui,
-                            snapshot.plugins.installed.len(),
-                            lang.text("已安装插件", "Installed plugins"),
-                        )),
-                )
-            },
-        );
-        page = page.when(step, |el| el.child(self.guidance(snapshot, false, cx)));
         let mut deferred = snapshot
             .transfers
             .iter()
@@ -72,7 +53,9 @@ impl Workspace {
                     }),
             );
         }
-        page = page.child(stats);
+        page = page
+            .when(step, |el| el.child(self.guidance(snapshot, shortcuts, cx)))
+            .child(stats);
         if self.home_model.favorite_count() > 0 {
             page = page.child(self.favorites(&snapshot.plugins, short, cx));
         }

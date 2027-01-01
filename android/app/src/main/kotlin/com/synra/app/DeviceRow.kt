@@ -1,5 +1,6 @@
 package com.synra.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,10 +31,12 @@ fun DeviceRow(device: Device, enabled: Boolean, pair: () -> Unit, remove: (Devic
         group == DeviceGroup.PAIRED -> "已配对 · 离线"
         else -> device.group.label
     }
+    var details by remember(device.id, device.name, group, enabled) { mutableStateOf(false) }
     var confirm by remember(device.id, device.name, group, enabled) { mutableStateOf(false) }
     SynraPanel {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().clickable(enabled = enabled, onClickLabel = "查看设备详情") { details = true }
+                .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val mobile = device.platform.lowercase() in listOf("android", "ios", "ipados", "mobile")
@@ -47,13 +50,31 @@ fun DeviceRow(device: Device, enabled: Boolean, pair: () -> Unit, remove: (Devic
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (label != null) TextButton(
-                enabled = enabled,
-                onClick = {
-                    if (group == DeviceGroup.NEARBY) pair() else confirm = true
-                },
-            ) { Text(label) }
+            if (group == DeviceGroup.NEARBY) {
+                TextButton(pair, enabled = enabled) { Text("配对") }
+            } else {
+                Text("›", Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.headlineSmall)
+            }
         }
+    }
+    if (details) {
+        AlertDialog(
+            onDismissRequest = { details = false },
+            title = { Text(device.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("$status · ${device.platform}")
+                    Text(device.id, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            dismissButton = { TextButton({ details = false }) { Text("关闭") } },
+            confirmButton = {
+                if (label != null) TextButton({
+                    details = false
+                    if (group == DeviceGroup.NEARBY) pair() else confirm = true
+                }, enabled = enabled) { Text(label) }
+            },
+        )
     }
     if (confirm && label != null) {
         AlertDialog(

@@ -59,11 +59,6 @@ impl Workspace {
                 "End remote pointer control to edit this list.",
             )));
         }
-        if let Some(error) = &self.settings.error
-            && draft.file_manager == file_manager
-        {
-            card = card.child(ui.text(error.clone()).text_color(rgb(ui.danger)));
-        }
         let scroll = &self.settings.scroll;
         if let Some(path) = draft.candidate.clone()
             && draft.file_manager == file_manager

@@ -23,22 +23,22 @@ impl Workspace {
             .gap(px(12.))
             .child(ui.text(label).font_weight(FontWeight::SEMIBOLD));
         let Some(edit) = &self.settings.editor else {
-            return card.child(
-                row()
-                    .gap(px(10.))
-                    .child(ui.caption(description).flex_1())
-                    .when(!self.live.recovery.plugins_paused(), |el| {
-                        el.child(
-                            ui.button(
-                                "edit-retention",
-                                lang.text("修改保留期", "Change retention"),
-                                ButtonStyle::Quiet,
-                            )
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                this.edit_profile(Field::Retention, w, cx)
-                            })),
+            return ui.setting(label, description).when(
+                !self.live.recovery.plugins_paused(),
+                |el| {
+                    el.child(
+                        ui.button(
+                            "edit-retention",
+                            lang.text("修改保留期", "Change retention"),
+                            ButtonStyle::Quiet,
                         )
-                    }),
+                        .on_click(
+                            cx.listener(|this, _, w, cx| {
+                                this.edit_profile(Field::Retention, w, cx)
+                            }),
+                        ),
+                    )
+                },
             );
         };
         if self.settings.saving.is_some() {
@@ -99,8 +99,6 @@ impl Workspace {
                         )
                     }),
             );
-        } else if let Some(message) = &self.settings.error {
-            card = card.child(ui.status(message.clone(), Tone::Warning));
         }
         let can_save = !conflict && edit.valid(cx) && edit.dirty(cx);
         if self.settings.destination.is_some() {

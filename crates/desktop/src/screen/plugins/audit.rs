@@ -49,7 +49,7 @@ pub(super) fn report(
                 .child(title(ui, lang.text("额度与审计", "Limits & audit"))),
         )
         .child(
-            ui.text(format!("{} · {}", card.title, card.key.id))
+            ui.caption(format!("{} · {}", card.title, card.key.id))
                 .truncate(),
         );
     if panel.confirm {
@@ -116,12 +116,11 @@ pub(super) fn report(
         );
     }
     if report.rows.is_empty() {
-        list = list.child(ui.caption(lang.text("暂无记录", "No audit entries")));
+        list = list.child(ui.empty_state(lang.text("暂无记录", "No audit entries")));
     }
     list = list.children(report.rows.iter().map(|entry| audit_row(ui, lang, entry)));
     let page = report.page;
-    let controls = row()
-        .gap(px(6.))
+    let controls = synra_ui::action_bar()
         .child(refresh)
         .when(page > 0, |el| {
             el.child(action(

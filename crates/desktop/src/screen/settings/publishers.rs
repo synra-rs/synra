@@ -109,17 +109,6 @@ impl Workspace {
                     "Keys are read-only in safe mode.",
                 )));
             }
-            if self.plugins.busy() {
-                page_body = page_body.child(ui.caption(lang.text("正在处理…", "Working…")));
-            } else if self.plugins.error.is_some() {
-                page_body = page_body.child(
-                    ui.text(lang.text(
-                        "未能完成变更。请重新核对记录和指纹。",
-                        "Could not complete the change. Review the records and fingerprint again.",
-                    ))
-                    .text_color(rgb(ui.warn)),
-                );
-            }
             if count == 0 {
                 page_body = page_body.child(ui.text(lang.text(
                     "暂无密钥记录。安装已签名的插件后可在这里核对指纹。",
