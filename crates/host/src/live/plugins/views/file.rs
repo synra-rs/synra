@@ -46,10 +46,13 @@ impl PluginPage {
         while let Some(node) = todo.pop() {
             match view.component(node)? {
                 Component::SelectFile { .. } if view.activation(node) == Some(binding) => {
-                    if found.replace(session.activation(node)?).is_some() { return None; }
+                    if found.replace(session.activation(node)?).is_some() {
+                        return None;
+                    }
                 }
-                Component::Column(ids) | Component::Group { children: ids, .. }
-                    | Component::Grid { children: ids, .. } => todo.extend(ids.iter().copied()),
+                Component::Column(ids)
+                | Component::Group { children: ids, .. }
+                | Component::Grid { children: ids, .. } => todo.extend(ids.iter().copied()),
                 _ => {}
             }
         }
