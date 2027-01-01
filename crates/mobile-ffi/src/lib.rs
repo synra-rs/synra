@@ -122,3 +122,14 @@ impl MobileHost {
             .map_err(|_| MobileError::Shutdown)
     }
 }
+
+#[cfg(all(target_os = "android", feature = "device-pilot"))]
+#[uniffi::export]
+impl MobileHost {
+    /// Keep ownership in SynraApplication. No pointer or second host crosses JNI.
+    pub fn bind_device_page(&self) -> Result<(), MobileError> {
+        synra_pilot::bind(&self.host)
+            .then_some(())
+            .ok_or(MobileError::InUse)
+    }
+}

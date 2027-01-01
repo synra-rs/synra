@@ -14,6 +14,8 @@ synra-ui.workspace = true
 synra-host.workspace = true
 
 [dev-dependencies]
+synra-store.workspace = true
+tempfile = "3"
 gpui = { workspace = true, features = ["test-support"] }
 
 [lints]

@@ -43,7 +43,8 @@ impl DevicePage {
     fn item(&self, device: &DeviceCard, cx: &mut Context<Self>) -> Div {
         let ui = current(cx);
         let id = device.device_id;
-        let (label, tone) = status(self.demo.group(device));
+        let group = self.state.snap.device_group(device);
+        let (label, tone) = status(group);
         let subtitle = if device.online {
             "已连接"
         } else if device.platform == "android" {
@@ -54,20 +55,20 @@ impl DevicePage {
         let item = device_row(
             ui,
             device,
-            self.demo.list.is_selected(id),
+            self.state.list.is_selected(id),
             subtitle.into(),
             label,
             tone,
         )
         .on_click(cx.listener(move |this, _, w, cx| {
-            this.demo.list.select(id);
-            this.demo.detail = true;
+            this.state.list.select(id);
+            this.state.detail = true;
             this.focus.focus(w, cx);
             cx.notify();
         }))
         .on_aux_click(cx.listener(move |this, event: &ClickEvent, w, cx| {
-            if event.is_middle_click() {
-                this.review(Some(id), w, cx);
+            if event.is_middle_click() && group == Filter::Seen {
+                this.review(Some((id, Filter::Seen)), w, cx);
             }
         }));
         div().h(px(68.)).pb(px(4.)).child(item)
@@ -79,13 +80,15 @@ impl DevicePage {
             cx.listener(|this, _, w, cx| this.review(None, w, cx)),
         )
         .destructive()
-        .enabled(!self.demo.seen().is_empty() && self.scan.is_none());
+        .enabled(self.state.can_edit() && self.state.snap.seen_devices().next().is_some());
         ActionMenu::new("device-actions".into(), "更多设备操作", vec![clear])
     }
 
     pub(super) fn browser(&self, wide: bool, short: bool, cx: &mut Context<Self>) -> Div {
         let ui = current(cx);
-        let count = self.demo.list.len();
+        let count = self.state.list.len();
+        let scan = self.state.snap.scan;
+        let retry = self.state.snap.devices_unavailable();
         let bar = row()
             .gap(px(6.))
             .when(!short, |el| {
@@ -99,15 +102,24 @@ impl DevicePage {
             .child(
                 ui.button(
                     "scan",
-                    if self.scan.is_some() {
+                    if retry {
+                        "重试读取"
+                    } else if scan.is_some() {
                         "取消扫描"
                     } else {
                         "扫描设备"
                     },
-                    Primary,
+                    if self.state.busy() { Disabled } else { Primary },
                 )
                 .h(px(42.))
-                .on_click(cx.listener(|this, _, _, cx| this.scan(cx))),
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let command = if retry {
+                        Command::Retry
+                    } else {
+                        scan.map_or(Command::Scan, Command::CancelScan)
+                    };
+                    this.dispatch(command, cx)
+                })),
             )
             .child(self.menu(cx));
         let filters = [
@@ -121,13 +133,13 @@ impl DevicePage {
             .choice_bar()
             .flex_none()
             .children(filters.into_iter().map(|(filter, label)| {
-                ui.choice(label, label, self.demo.list.filter == filter, true)
+                ui.choice(label, label, self.state.list.filter == filter, true)
                     .px(px(3.))
                     .h(px(38.))
                     .flex_grow(1.)
                     .on_click(cx.listener(move |this, _, w, cx| {
-                        this.demo.list.set_filter(filter);
-                        this.demo.detail = false;
+                        this.state.list.set_filter(filter);
+                        this.state.detail = false;
                         this.focus.focus(w, cx);
                         this.show_selection();
                         cx.notify();
@@ -143,14 +155,23 @@ impl DevicePage {
             .when(!short, |el| el.child(self.field.clone()))
             .child(choices);
         if count == 0 {
-            return panel.child(ui.empty_state("没有符合条件的设备"));
+            let message = if retry {
+                "无法读取设备，请重试"
+            } else if self.state.list.total() > 0 {
+                "没有符合条件的设备"
+            } else if scan.is_some() {
+                "正在扫描附近设备…"
+            } else {
+                "在同一局域网内打开另一台设备上的 Synra"
+            };
+            return panel.child(ui.empty_state(message));
         }
         let list = uniform_list(
             "device-rows",
             count,
             cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
                 range
-                    .filter_map(|i| this.demo.list.at(i).map(|d| this.item(d, cx)))
+                    .filter_map(|i| this.state.list.at(i).map(|d| this.item(d, cx)))
                     .collect()
             }),
         )
@@ -178,16 +199,16 @@ impl DevicePage {
             .gap(px(if short { 6. } else { 14. }))
             .when(wide, |p| p.w(px(310.)))
             .when(!wide, |p| p.flex_1());
-        let Some(card) = self.demo.list.current() else {
+        let Some(card) = self.state.list.current() else {
             return panel.child(ui.empty_state("请选择设备"));
         };
         let id = card.device_id;
-        let group = self.demo.group(card);
+        let group = self.state.snap.device_group(card);
         let (label, tone) = status(group);
         if !wide {
             panel = panel.child(row().child(ui.button("back", "返回列表", Quiet).on_click(
                 cx.listener(|this, _, w, cx| {
-                    this.demo.detail = false;
+                    this.state.detail = false;
                     this.focus.focus(w, cx);
                     this.show_selection();
                     cx.notify();
@@ -239,14 +260,32 @@ impl DevicePage {
                 .min_h_0()
                 .overflow_y_scroll(),
         );
-        if group == Filter::Seen {
-            panel = panel.child(
-                ui.button("remove", "移除曾见记录", Quiet)
-                    .text_color(rgb(ui.danger))
-                    .h(px(44.))
-                    .on_click(cx.listener(move |this, _, w, cx| this.review(Some(id), w, cx))),
-            );
-        }
-        panel
+        let (label, style) = match group {
+            Filter::Nearby => ("发起配对", Primary),
+            Filter::Paired => ("解除配对", Quiet),
+            Filter::Blocked => ("解除屏蔽", Quiet),
+            Filter::Seen => ("移除曾见记录", Quiet),
+            Filter::All => return panel,
+        };
+        let enabled = self.state.can_edit();
+        panel.child(
+            ui.button(
+                "device-action",
+                label,
+                if enabled { style } else { Disabled },
+            )
+            .debug_selector(|| "device-action".into())
+            .h(px(44.))
+            .on_click(cx.listener(move |this, _, w, cx| {
+                if !this.state.list.is_selected(id) {
+                    return;
+                }
+                if group == Filter::Nearby {
+                    this.dispatch(Command::Pair(PairingAction::Start(id)), cx);
+                } else {
+                    this.review(Some((id, group)), w, cx)
+                }
+            })),
+        )
     }
 }

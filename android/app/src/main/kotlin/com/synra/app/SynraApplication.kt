@@ -8,7 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** The process owns the host. Rotation and navigation only replace subscriptions. */
-class SynraApplication : Application() {
+open class SynraApplication : Application() {
     private val gate = Mutex()
     private var instance: MobileHost? = null
 

@@ -29,6 +29,9 @@ fn status(host: &Host) -> Result<()> {
     if let Some(Pairing::Incoming(p)) = &s.pairing {
         println!("pair {} {} from {}", p.id, p.code, p.peer);
     }
+    if let Some(Pairing::Outgoing(p)) = &s.pairing {
+        println!("waiting {} {} for {}", p.id, p.code, p.peer);
+    }
     for item in s.transfers.iter().take(4) {
         println!(
             "{} {} {:?} {} bytes from {}",
@@ -92,6 +95,11 @@ fn handle(host: &Host, cmd: &[&str], expected: &Path) -> Result<()> {
     let s = host.snapshot();
     match cmd {
         [] | ["status"] => return status(host),
+        ["request", peer] => {
+            let peer = peer.parse()?;
+            ensure!(s.nearby.contains(&peer), "peer is no longer nearby");
+            host.pairing(PairingAction::Start(peer))?;
+        }
         ["pair", id, code] => {
             let Some(Pairing::Incoming(p)) = &s.pairing else {
                 anyhow::bail!("no pairing")
@@ -165,7 +173,7 @@ fn handle(host: &Host, cmd: &[&str], expected: &Path) -> Result<()> {
         ["enable"] => host.manage_plugin(PluginAction::Enable(plugin(host)?.key))?,
         ["revoke"] => host.manage_plugin(PluginAction::Revoke(plugin(host)?.key))?,
         _ => anyhow::bail!(
-            "status | pair ID CODE | accept ID | decline ID | accept-file ID | decline-file ID | verify-file ID | send-file DEVICE | local-review | review ID | send DEVICE | install ID | grant | grant-keys | enable | revoke | quit"
+            "status | request DEVICE | pair ID CODE | accept ID | decline ID | accept-file ID | decline-file ID | verify-file ID | send-file DEVICE | local-review | review ID | send DEVICE | install ID | grant | grant-keys | enable | revoke | quit"
         ),
     }
     Ok(())

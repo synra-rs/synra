@@ -32,7 +32,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val state = MutableStateFlow(ScreenState())
     val screen = state.asStateFlow()
     internal val links = DeviceLinks()
-    private val alerts = ReceiveAlerts(app)
+    private val alerts = RequestAlerts(app, MainActivity::class.java, R.drawable.ic_folder)
     private var foreground = true
 
     @Synchronized

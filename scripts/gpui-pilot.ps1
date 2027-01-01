@@ -27,6 +27,13 @@ function Write-PilotBridge([string]$Output) {
     $input = $input.Replace('import android.app.NativeActivity;', 'import androidx.activity.ComponentActivity;')
     $input = $input.Replace('extends NativeActivity', 'extends ComponentActivity')
     [IO.File]::WriteAllText("$($java.FullName)/GpuiInputActivity.java", $input, [Text.UTF8Encoding]::new($false))
+    $xml = New-Item -ItemType Directory -Force -Path "$Output/res/xml"
+    Copy-Item -LiteralPath 'android/app/src/main/res/xml/data_extraction_rules.xml' -Destination $xml.FullName -Force
+    $common = 'android/app/src/main/kotlin/com/synra/app'
+    $shared = New-Item -ItemType Directory -Force -Path "$Output/kotlin"
+    foreach ($file in 'SynraApplication.kt','RequestAlerts.kt') {
+        Copy-Item -LiteralPath "$common/$file" -Destination $shared.FullName -Force
+    }
     Copy-Item -LiteralPath "$src/LICENSE-APACHE" -Destination "$Output/LICENSE-gpui-mobile" -Force
 }
 Push-Location $root
@@ -41,7 +48,7 @@ try {
         Copy-Item -LiteralPath 'target/pilot-win/debug/examples/device_pilot.exe' -Destination "$dist/Synra-Pilot.exe" -Force
     }
     if ($WindowsOnly) { return }
-    $output = "$root/android/pilot/build/generated/bridge"
+    $output = "$root/android/pilot/build/generated/deviceHost"
     Write-PilotBridge $output
     if ($JavaOnly) { return }
     $bin = Join-Path $env:ANDROID_HOME 'ndk/28.2.13676358/toolchains/llvm/prebuilt/windows-x86_64/bin'
@@ -55,18 +62,23 @@ try {
         Set-PilotEnvironment "CARGO_TARGET_$($k.ToUpperInvariant())_RUSTFLAGS" '-C link-arg=-Wl,-z,max-page-size=16384'
         $flags += @('--target', $t)
     }
-    cargo +1.100.1 build --locked -j 4 -p synra-pilot --target-dir target @flags
+    cargo +1.100.1 build --locked -j 4 -p synra-mobile --features device-pilot --target-dir target @flags
     Assert-PilotStep 'Build both Android ABIs'
     foreach ($t in $targets.Keys) {
         $dir = New-Item -ItemType Directory -Force -Path "$output/jniLibs/$($targets[$t])"
-        Copy-Item -LiteralPath "target/$t/debug/libsynra_pilot.so" -Destination $dir.FullName -Force
+        Copy-Item -LiteralPath "target/$t/debug/libsynra_mobile.so" -Destination $dir.FullName -Force
     }
+    cargo build --locked -j 3 -p synra-bindings --target-dir target
+    Assert-PilotStep 'Build the matching UniFFI generator'
+    & ./target/debug/synra-bindings.exe generate --metadata-no-deps --no-format -l kotlin --out-dir "$output/kotlin" "$output/jniLibs/arm64-v8a/libsynra_mobile.so"
+    Assert-PilotStep 'Generate pilot bindings'
     & ./android/gradlew.bat -p android -PgpuiPilot :pilot:assembleDebug
     Assert-PilotStep 'Package preview'
     $apk = "$dist/Synra-Pilot.apk"
     Copy-Item -LiteralPath 'android/pilot/build/outputs/apk/debug/pilot-debug.apk' -Destination $apk -Force
     & "$env:ANDROID_HOME/build-tools/36.0.0/apksigner.bat" verify $apk
     Assert-PilotStep 'Verify APK signature'
+    & "$PSScriptRoot/android-verify.ps1" -Path $apk -Variant pilot
 } finally {
     foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
     Pop-Location

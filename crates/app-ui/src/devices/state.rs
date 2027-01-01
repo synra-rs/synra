@@ -1,165 +1,163 @@
 use super::*;
-use std::{
-    collections::HashSet,
-    sync::{Arc, atomic::AtomicBool},
-};
-use synra_host::Catalog;
+use synra_host::{PairingAction, RequestId, directory::SeenHistory};
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 pub(super) enum Review {
-    One(DeviceId, String),
-    All(Vec<(DeviceId, String)>),
+    One(DeviceId, String, Filter),
+    All(SeenHistory),
 }
 
-pub(super) struct Demo {
-    cards: Vec<DeviceCard>,
-    nearby: Arc<HashSet<DeviceId>>,
+impl Review {
+    pub fn matches(&self, snapshot: &Snapshot) -> bool {
+        !snapshot.devices_unavailable()
+            && snapshot.pairing.is_none()
+            && match self {
+                Self::All(rows) => rows.matches(snapshot),
+                Self::One(id, name, group) => snapshot.devices.iter().any(|card| {
+                    card.device_id == *id
+                        && card.display_name == *name
+                        && snapshot.device_group(card) == *group
+                }),
+            }
+    }
+}
+
+pub(super) enum Command {
+    Scan,
+    CancelScan(RequestId),
+    Retry,
+    Pair(PairingAction),
+    Change(Review),
+}
+
+impl Command {
+    fn permitted(&self, snap: &Snapshot) -> bool {
+        use PairingAction::*;
+        if snap.devices_unavailable() {
+            return matches!(self, Self::Retry);
+        }
+        match self {
+            Self::Retry => false,
+            Self::Scan => snap.scan.is_none() && snap.pairing.is_none(),
+            Self::CancelScan(id) => snap.scan == Some(*id),
+            Self::Change(review) => review.matches(snap),
+            Self::Pair(Start(id)) => {
+                snap.pairing.is_none()
+                    && snap.devices.iter().any(|card| {
+                        card.device_id == *id && snap.device_group(card) == Filter::Nearby
+                    })
+            }
+            Self::Pair(Accept(id) | Decline(id) | Block(id)) => {
+                matches!(&snap.pairing, Some(Pairing::Incoming(ask)) if ask.id == *id)
+            }
+            Self::Pair(Cancel(id)) => {
+                matches!(&snap.pairing, Some(Pairing::Outgoing(offer)) if offer.id == *id)
+            }
+        }
+    }
+
+    /// The original target survives queueing. Host and Core recheck under their own locks.
+    pub fn execute(self, host: &Host, epoch: RequestId) -> Result<(), &'static str> {
+        let snap = host.snapshot();
+        if snap.epoch != epoch || !self.permitted(&snap) {
+            return Err("设备状态已变化，请重新核对");
+        }
+        match self {
+            Self::Scan => host.scan().map_err(|_| "扫描启动失败，请重试"),
+            Self::CancelScan(id) => host.cancel_scan(id).map_err(|_| "本轮扫描已结束"),
+            Self::Retry => host.retry_devices().map_err(|_| "设备列表暂时不可用"),
+            Self::Pair(action) => host
+                .pairing(action)
+                .map_err(|_| "配对操作失败，请检查设备状态后重试"),
+            Self::Change(Review::All(rows)) => host
+                .clear_seen_history(&rows)
+                .map_err(|_| "清空失败，请重新核对曾见记录"),
+            Self::Change(Review::One(id, name, group)) => {
+                let change = group.change().ok_or("设备关系已变化")?;
+                host.remove_relationship(id, &name, change)
+                    .map_err(|_| "操作失败，请重新核对设备关系")
+            }
+        }
+    }
+}
+
+pub(super) struct State {
+    pub snap: Arc<Snapshot>,
     pub list: Devices,
     pub detail: bool,
     pub review: Option<Review>,
+    pub pending: Option<RequestId>,
+    pub closed: bool,
 }
 
-impl Demo {
-    pub fn new() -> Self {
-        let names = [
-            "荣耀手机",
-            "书房电脑",
-            "客厅平板",
-            "旅行笔记本",
-            "小米手机",
-            "工作站",
-            "备用机",
-            "卧室电脑",
-            "测试平板",
-            "实验室电脑",
-            "旧手机",
-            "访客电脑",
-        ];
-        let mut cards = Catalog::Sample(names.len())
-            .load(&AtomicBool::new(false))
-            .expect("bounded in-memory sample");
-        for (i, card) in cards.iter_mut().enumerate() {
-            card.display_name = names[i].into();
-            card.platform = if i % 2 == 0 { "android" } else { "desktop" }.into();
-            card.online = i == 0;
-            card.paired = i < 2;
-            card.blocked = i == names.len() - 1;
-            card.transfer = None;
-            card.address = None;
-        }
-        let nearby = Arc::new([cards[2].device_id, cards[3].device_id].into());
+impl State {
+    pub fn new(snap: Arc<Snapshot>) -> Self {
         let mut list = Devices::default();
-        list.update(cards.clone().into(), Arc::clone(&nearby));
+        list.update(snap.devices.clone(), snap.nearby.clone());
         Self {
-            cards,
-            nearby,
             list,
+            snap,
             detail: false,
             review: None,
+            pending: None,
+            closed: false,
         }
     }
 
-    pub fn group(&self, card: &DeviceCard) -> Filter {
-        Filter::of(card, self.nearby.contains(&card.device_id))
+    pub fn busy(&self) -> bool {
+        self.closed || self.pending.is_some()
     }
 
-    pub fn seen(&self) -> Vec<(DeviceId, String)> {
-        self.cards
-            .iter()
-            .filter(|d| self.group(d) == Filter::Seen)
-            .map(|d| (d.device_id, d.display_name.clone()))
-            .collect()
+    pub fn can_edit(&self) -> bool {
+        !self.busy() && !self.snap.devices_unavailable() && self.snap.pairing.is_none()
     }
 
     pub fn review_for(&self, id: Option<DeviceId>) -> Option<Review> {
-        let rows = self.seen();
+        if !self.can_edit() || self.review.is_some() {
+            return None;
+        }
         if let Some(id) = id {
-            let (_, name) = rows.into_iter().find(|(key, _)| *key == id)?;
-            Some(Review::One(id, name))
+            let card = self.snap.devices.iter().find(|card| card.device_id == id)?;
+            let group = self.snap.device_group(card);
+            group.change()?;
+            Some(Review::One(id, card.display_name.clone(), group))
         } else {
-            (!rows.is_empty()).then_some(Review::All(rows))
+            SeenHistory::capture(&self.snap).map(Review::All)
         }
     }
 
-    // This page never starts a Host. A scan just marks one sample as nearby.
-    pub fn discover(&mut self) -> bool {
-        let Some((id, _)) = self.seen().into_iter().next() else {
+    pub fn begin(&mut self, command: &Command) -> Option<RequestId> {
+        if self.busy() || self.review.is_some() || !command.permitted(&self.snap) {
+            return None;
+        }
+        let id = RequestId::new();
+        self.pending = Some(id);
+        Some(id)
+    }
+
+    pub fn finish(&mut self, epoch: RequestId, id: RequestId) -> bool {
+        if self.closed || self.snap.epoch != epoch || self.pending != Some(id) {
             return false;
-        };
-        Arc::make_mut(&mut self.nearby).insert(id);
-        self.refresh();
+        }
+        self.pending = None;
         true
     }
 
-    fn refresh(&mut self) {
-        self.list
-            .update(self.cards.clone().into(), Arc::clone(&self.nearby));
-        if self.list.current().is_none() {
-            self.detail = false;
-            self.list.select_index(0);
+    /// Only the owner can replace a session. Delayed publications cannot resurrect a prompt.
+    pub fn refresh(&mut self, next: Arc<Snapshot>) -> bool {
+        if self.closed || next.epoch != self.snap.epoch || next.revision <= self.snap.revision {
+            return false;
         }
-    }
-
-    pub fn confirm(&mut self) -> Option<usize> {
-        let target = self.review.take()?;
-        let id = match &target {
-            Review::One(id, _) => Some(*id),
-            Review::All(_) => None,
-        };
-        if self.review_for(id).as_ref() != Some(&target) {
-            return None;
+        if self
+            .review
+            .as_ref()
+            .is_some_and(|target| !target.matches(&next))
+        {
+            self.review = None;
         }
-        let before = self.cards.len();
-        let nearby = &self.nearby;
-        self.cards.retain(|card| {
-            id.is_some_and(|key| key != card.device_id)
-                || Filter::of(card, nearby.contains(&card.device_id)) != Filter::Seen
-        });
-        self.refresh();
-        Some(before - self.cards.len())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn filtered_clear_keeps_every_protected_group_and_is_single_use() {
-        let mut demo = Demo::new();
-        demo.list.set_filter(Filter::Paired);
-        demo.list.search("荣耀");
-        assert_eq!(demo.list.len(), 1);
-        demo.review = demo.review_for(None);
-        assert_eq!(demo.confirm(), Some(7));
-        assert_eq!(demo.confirm(), None);
-        assert_eq!(demo.list.total(), 5);
-        assert_eq!(demo.list.len(), 1);
-        assert!(demo.seen().is_empty());
-        assert!(demo.review_for(None).is_none());
-    }
-
-    #[test]
-    fn scan_and_rename_each_invalidate_an_old_confirmation() {
-        let mut demo = Demo::new();
-        demo.review = demo.review_for(None);
-        assert!(demo.discover());
-        assert_eq!(demo.confirm(), None);
-        demo.review = demo.review_for(None);
-        demo.cards[5].display_name = "改名".into();
-        assert_eq!(demo.confirm(), None);
-        assert_eq!(demo.list.total(), 12);
-    }
-
-    #[test]
-    fn single_remove_targets_the_clicked_row_and_preserves_selection() {
-        let mut demo = Demo::new();
-        let selected = demo.list.current().unwrap().device_id;
-        assert!(demo.review_for(Some(selected)).is_none());
-        let id = demo.seen()[1].0;
-        demo.review = demo.review_for(Some(id));
-        assert_eq!(demo.confirm(), Some(1));
-        assert!(demo.list.is_selected(selected));
-        assert!(demo.list.index_of(id).is_none());
+        self.list.update(next.devices.clone(), next.nearby.clone());
+        self.detail &= self.list.current().is_some();
+        self.snap = next;
+        true
     }
 }

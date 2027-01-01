@@ -35,7 +35,14 @@ extern "system" fn Java_com_synra_pilot_PilotActivity_attach(
             )?;
             return Err(jni::errors::Error::JavaException);
         }
-        host::start(|cx| synra_app_ui::devices::open(cx, Default::default(), None));
+        let owner = super::OWNER
+            .get()
+            .and_then(|weak| weak.upgrade())
+            .ok_or(jni::errors::Error::NullPtr("Mobile host unavailable"))?;
+        host::start(move |cx| {
+            cx.set_global(synra_app_ui::devices::RootBack(background));
+            synra_app_ui::devices::open(cx, Default::default(), None, owner);
+        });
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
@@ -112,4 +119,21 @@ extern "system" fn Java_com_synra_pilot_PilotActivity_motion(
         Ok(host::motion_event(action as u32, 0, &[pointer]).into())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+fn background() {
+    let result = platform::with_env(|env| {
+        let activity = platform::activity(env)?;
+        env.call_method(
+            &activity,
+            jni::jni_str!("backgroundTask"),
+            jni::jni_sig!("()V"),
+            &[],
+        )
+        .map(|_| ())
+        .map_err(|err| err.to_string())
+    });
+    if result.is_err() {
+        log::warn!("Could not return to the Android launcher");
+    }
 }

@@ -2,12 +2,38 @@
 
 use gpui::{Bounds, QuitMode, TitlebarOptions, WindowBounds, WindowOptions, px, size};
 
-fn main() {
+use std::sync::Arc;
+use synra_host::{Host, HostConfig, Network};
+
+fn main() -> anyhow::Result<()> {
+    let capture = cfg!(feature = "smoke")
+        && std::env::args_os().nth(1).as_deref() == Some("--capture".as_ref());
+    let isolated = capture.then(tempfile::tempdir).transpose()?;
+    let directory = isolated
+        .as_ref()
+        .map(|dir| dir.path().to_owned())
+        .or_else(|| dirs::data_local_dir().map(|dir| dir.join("SynraDevicePilot")))
+        .ok_or_else(|| anyhow::anyhow!("无法获取本机资料目录"))?;
+    let owner = Host::start(HostConfig {
+        directory,
+        network: if capture {
+            Network::Loopback
+        } else {
+            Network::Lan
+        },
+        display_name: None,
+    })
+    .map(Arc::new);
+    #[cfg(windows)]
+    if let Err(error) = &owner {
+        use winsafe::{HWND, co::MB, prelude::Handle};
+        let _ = HWND::NULL.MessageBox(&format!("{error:#}"), "Synra 预览", MB::ICONERROR);
+    }
+    let owner = owner?;
+    let host = owner.clone();
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
-        .run(|cx| {
-            let capture = cfg!(feature = "smoke")
-                && std::env::args_os().nth(1).as_deref() == Some("--capture".as_ref());
+        .run(move |cx| {
             let bounds = Bounds::centered(None, size(px(920.), px(720.)), cx);
             let options = WindowOptions {
                 show: !capture,
@@ -20,7 +46,7 @@ fn main() {
                 }),
                 ..Default::default()
             };
-            synra_app_ui::devices::open(cx, options, Some("Microsoft YaHei UI"));
+            synra_app_ui::devices::open(cx, options, Some("Microsoft YaHei UI"), host);
             #[cfg(feature = "smoke")]
             if capture {
                 cx.spawn(async move |cx| {
@@ -31,6 +57,7 @@ fn main() {
                 .detach();
             }
         });
+    owner.shutdown(std::time::Duration::from_secs(8))
 }
 
 #[cfg(feature = "smoke")]

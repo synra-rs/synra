@@ -5,7 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["rlib"]
 
 [target.'cfg(target_os = "android")'.dependencies]
 gpui.workspace = true
@@ -16,6 +16,7 @@ android_logger = "0.15"
 android-activity = { version = "0.6.2", features = ["native-activity"] }
 log = "0.4"
 synra-app-ui.workspace = true
+synra-host.workspace = true
 
 # Only this JNI adapter exports native symbols and borrows Android's Surface.
 [lints.rust]

@@ -6,6 +6,8 @@ import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
@@ -24,19 +26,43 @@ public final class PilotActivity extends GpuiInputActivity implements SurfaceHol
     private int touchId = -1;
     private SurfaceView content;
 
-    // AccessKit and GPUI both use this surface's local coordinates. Applying
-    // the NativeActivity decor offset again would tap a row above the target.
-    @Override public SurfaceView gpuiA11yHost() { return content; }
+    private View accessibilityHost;
+    private FrameLayout frame;
+    @Override public View gpuiA11yHost() { return accessibilityHost; }
+
+    @Override protected void onDestroy() {
+        if (accessibilityHost != null && accessibilityHost.getParent() == frame) {
+            frame.removeView(accessibilityHost);
+        }
+        super.onDestroy();
+    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        attach();
-        FrameLayout frame = new FrameLayout(this);
+        new PilotSession(this);
+    }
+
+    // GPUI consumes menu, modal and detail back presses before reaching the root.
+    public void backgroundTask() {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) moveTaskToBack(true);
+        });
+    }
+
+    void mount() {
+        if (content != null) return;
+        frame = new FrameLayout(this);
         content = new SurfaceView(this);
         content.getHolder().addCallback(this);
         content.setOnTouchListener((view, event) -> touch(event));
         frame.addView(content);
+        accessibilityHost = ((PilotApplication) getApplication()).getAccessibilityHost();
+        if (accessibilityHost.getParent() instanceof ViewGroup old) old.removeView(accessibilityHost);
+        // Same bounds as the surface. All touch input falls through to GPUI.
+        frame.addView(accessibilityHost);
+        attach();
         setContentView(frame);
+        if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) active(true);
         WindowCompat.getInsetsController(getWindow(), frame).setAppearanceLightStatusBars(true);
         ViewCompat.setOnApplyWindowInsetsListener(frame, (v, insets) -> {
             Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
@@ -83,6 +109,6 @@ public final class PilotActivity extends GpuiInputActivity implements SurfaceHol
         surfaceCreated(holder);
     }
     @Override public void surfaceDestroyed(SurfaceHolder holder) { surface(null, 1); }
-    @Override protected void onResume() { super.onResume(); active(true); }
-    @Override protected void onPause() { active(false); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (content != null) active(true); }
+    @Override protected void onPause() { if (content != null) active(false); super.onPause(); }
 }

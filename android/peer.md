@@ -40,6 +40,8 @@ adb -s $serial forward --no-rebind "tcp:$port" "tcp:$port"
 
 在手机上向 `Synra Lab` 发起配对。第一终端输入 `status` 获取请求编号和六位码，核对双方一致后输入 `pair 请求编号 六位码`。确认双方均只新增一个已配对设备。
 
+也可用另一个空白测试资料验证 Windows 主动发起请求。确认 TCP 转发已就绪后，在示例输入 `request DEVICE`，其中 DEVICE 为本轮 `status` 返回的手机 ID。再次输入 `status` 查看 `waiting` 行。对照手机上的六位码后在手机确认。执行 `quit` 退出示例，并移除本次建立的 TCP、UDP 转发。共享 GPUI 试点只需配对步骤。
+
 ## 两个方向分别测试
 
 每个方向使用独立的空白接收方。下列命令中的编号均取自当前 `status`，不要重用旧编号。示例只审核签名 Hotkey，正常应用无需指定插件 ID。

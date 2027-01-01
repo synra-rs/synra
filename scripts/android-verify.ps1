@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Path,
-    [Parameter(Mandatory)][ValidateSet('debug','release')][string]$Variant
+    [Parameter(Mandatory)][ValidateSet('debug','release','pilot')][string]$Variant
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,7 +34,11 @@ function Test-SynraLibrary([IO.Compression.ZipArchiveEntry]$Entry, [string]$Arch
     }
 }
 
-$expected = if ($Variant -eq 'debug') { 'com.synra.app.nativepreview' } else { 'com.synra.app' }
+$expected = switch ($Variant) {
+    'pilot' { 'com.synra.pilot' }
+    'debug' { 'com.synra.app.nativepreview' }
+    'release' { 'com.synra.app' }
+}
 $manifest = & "$tools/aapt2.exe" dump badging $apk
 if ($LASTEXITCODE -or !($manifest -match "^package: name='$([regex]::Escape($expected))'")) {
     throw "Expected $expected in $apk"
@@ -46,31 +50,41 @@ $components = & "$tools/aapt2.exe" dump xmltree --file AndroidManifest.xml $apk
 if ($LASTEXITCODE -or $components -match 'com\.synra\.app\.test\.PackageSource|\.test\.samples"') {
     throw "Could not verify isolation of the test package sender in $apk"
 }
-foreach ($value in 'android.intent.action.VIEW','android.intent.action.SEND','android.intent.action.SEND_MULTIPLE','application/x-synra') {
-    if (!($components -match ('="' + [regex]::Escape($value) + '"'))) {
-        throw "Missing external package entry $value in $apk"
+if ($Variant -eq 'pilot') {
+    if (!($components -match 'com\.synra\.pilot\.PilotActivity') -or
+        $components -match 'android\.intent\.action\.(SEND|VIEW)') {
+        throw 'Expected an isolated device page launcher'
     }
-}
-# Android's ordinary share sheet must advertise both single and multiple files.
-$shares = @(($components -join "`n") -split '(?m)^\s*E: intent-filter\b' | Where-Object {
-    $_ -match ':mimeType\([^)]+\)="\*/\*"' -and
-    $_ -match '="android\.intent\.action\.SEND"' -and
-    $_ -match '="android\.intent\.action\.SEND_MULTIPLE"'
-})
-if (!$shares.Count) { throw "Missing general file sharing filter in $apk" }
-# The browser entry must stay separate from plugin content URI handling.
-$filters = ($components -join "`n") -split '(?m)^\s*E: intent-filter\b'
-$links = @($filters | Where-Object { $_ -match ':scheme\([^)]+\)="synra"' })
-if ($links.Count -ne 1 -or $links[0] -notmatch ':host\([^)]+\)="device"' -or
-    $links[0] -notmatch '="android\.intent\.action\.VIEW"' -or
-    $links[0] -notmatch '="android\.intent\.category\.BROWSABLE"' -or
-    $links[0] -match ':mimeType\(') {
-    throw "Expected a dedicated synra device link entry in $apk"
+} else {
+    foreach ($value in 'android.intent.action.VIEW','android.intent.action.SEND','android.intent.action.SEND_MULTIPLE','application/x-synra') {
+        if (!($components -match ('="' + [regex]::Escape($value) + '"'))) {
+            throw "Missing external package entry $value in $apk"
+        }
+    }
+    # Android's ordinary share sheet must advertise both single and multiple files.
+    $shares = @(($components -join "`n") -split '(?m)^\s*E: intent-filter\b' | Where-Object {
+        $_ -match ':mimeType\([^)]+\)="\*/\*"' -and
+        $_ -match '="android\.intent\.action\.SEND"' -and
+        $_ -match '="android\.intent\.action\.SEND_MULTIPLE"'
+    })
+    if (!$shares.Count) { throw "Missing general file sharing filter in $apk" }
+    # The browser entry must stay separate from plugin content URI handling.
+    $filters = ($components -join "`n") -split '(?m)^\s*E: intent-filter\b'
+    $links = @($filters | Where-Object { $_ -match ':scheme\([^)]+\)="synra"' })
+    if ($links.Count -ne 1 -or $links[0] -notmatch ':host\([^)]+\)="device"' -or
+        $links[0] -notmatch '="android\.intent\.action\.VIEW"' -or
+        $links[0] -notmatch '="android\.intent\.category\.BROWSABLE"' -or
+        $links[0] -match ':mimeType\(') {
+        throw "Expected a dedicated synra device link entry in $apk"
+    }
 }
 $zip = [IO.Compression.ZipFile]::OpenRead($apk)
 try {
     if ($zip.Entries.FullName -match '\.synra$') { throw "Bundled plugin package found in $apk" }
-    if ($Variant -eq 'release') { Assert-SynraHostApk $zip }
+    if ($Variant -eq 'pilot' -and $zip.Entries.FullName -match '^lib/[^/]+/(?!libsynra_mobile\.so$|libjnidispatch\.so$).+\.so$') {
+        throw 'Unexpected native library in pilot APK'
+    }
+    if ($Variant -ne 'debug') { Assert-SynraHostApk $zip }
     foreach ($abi in $architectures.Keys) {
         foreach ($lib in 'libsynra_mobile.so','libjnidispatch.so') {
             $entry = $zip.GetEntry("lib/$abi/$lib")

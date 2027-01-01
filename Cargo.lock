@@ -6693,7 +6693,9 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "synra-host",
+ "synra-store",
  "synra-ui",
+ "tempfile",
 ]
 
 [[package]]
@@ -6848,6 +6850,7 @@ dependencies = [
  "smol",
  "synra-core",
  "synra-host",
+ "synra-pilot",
  "tempfile",
  "thiserror 2.0.21",
  "uniffi",
@@ -6893,6 +6896,7 @@ dependencies = [
  "log",
  "ndk",
  "synra-app-ui",
+ "synra-host",
 ]
 
 [[package]]

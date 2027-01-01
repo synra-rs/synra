@@ -59,19 +59,16 @@ public final class DevicePageTest {
         SystemClock.sleep(400);
     }
 
-    @Test public void filterClearResetAndComposeChinese() {
+    @Test public void scanCancelRecreateAndComposeChinese() {
         UiAutomation automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
         try (ActivityScenario<PilotActivity> screen = ActivityScenario.launch(PilotActivity.class)) {
+            tap(automation, "扫描设备");
+            tap(automation, "取消扫描");
+            await(automation, "扫描设备");
             tap(automation, "已配对");
-            tap(automation, "更多设备操作");
-            tap(automation, "清空失效");
-            tap(automation, "确认清空");
+            screen.recreate();
+            await(automation, "更多设备操作");
             tap(automation, "全部");
-            await(automation, "荣耀手机");
-            assertNull(find(automation.getRootInActiveWindow(), "小米手机"));
-            tap(automation, "重置");
-            tap(automation, "曾见");
-            await(automation, "小米手机");
             tap(automation, "搜索名称");
             SystemClock.sleep(800);
             screen.onActivity(activity -> {
@@ -82,8 +79,7 @@ public final class DevicePageTest {
                 assertTrue(input.setComposingText("gong", 1));
                 assertTrue(input.commitText("工作", 1));
             });
-            await(automation, "工作站");
-            assertNull(find(automation.getRootInActiveWindow(), "小米手机"));
+            await(automation, "工作");
         }
     }
 }
