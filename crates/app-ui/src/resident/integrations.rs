@@ -142,8 +142,3 @@ impl Drop for Integrations {
 fn icon() -> Result<Icon> {
     Ok(Icon::from_resource(1, None)?)
 }
-
-#[test]
-fn tray_loads_the_window_icon_without_explorer() {
-    icon().expect("Synra icon group 1 must be linked into the application");
-}

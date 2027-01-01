@@ -103,7 +103,7 @@ try {
     cargo test --locked -p synra-host --all-features "live::tests::${Name}::" -- --ignored --nocapture --test-threads=1
     Assert-PluginStep 'Two loopback hosts'
     if (!$HostOnly -and $IsWindows -and $Name -eq 'hotkey') {
-        cargo test --locked -p synra-desktop --features smoke -- live::surface_tests::shortcut_review --ignored --test-threads=1
+        cargo test --locked -p synra-app-ui --features smoke -- live::surface_tests::shortcut_review --ignored --test-threads=1
         Assert-PluginStep 'GPUI shortcut consent'
     }
     if (!$HostOnly -and $Name -eq 'starter') {
@@ -111,7 +111,7 @@ try {
         Assert-PluginStep 'Starter mobile attachment delivery'
     }
     if (!$HostOnly -and $IsWindows -and $Name -eq 'starter') {
-        cargo test --locked -p synra-desktop --features smoke -- live::surface_tests::approval:: --ignored --test-threads=1
+        cargo test --locked -p synra-app-ui --features smoke -- live::surface_tests::approval:: --ignored --test-threads=1
         Assert-PluginStep 'GPUI action consent'
     }
     if (!$HostOnly) {

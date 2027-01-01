@@ -58,7 +58,7 @@ impl Workspace {
             device.platform.clone()
         };
         div().h(px(ROW_HEIGHT)).px(px(10.)).pb(px(6.)).child(
-            synra_app_ui::devices::device_row(ui, device, selected, subtitle, label, tone)
+            crate::devices::device_row(ui, device, selected, subtitle, label, tone)
                 .on_click(cx.listener(move |this, _, w, cx| {
                     this.devices.select(id);
                     this.copied = None;

@@ -1,4 +1,5 @@
 //! Local brand assets and device illustrations.
+pub(crate) use crate::icons::Icon;
 use gpui::{Div, div, prelude::*, px, rgb};
 use synra_ui::{column, palette::*, row};
 

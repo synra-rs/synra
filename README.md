@@ -237,7 +237,8 @@ cargo test --locked --release -p synra-host --all-features --lib live::tests::to
 | `synra-host` | 管理资料和身份、发现、监听、配对、附件确认与存储、状态快照、取消与退出。提供有界触点采样和指针接收授权。管理插件安装、授权、Wasm 实例、动作和定向事件。校验和撤销视图会话。无窗口依赖 |
 | `synra-plugin-ui::view`（Core） | 约束视图结构、文本和按钮事件，输出平台无关的只读快照 |
 | `synra-ui` | 统一主题、文本、按钮、状态标签、原生单行搜索框和插件输入框 |
-| `synra-desktop` | 窗口与 Windows 系统入口、键盘导航、首页、设备页与插件管理、可取消的后台读取、插件节点到自建组件的映射 |
+| `synra-app-ui` | 共享工作区、导航、首页、设备、设置、插件管理、受限插件视图与宿主订阅。Windows 托盘和系统入口适配器仅在 Windows 编译 |
+| `synra-desktop` | 桌面程序入口、平台初始化、可执行文件资源和启动失败提示 |
 
 视图开放 Column、Grid、Text、Status、Button、EditText、SelectFile 和 GestureSurface。每页至多一个触摸区域，声明区域不会授予控制权限。Core 校验树结构、嵌套深度、可见文本和本地事件绑定。网格限 2 到 5 列，仅允许按钮作为直接子节点。桌面渲染器按子节点顺序映射到同一套 `synra-ui` 控件。插件无法提交脚本、样式、绘制回调或任意宿主命令。可信确认面板由宿主独立绘制。
 
@@ -252,7 +253,7 @@ cargo test --locked --release -p synra-host --all-features --lib live::tests::to
 在仓库根目录运行 `cargo run --manifest-path ../synra-core/Cargo.toml --locked -q -p guards -- --lines-only`，检查手写源码是否超过 300 行。测试、注释和空行计入总数。
 
 ```powershell
-cargo fmt -p synra-host -p synra-ui -p synra-desktop --check
+cargo fmt -p synra-host -p synra-ui -p synra-app-ui -p synra-desktop --check
 cargo test --locked --workspace --all-features
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo tree --locked -p synra-desktop -e normal,build

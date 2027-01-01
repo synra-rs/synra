@@ -1,12 +1,7 @@
 use super::*;
 
 impl Workspace {
-    pub(super) fn footer(
-        &self,
-        ui: &Palette,
-        lang: synra_host::Language,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    pub(super) fn footer(&self, lang: synra_host::Language, cx: &mut Context<Self>) -> Div {
         let help = if self.preview.is_some() {
             lang.text("Esc  返回设备", "Esc  Devices")
         } else if self.page == Page::Home {
@@ -75,13 +70,14 @@ impl Workspace {
         let footer = footer.when_some(self.controls.as_ref(), |footer, controls| {
             let signals = controls.signals.clone();
             footer.child(
-                ui.button(
-                    "quit",
-                    lang.text("退出 Synra", "Quit Synra"),
-                    ButtonStyle::Quiet,
-                )
-                .flex_none()
-                .on_click(move |_, _, _| signals.quit()),
+                current(cx)
+                    .button(
+                        "quit",
+                        lang.text("退出 Synra", "Quit Synra"),
+                        ButtonStyle::Quiet,
+                    )
+                    .flex_none()
+                    .on_click(move |_, _, _| signals.quit()),
             )
         });
         footer

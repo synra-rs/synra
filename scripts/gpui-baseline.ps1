@@ -38,7 +38,7 @@ try {
         'held_enter_cannot_cross_a_publication_even_with_identical_buttons'
         'a_waiting_button_cannot_be_activated_by_a_previous_press'
     )
-    $events = cargo test --locked -p synra-desktop --features smoke -- @cases --nocapture --test-threads=1 --color=never
+    $events = cargo test --locked -p synra-app-ui --features smoke -- @cases --nocapture --test-threads=1 --color=never
     $code = $LASTEXITCODE
     $events | Tee-Object "$output/events.log"
     if ($code) { throw "Control tests failed ($code)" }

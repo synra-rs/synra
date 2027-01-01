@@ -1,5 +1,4 @@
 use gpui::{Div, prelude::*, px, rgb};
-pub use synra_app_ui::art::{hardware, illustration, logo, thumbnail};
 use synra_ui::{palette::*, row};
 #[derive(Clone, Copy)]
 pub enum Icon {

@@ -160,7 +160,7 @@ impl Render for Workspace {
                     .min_w_0()
                     .flex_1()
                     .justify_center()
-                    .child(root.child(self.footer(ui, lang, cx))),
+                    .child(root.child(self.footer(lang, cx))),
             );
         let root = self.workspace_actions(root, cx);
         #[cfg(windows)]

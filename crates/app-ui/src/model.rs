@@ -1,3 +1,6 @@
+pub(crate) mod home;
+pub(crate) mod installed;
+pub(crate) mod search;
 use std::{collections::HashSet, sync::Arc};
 use synra_host::{DeviceCard, DeviceId, RequestId};
 

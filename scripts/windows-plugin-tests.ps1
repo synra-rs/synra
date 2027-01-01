@@ -9,7 +9,7 @@ try {
     # The lifetime test already exercises fifty windows and a real plugin worker.
     $env:ITERATIONS = '1'
     $options = @(
-        '--frozen', '-p', 'synra-desktop', '-p', 'synra-host',
+        '--frozen', '-p', 'synra-app-ui', '-p', 'synra-host',
         '--features', 'smoke,gpui/leak-detection', '--',
         'live::surface_tests', 'guest::registry', 'renderer::action',
         'renderer::editors::tests::scrolling', 'renderer::editors::tests::keyboard',
