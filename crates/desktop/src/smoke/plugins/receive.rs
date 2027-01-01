@@ -66,7 +66,22 @@ pub(super) async fn run(
             .find_by_id(ID)
             .is_none()
     })?);
-    click(cx, 2)?;
+    click(cx, 3)?;
+    until(view, cx, "review received plugin", |v| {
+        has(v, TransferState::Reviewing) && !v.command_pending()
+    })
+    .await?;
+    draw(cx, "sync-review.png")?;
+    ensure!(view.read_with(cx, |v, _| {
+        v.live
+            .snapshot
+            .as_ref()
+            .unwrap()
+            .plugins
+            .find_by_id(ID)
+            .is_none()
+    })?);
+    click(cx, 3)?;
     until(view, cx, "plugin received", |v| {
         has(v, TransferState::Received)
     })

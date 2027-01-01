@@ -43,6 +43,8 @@ impl Drop for Pending {
 }
 
 pub struct Workspace {
+    #[cfg(feature = "smoke")]
+    pub(crate) simulate_prompt_foreground: bool,
     pub(crate) guest: Option<crate::guest::Guest>,
     pub(super) page: Page,
     pub(super) palette: Option<search::Palette>,
@@ -120,6 +122,8 @@ impl Workspace {
             cx.notify();
         });
         Self {
+            #[cfg(feature = "smoke")]
+            simulate_prompt_foreground: false,
             guest: None,
             #[cfg(windows)]
             system: Default::default(),

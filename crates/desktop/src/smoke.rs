@@ -89,6 +89,41 @@ pub fn source(capture: bool) -> Result<(crate::Source, Option<std::sync::Arc<tem
     Ok((source, Some(std::sync::Arc::new(dir))))
 }
 
+/// Remove exactly the fixture installed by this scenario before the next
+/// scenario inspects the library. Revocation changes the plugin revision.
+async fn remove_fixture(
+    view: WindowHandle<Workspace>,
+    cx: &mut AsyncApp,
+    key: synra_host::PluginKey,
+) -> Result<()> {
+    use synra_host::PluginAction::{Remove, Revoke};
+    let crate::Source::Live(_, slot) = view.read_with(cx, |v, _| v.source.clone())? else {
+        anyhow::bail!("missing loopback host")
+    };
+    let id = key.id.clone();
+    let worker = slot.clone();
+    cx.background_executor()
+        .spawn(async move { worker.get().unwrap().manage_plugin(Revoke(key)) })
+        .await?;
+    let library = |v: &Workspace| v.live.snapshot.as_ref().unwrap().plugins.clone();
+    pairing::until(view, cx, "fixture revocation", |v| {
+        library(v)
+            .find_by_id(id.as_str())
+            .is_some_and(|p| !p.approved && !p.enabled)
+    })
+    .await?;
+    let revoked = view.read_with(cx, |v, _| {
+        library(v).find_by_id(id.as_str()).unwrap().key.clone()
+    })?;
+    cx.background_executor()
+        .spawn(async move { slot.get().unwrap().manage_plugin(Remove(revoked)) })
+        .await?;
+    pairing::until(view, cx, "fixture removal", |v| {
+        library(v).find_by_id(id.as_str()).is_none()
+    })
+    .await
+}
+
 async fn prepare(handle: WindowHandle<Workspace>, cx: &mut AsyncApp) -> Result<()> {
     let window = AnyWindowHandle::from(handle);
     // A hidden Win32 window defers its initial placement until shown.
@@ -134,6 +169,8 @@ pub async fn run(
         let ui = cx.update(|cx| synra_ui::palette::current(cx));
         let colors = if guest.is_some() {
             [ui.surface, ui.screen]
+        } else if handle.read_with(cx, |v, _| v.live.incoming.is_some())? {
+            [ui.surface, ui.line]
         } else if handle.read_with(cx, |v, _| v.live.confirm.is_some())? {
             [ui.surface, ui.selected]
         } else {
@@ -156,12 +193,19 @@ pub async fn run(
                     .unwrap_or(handle),
             )
         };
-        target(cx).update(cx, |_, w, cx| press_key(w, cx, name))?;
+        target(cx).update(cx, |_, w, cx| {
+            // A hidden window has no frame loop. Apply queued snapshots and
+            // restore focus after a dismissed prompt before the next key.
+            w.draw(cx).clear(cx);
+            press_key(w, cx, name)
+        })?;
         // Escape may have destroyed the original window.
         target(cx).update(cx, |_, w, cx| w.draw(cx).clear(cx))?;
         Ok(())
     };
     if let Some(dir) = fixture {
+        // Only the hidden loopback profile receives synthetic foreground status.
+        handle.update(cx, |v, _, _| v.simulate_prompt_foreground = true)?;
         let peer = pairing::run(handle, dir, cx, &draw, &key).await?;
         pointer::run(handle, dir, &peer, cx, &draw, &key).await?;
         let result = plugins::run(handle, dir, &path, &peer, cx, draw, key).await;

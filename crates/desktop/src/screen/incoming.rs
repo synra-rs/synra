@@ -76,8 +76,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Div {
         self.watch_incoming(cx);
-        let active = window.is_window_active()
-            && window.visibility().is_visible()
+        let foreground = window.is_window_active() && window.visibility().is_visible();
+        #[cfg(feature = "smoke")]
+        let foreground = foreground || self.simulate_prompt_foreground;
+        let active = foreground
             && self.guest.as_ref().is_none_or(|g| g.active && !g.picking)
             && self.plugins.file.is_none()
             && self.plugins.choosing.is_none()

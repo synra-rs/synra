@@ -19,8 +19,14 @@ pub(super) async fn run(
         anyhow::bail!("missing host")
     };
     let folder_copy = folder.to_owned();
-    cx.background_executor()
-        .spawn(async move { slot.get().unwrap().install_receiver_fixture(&folder_copy) })
+    let receiver = cx
+        .background_executor()
+        .spawn(async move {
+            let host = slot.get().unwrap();
+            host.install_receiver_fixture(&folder_copy)?;
+            let library = host.snapshot().plugins.clone();
+            Ok::<_, anyhow::Error>(library.find_by_id("@acme/files").unwrap().key.clone())
+        })
         .await?;
     let local = view.read_with(cx, |v, _| v.live.snapshot.as_ref().unwrap().local_id)?;
     let file = folder.join("项目笔记.txt");
@@ -86,6 +92,7 @@ pub(super) async fn run(
     ensure!(std::fs::read(path.unwrap())? == data.as_bytes());
     draw(cx, "received.png")?;
     ensure!(view.read_with(cx, |v, _| v.page == Page::Home)?);
+    super::remove_fixture(view, cx, receiver).await?;
     println!("OK: keyboard refusal, explicit approval and verified private attachment");
     Ok(())
 }

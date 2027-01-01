@@ -93,7 +93,9 @@ pub(super) async fn refuse(
         })
         .await?;
         incoming = view.read_with(cx, |v, _| v.live.snapshot.as_ref().unwrap().pairing.clone())?;
-        view.update(cx, |v, w, cx| v.list_focus.focus(w, cx))?;
+        let capture = if block { "block.png" } else { "decline.png" };
+        draw(cx, capture)?;
+        ensure!(view.read_with(cx, |v, _| v.live.incoming.is_some())?);
         key(cx, "tab")?;
         key(cx, "tab")?;
         if block {
@@ -251,7 +253,7 @@ pub(super) async fn reconnect(
         })
         .await?;
         if cancel {
-            view.update(cx, |v, w, cx| v.list_focus.focus(w, cx))?;
+            draw(cx, "cancel-offer.png")?;
             key(cx, "tab")?;
             key(cx, "enter")?;
             until(view, cx, "request withdrawn on both devices", |v| {
@@ -263,6 +265,7 @@ pub(super) async fn reconnect(
                     && peer.snapshot().paired_count == 0
             })
             .await?;
+            draw(cx, "offer-withdrawn.png")?;
         }
     }
     draw(cx, "outgoing.png")?;

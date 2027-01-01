@@ -116,26 +116,7 @@ pub(super) async fn run(
         ensure!(events.try_recv().is_err());
         drop(probe);
     }
-    cx.background_executor()
-        .spawn(async move {
-            let host = slot.get().context("no desktop")?;
-            host.manage_plugin(Revoke(active.key))?;
-            let end = Instant::now() + Duration::from_secs(5);
-            loop {
-                if let Some(row) = host
-                    .snapshot()
-                    .plugins
-                    .installed
-                    .iter()
-                    .find(|p| p.key.id.as_str() == ID && !p.approved)
-                {
-                    return host.manage_plugin(Remove(row.key.clone()));
-                }
-                ensure!(Instant::now() < end, "pointer revocation timeout");
-                std::thread::sleep(Duration::from_millis(10));
-            }
-        })
-        .await?;
+    super::remove_fixture(view, cx, active.key).await?;
     until(view, cx, "pointer removal", |v| {
         v.live
             .snapshot

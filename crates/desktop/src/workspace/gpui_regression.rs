@@ -3,6 +3,7 @@
 //! when the dependency silently uses the no-op detector.
 #[cfg(windows)]
 mod accessibility;
+mod controls;
 
 use super::*;
 use gpui::TestAppContext;
