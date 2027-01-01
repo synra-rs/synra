@@ -55,8 +55,10 @@ try {
     $code = $LASTEXITCODE
     $demo | Tee-Object "$output/demo.log"
     if ($code) { throw "Device demo failed ($code)" }
-    foreach ($rows in 100, 1000, 10000) {
-        if (!($demo -match "^device-probe rows=$rows ")) { throw "Missing sample: $rows" }
+    foreach ($rows in 80, 100, 1000, 10000) {
+        foreach ($probe in 'device-probe', 'search-probe') {
+            if (!($demo -match "^$probe rows=$rows ")) { throw "Missing $probe sample for $rows rows" }
+        }
     }
     foreach ($name in 'devices', 'devices-reordered', 'search', 'preview') {
         if (!(Get-Item "$output/$name.png").Length) { throw "Empty capture: $name" }

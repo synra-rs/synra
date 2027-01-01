@@ -132,7 +132,7 @@ cargo run --locked -p synra-host --features test-peer --example android_peer -- 
 ```
 
 1. 启动 Android 应用。新终端运行 `.\scripts\android-loopback.ps1 -Serial emulator-5582 -Seconds 540`，此路径不另建 UDP 转发。等应答后，在示例中用 `status` 查手机端口。按上文建立 adb forward 并核对配对码。脚本限时，超时需重新启动。
-2. 示例输入 `local-review`，再输入 `status`。确认是本次构建的 `@synra-plugin/touchpad`。这个本地包未签名，仅供隔离测试。输入 `touch install 请求ID`。等待安装后依次执行 `touch grant`、`touch enable`，每步用 `status` 检查。授权仅包含 `platform:control-pointer`。
+2. 示例输入 `local-review`，再输入 `status`。确认是本次构建的 `@synra-plugin/touchpad`。这个本地包未签名，仅供隔离测试。输入 `touch install 请求ID`。等待安装后依次执行 `touch grant`、`touch enable`，每步用 `status` 检查。授权仅包含 `platform:control-pointer`。如需从录制端同步同一包，配对后输入 `touch send 手机完整设备ID`，在模拟器审核来源和权限。
 3. 手机端导入同一个包，点「安装并启用」。选择 Synra Lab 后点「开始控制」，宿主直接发起连接。
 4. 用 `touch` 查看会话及手机 ID。确认收到 `Created`，无需手动同意。先测试轻点和滑动，再轻点后立即按住并拖动。看到 `LeftDown` 后切到手机桌面，检查 `Released` 与 `Ended`，恢复应用不应自动连接。
 5. 新会话分别验证手机停止、`touch stop 会话ID` 和 `touch revoke`。每次都重新核对会话 ID。结束时输入 `quit`，等转发脚本退出，移除本次的 adb forward 并核对 reverse 已清理。
@@ -156,7 +156,7 @@ cargo test --frozen -p synra-host --all-features --lib foreground_revocation -- 
 
 ## Android 多指和回执测量
 
-需要 API 33 以上的临时 `SynraP5`。按上文用 `android-release-smoke.ps1` 安装一次性签名的优化版，另安装同次构建的调试 APK 和仪器测试 APK 提供测试运行器。只启动优化版应用。示例和配对步骤同上一节。测量前在应用仓库运行下列命令。
+需要 API 33 以上的临时 `SynraP5` 或 `SynraPilot`。使用后者时给 `android-loopback.ps1` 加上 `-AvdName SynraPilot`。按上文用 `android-release-smoke.ps1` 安装一次性签名的优化版，另安装同次构建的调试 APK 和仪器测试 APK 提供测试运行器。只启动优化版应用。示例和配对步骤同上一节。测量前在应用仓库运行下列命令。
 
 ```powershell
 $serial = 'emulator-5582'

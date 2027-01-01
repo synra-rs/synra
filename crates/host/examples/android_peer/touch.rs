@@ -42,6 +42,13 @@ pub(super) fn handle(host: &Host, commands: &[&str], recorder: &Recorder) -> Res
     };
     let events = &recorder.events;
     match commands {
+        ["send", peer] => {
+            let target = peer.parse()?;
+            host.test_port(target)?;
+            let plan = host.plan_sync_to(key()?, target)?;
+            println!("waiting for recipient {}", plan.target());
+            plan.confirm()?;
+        }
         ["delay", ms] => {
             let ms = ms.parse::<u64>()?;
             ensure!(ms <= 100, "delay must be 0..100 ms");
@@ -105,7 +112,7 @@ pub(super) fn handle(host: &Host, commands: &[&str], recorder: &Recorder) -> Res
             }
         }
         _ => anyhow::bail!(
-            "touch [delay MS | check TRACE | install ID | grant | enable | revoke | allow ID | deny ID | stop ID]"
+            "touch [send DEVICE | delay MS | check TRACE | install ID | grant | enable | revoke | allow ID | deny ID | stop ID]"
         ),
     }
     Ok(())

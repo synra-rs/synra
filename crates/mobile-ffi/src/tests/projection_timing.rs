@@ -9,7 +9,7 @@ fn mobile_projection_scaling() {
     let host = MobileHost::start(profile.path().into(), Network::Loopback).unwrap();
     let mut snapshot = (*host.host.snapshot()).clone();
     host.shutdown().unwrap();
-    for count in [100, 1000, 10_000] {
+    for count in [80, 100, 1000, 10_000] {
         snapshot.devices = synra_host::Catalog::Sample(count)
             .load(&AtomicBool::new(false))
             .unwrap()

@@ -83,11 +83,32 @@ fn sample(handle: Main, cx: &mut AsyncApp) -> Result<()> {
             Ok(())
         })??;
     }
+    let slow = elapsed.iter().filter(|&&us| us > 16_667).count();
     elapsed.sort_unstable();
     let p95 = elapsed[elapsed.len() * 95 / 100];
     println!(
-        "device-probe rows={count} draws=32 maxBuilds={max_builds} maxRows={max_rows} maxOutside={max_outside} intervalP95us={p95} cardBytes={cards} indexBytes={keys}"
+        "device-probe rows={count} draws=32 maxBuilds={max_builds} maxRows={max_rows} maxOutside={max_outside} intervalP95us={p95} cardBytes={cards} indexBytes={keys} over16ms={slow}"
     );
+    Ok(())
+}
+
+fn sample_search(handle: Main, count: usize, cx: &mut AsyncApp) -> Result<()> {
+    let mut timings = Vec::new();
+    for query in ["1", "12", "123", ""].into_iter().cycle().take(32) {
+        let start = Instant::now();
+        handle.update(cx, |v, _, cx| {
+            v.devices.search(query);
+            v.show_selection();
+            cx.notify();
+        })?;
+        redraw(handle, cx)?;
+        timings.push(start.elapsed().as_micros());
+    }
+    ensure!(handle.read_with(cx, |v, _| v.devices.len())? == count);
+    timings.sort_unstable();
+    let slow = timings.iter().filter(|&&us| us > 16_667).count();
+    let p95 = timings[timings.len() * 95 / 100];
+    println!("search-probe rows={count} draws=32 filterP95us={p95} over16ms={slow}");
     Ok(())
 }
 
@@ -145,9 +166,10 @@ pub(super) fn exercise(
             .map(|i| v.devices.at(i).unwrap().clone())
             .collect()
     })?;
-    for count in [100, 1_000, rows.len()] {
+    for count in [80, 100, 1_000, rows.len()] {
         replace(handle, &rows[..count], cx)?;
         sample(handle, cx)?;
+        sample_search(handle, count, cx)?;
     }
 
     handle.update(cx, |v, w, cx| {

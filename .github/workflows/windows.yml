@@ -72,7 +72,7 @@ jobs:
         run: |
           $output = cargo test --frozen -p synra-app-ui --features smoke,gpui/leak-detection -- gpui_regression renderer::editors live::updates::tests --include-ignored --test-threads=1
           $code = $LASTEXITCODE
-          $output
+          $output | Tee-Object -FilePath target/gpui-tests.log
           if ($code -or !($output -match 'closing_a_window_releases_the_query_and_its_field .* ok$') -or
               !($output -match 'focus_and_selection_follow_the_device_and_its_confirmation .* ok$') -or
               !($output -match 'device_read_failure_returns_modal_focus_without_reviving_a_decision .* ok$') -or
@@ -115,3 +115,13 @@ jobs:
           }
           ./scripts/windows-package.ps1 -MakeNSIS $nsis -Dumpbin $dump.FullName -TestInstall
           ./scripts/windows-notices.ps1
+      - name: Save GPUI results and optional installer checksums
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-verification
+          retention-days: 7
+          path: |
+            synra/target/gpui-tests.log
+            synra/target/render-list/*.png
+            synra/target/windows/*.json

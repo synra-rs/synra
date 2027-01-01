@@ -52,7 +52,7 @@ fn accepting_sync_installs_and_activates_with_local_permissions() {
         assert!(act(ReceiveAction::Install).is_err());
         if inspect {
             act(ReceiveAction::Accept).unwrap();
-            let candidate = incoming(&b, TransferStatus::Reviewing);
+            let (_, candidate) = await_review(&b, &row.token);
             assert_eq!(candidate.token, row.token);
             let review = candidate.review.unwrap();
             assert_eq!(review.fingerprint, card(&a, |_| true).fingerprint);

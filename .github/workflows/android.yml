@@ -28,7 +28,7 @@ permissions:
 jobs:
   native:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: synra
@@ -48,28 +48,24 @@ jobs:
           path: synra-core
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: github.event_name != 'push'
         with:
           repository: synra-rs/synra-plugin-starter
           ref: ${{ steps.revisions.outputs.starter }}
           path: synra-plugin-starter
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: github.event_name != 'push'
         with:
           repository: synra-rs/synra-plugin-hotkey
           ref: ${{ steps.revisions.outputs.hotkey }}
           path: synra-plugin-hotkey
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: github.event_name != 'push'
         with:
           repository: synra-rs/synra-plugin-touchpad
           ref: ${{ steps.revisions.outputs.touchpad }}
           path: synra-plugin-touchpad
           persist-credentials: false
       - uses: actions/checkout@v4
-        if: github.event_name != 'push'
         with:
           repository: synra-rs/synra-plugin-synra
           ref: ${{ steps.revisions.outputs.synra }}
@@ -96,7 +92,6 @@ jobs:
           if ($LASTEXITCODE) { throw 'format' }
           cargo test --locked -p synra-mobile -- --test-threads=1
       - name: Exercise Starter, Touchpad, signed Hotkey and SDK guest sync
-        if: github.event_name != 'push'
         run: |
           rustup target add --toolchain 1.99.1 wasm32-unknown-unknown
           if ($LASTEXITCODE) { throw 'Wasm target' }
@@ -111,3 +106,13 @@ jobs:
       - name: Check unsigned release
         if: github.event_name == 'workflow_dispatch'
         run: .\scripts\android.ps1 -Release
+      - name: Save Android build and verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-verification
+          retention-days: 7
+          path: |
+            synra/android/app/build/outputs/apk/debug/app-debug.apk
+            synra/android/app/build/reports/lint-results-debug.*
+            synra/android/app/build/test-results/testDebugUnitTest/*.xml

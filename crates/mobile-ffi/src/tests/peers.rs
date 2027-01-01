@@ -103,7 +103,7 @@ pub(super) fn hosts(root: &tempfile::TempDir) -> (Arc<MobileHost>, Arc<MobileHos
     (a, b)
 }
 
-pub(super) fn approve_install(host: &MobileHost, token: &str) {
+pub(super) fn await_review(host: &MobileHost, token: &str) -> (String, IncomingTransfer) {
     // Admission includes Wasm compilation on a fresh profile. Fail immediately
     // on a terminal outcome, even when the compiler is busy on a CI worker.
     let ready = until_with_timeout(&host.subscribe(), Duration::from_secs(45), |s| {
@@ -111,14 +111,23 @@ pub(super) fn approve_install(host: &MobileHost, token: &str) {
             .iter()
             .any(|p| p.token == token && (p.status == TransferStatus::Reviewing || !p.active))
     });
-    let row = ready.packages.iter().find(|p| p.token == token).unwrap();
+    let row = ready
+        .packages
+        .into_iter()
+        .find(|p| p.token == token)
+        .unwrap();
     assert_eq!(row.status, TransferStatus::Reviewing);
     assert!(row.review.is_some());
+    (ready.epoch, row)
+}
+
+pub(super) fn approve_install(host: &MobileHost, token: &str) {
+    let (epoch, _) = await_review(host, token);
     assert!(host.library().installed.is_empty());
     assert!(
-        host.incoming_package(ready.epoch.clone(), token.into(), ReceiveAction::Accept)
+        host.incoming_package(epoch.clone(), token.into(), ReceiveAction::Accept)
             .is_err()
     );
-    host.incoming_package(ready.epoch, token.into(), ReceiveAction::Install)
+    host.incoming_package(epoch, token.into(), ReceiveAction::Install)
         .unwrap();
 }

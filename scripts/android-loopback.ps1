@@ -1,15 +1,16 @@
 # Keep the emulator's outbound leg off the virtual router during loopback comparison.
-# Requires the disposable SynraP5 AVD and one android_peer example on this machine.
+# Requires a disposable Synra test AVD and one android_peer example on this machine.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^emulator-[0-9]+$')][string]$Serial,
+    [ValidateSet('SynraP5','SynraPilot')][string]$AvdName = 'SynraP5',
     [ValidateRange(10,600)][int]$Seconds = 120
 )
 
 $ErrorActionPreference = 'Stop'
 $device = (& adb -s $Serial emu avd name | Select-Object -First 1)
-if ($device -cne 'SynraP5' -or (& adb -s $Serial shell getprop ro.kernel.qemu) -ne '1') {
-    throw 'Expected the SynraP5 test emulator'
+if ($device -cne $AvdName -or (& adb -s $Serial shell getprop ro.kernel.qemu) -ne '1') {
+    throw "Expected the $AvdName test emulator"
 }
 
 $peer = @(Get-Process -Name android_peer)
