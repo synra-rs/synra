@@ -13,7 +13,6 @@ import android.widget.FrameLayout;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import dev.gpui.mobile.GpuiInputActivity;
 
@@ -72,7 +71,7 @@ public final class MainActivity extends GpuiInputActivity implements SurfaceHold
         attach();
         setContentView(frame);
         if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) active(true);
-        WindowCompat.getInsetsController(getWindow(), frame).setAppearanceLightStatusBars(true);
+        // System bars sit over the dark Activity background outside the GPUI surface.
         ViewCompat.setOnApplyWindowInsetsListener(frame, (v, insets) -> {
             Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());

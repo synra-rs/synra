@@ -66,7 +66,7 @@ for ($round = 1; $round -le $Rounds; $round++) {
         $log = Invoke-SynraEmulator logcat -d "--pid=$process" -s AndroidRuntime
         if ($log -match 'FATAL EXCEPTION') { throw "Release crashed: $log" }
         # A successful Activity launch alone does not prove GPUI has rendered.
-        $tree = (Invoke-SynraEmulator shell uiautomator dump /dev/tty) -join "`n"
+        $tree = (Invoke-SynraEmulator exec-out uiautomator dump /dev/stdout) -join "`n"
         $ready = $tree -match 'package="com\.synra\.app"' -and
             $tree -match '"(管理设备|Manage devices)"' -and $tree -match '"(设置|Settings)"'
         if ($ready) { break }
