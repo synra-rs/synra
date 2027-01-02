@@ -202,8 +202,8 @@ impl Manager {
             .db
             .active_plugin(id.as_str())?
             .context("没有可用的安装版本")?;
-        let (manifest, text) = self.manifest(id, &version.version)?;
-        let decision = consent::decide(&manifest, &text, grants)?;
+        let cached = self.manifest(id, &version.version)?;
+        let decision = consent::decide(&cached.manifest, &cached.text, grants)?;
         ensure!(
             grants
                 .iter()

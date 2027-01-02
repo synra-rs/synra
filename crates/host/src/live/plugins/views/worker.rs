@@ -74,12 +74,13 @@ impl Manager {
         ensure!(!self.pages.contains_key(id), "插件页面已打开");
         ensure!(self.pages.len() < 16, "打开的插件页面过多");
         let version = self.db.active_plugin(id.as_str())?.context("未安装插件")?;
-        let (manifest, _) = self.manifest(id, &version.version)?;
-        let navigation = super::super::Navigation::resolve(&manifest, state.renderer());
-        let entry = manifest.runtime.view.context("插件没有原生页面")?;
+        let cached = self.manifest(id, &version.version)?;
+        let manifest = &cached.manifest;
+        let navigation = super::super::Navigation::resolve(manifest, state.renderer());
+        let entry = manifest.runtime.view.as_ref().context("插件没有原生页面")?;
         let components = state
             .renderer()
-            .negotiate(&entry)
+            .negotiate(entry)
             .map_err(|feature| anyhow::anyhow!("当前设备不支持页面组件 {feature}"))?;
         self.next_page = self.next_page.checked_add(1).context("页面编号耗尽")?;
         let read = synra_capability::Capability::parse("file:transfer:read")?;
@@ -98,7 +99,7 @@ impl Manager {
             id: self.next_page,
             key: request.key.clone(),
             lease: request.lease.clone(),
-            bindings: entry.bindings,
+            bindings: entry.bindings.clone(),
             toolbar: navigation.toolbar_binding,
             components,
             revision: 0,
@@ -107,7 +108,7 @@ impl Manager {
         };
         let call = ViewCall::Open {
             id: page.id,
-            entry: entry.entry,
+            entry: entry.entry.clone(),
             language: state.appearance.language().code().into(),
             dark: state.appearance.dark(),
         };

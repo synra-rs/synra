@@ -11,14 +11,14 @@ fn cached_manifest_is_bound_to_exact_text_and_version() {
         "runtime": {"headless":{"artifact":"plugin.wasm","stateful":false}}
     });
     let cached = Cached::read(None, &id, "1.0.0", data.to_string()).unwrap();
-    let original = cached.text.as_ptr();
+    let original = cached.data.clone();
     let cached = Cached::read(Some(cached), &id, "1.0.0", data.to_string()).unwrap();
-    assert_eq!(cached.text.as_ptr(), original);
-    let digest = cached.digest.clone();
+    assert!(std::rc::Rc::ptr_eq(&cached.data, &original));
+    let digest = cached.data.digest.clone();
     data["title"] = "Second".into();
     data["shareHandlers"] = serde_json::json!([{"kinds":["file"]}]);
     let updated = Cached::read(Some(cached), &id, "1.0.0", data.to_string()).unwrap();
-    assert_ne!(updated.digest, digest);
-    assert_eq!(updated.manifest.localised_title("en"), "Second");
+    assert_ne!(updated.data.digest, digest);
+    assert_eq!(updated.data.manifest.localised_title("en"), "Second");
     assert!(Cached::read(Some(updated), &id, "2.0.0", data.to_string()).is_err());
 }

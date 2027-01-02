@@ -1,9 +1,10 @@
+mod manifest;
 mod source;
+use manifest::Cached;
 
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use synra_plugin_api::Manifest;
 use synra_protocol::{PluginId, RequestId};
 
 use super::{
@@ -131,56 +132,13 @@ pub struct PackageReview {
     pub missing_view_component: Option<&'static str>,
 }
 
-fn parse_manifest(id: &PluginId, version: &str, text: String) -> Result<(Manifest, String)> {
-    let manifest = Manifest::from_json(&text)?;
-    anyhow::ensure!(
-        manifest.id == *id && manifest.version == version,
-        "插件与清单不一致"
-    );
-    Ok((manifest, text))
-}
-
 #[cfg(test)]
 mod tests;
 
 #[derive(Default)]
 pub(super) struct ManifestCache(std::cell::RefCell<std::collections::HashMap<PluginId, Cached>>);
 
-struct Cached {
-    manifest: Manifest,
-    text: String,
-    digest: String,
-    source: source::DisplaySource,
-}
-
-impl Cached {
-    fn read(previous: Option<Self>, id: &PluginId, version: &str, text: String) -> Result<Self> {
-        if let Some(old) = previous
-            && old.manifest.version == version
-            && old.text == text
-        {
-            return Ok(old);
-        }
-        let (manifest, text) = parse_manifest(id, version, text)?;
-        let digest = synra_plugin_api::manifest_digest(&text);
-        Ok(Self {
-            manifest,
-            text,
-            digest,
-            source: Default::default(),
-        })
-    }
-}
-
 impl Manager {
-    pub(super) fn manifest(&self, id: &PluginId, version: &str) -> Result<(Manifest, String)> {
-        let text = self
-            .db
-            .active_plugin_manifest(id.as_str(), version)?
-            .context("找不到安装清单")?;
-        parse_manifest(id, version, text)
-    }
-
     pub(super) fn catalog(&self, renderer: super::renderer::Renderer) -> Result<PluginLibrary> {
         let mut installed = Vec::new();
         let favorites = super::favorites::Favorites::load(&self.db)?;
@@ -232,7 +190,7 @@ impl Manager {
             match parsed {
                 Ok(mut cached) => {
                     card.source = cached.source.get(&card.directory, entry.revision);
-                    let manifest = &cached.manifest;
+                    let manifest = &cached.data.manifest;
                     card.capabilities = requested(manifest);
                     let view = manifest.runtime.view.as_ref();
                     card.missing_view_component = renderer.missing(view);
@@ -245,7 +203,7 @@ impl Manager {
                         cap.granted = entry.grants.iter().any(|g| {
                             g.granted
                                 && g.capability == cap.name
-                                && g.manifest_digest == cached.digest
+                                && g.manifest_digest == cached.data.digest
                         });
                     }
                     let lang = renderer.language.code();

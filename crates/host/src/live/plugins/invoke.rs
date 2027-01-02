@@ -28,8 +28,9 @@ impl Manager {
             .db
             .active_plugin(id.as_str())?
             .context("插件没有安装版本")?;
-        let (manifest, _) = self.manifest(&id, &version.version)?;
-        let action = manifest
+        let cached = self.manifest(&id, &version.version)?;
+        let action = cached
+            .manifest
             .actions
             .iter()
             .find(|a| a.name == name)
