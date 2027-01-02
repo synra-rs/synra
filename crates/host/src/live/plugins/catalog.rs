@@ -40,6 +40,9 @@ impl PluginLibrary {
         let Some(review) = self.review.as_ref().filter(|r| r.request == request) else {
             return false;
         };
+        if !review.valid {
+            return false;
+        }
         if review
             .fingerprint
             .as_deref()
@@ -110,6 +113,7 @@ pub(super) enum RegistryReview {
 
 #[derive(Debug, Clone)]
 pub struct PackageReview {
+    pub(super) valid: bool,
     pub request: RequestId,
     pub(super) incoming: Option<super::super::transfers::IncomingBundle>,
     pub source: String,
@@ -283,6 +287,7 @@ impl Manager {
             publishers,
             review: self.pending.as_ref().map(|(card, package)| {
                 let mut localized = card.clone();
+                localized.valid = package.revalidate(&self.db).is_ok();
                 localized.title = package
                     .manifest()
                     .localised_title(renderer.language.code())

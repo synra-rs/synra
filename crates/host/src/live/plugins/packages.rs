@@ -65,6 +65,7 @@ impl Manager {
             );
         }
         let card = PackageReview {
+            valid: true,
             request: RequestId::new(),
             incoming,
             source,

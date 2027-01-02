@@ -58,6 +58,25 @@ fn failed_start_after_overwrite_can_retry_without_reinstalling() -> Result<()> {
 }
 
 #[test]
+fn changing_authority_expires_an_open_local_review_but_allows_discard() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "stale"))?;
+    let path = plugin_fixture(dir.path(), ID, "1.0.0", &[])?;
+    let first = review(&host, &path)?;
+    host.manage_plugin(InstallAndEnable(first))?;
+    let original = card(&host, |p| p.active);
+    let token = review(&host, &path)?;
+    assert!(host.snapshot().plugins.review_is_current(token));
+    host.manage_plugin(Disable(original.key))?;
+    let next = wait(&host, |s| !s.plugins.review_is_current(token));
+    assert_eq!(next.plugins.review.as_ref().unwrap().request, token);
+    assert!(host.manage_plugin(InstallAndEnable(token)).is_err());
+    host.manage_plugin(Discard(token))?;
+    wait(&host, |s| s.plugins.review.is_none());
+    Ok(())
+}
+
+#[test]
 fn same_version_overwrite_requires_confirmation_and_rebinds_permissions() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let config = profile(&dir, "overwrite");
