@@ -27,6 +27,19 @@ enum Pause {
     Receipt,
 }
 
+// A per-block acknowledgement and a cumulative snapshot share the progress event.
+#[derive(serde::Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Progress {
+    Block {
+        #[serde(rename = "transferId")]
+        _transfer_id: synra_protocol::ids::TransferId,
+        #[serde(rename = "block")]
+        _block: u32,
+    },
+    Snapshot(synra_protocol::session::TransferProgress),
+}
+
 impl Pause {
     fn matches(self, reply: &Envelope) -> Result<bool> {
         let event = reply.event.as_str();
@@ -34,9 +47,10 @@ impl Pause {
             Self::Receipt => Ok(event == DataPlaneEvent::FileTransferComplete.as_str()),
             Self::FirstBlock if event == DataPlaneEvent::FileTransferProgress.as_str() => {
                 let payload = reply.payload.as_ref().unwrap();
-                let progress: synra_protocol::session::TransferProgress =
-                    serde_json::from_str(payload.get())?;
-                Ok(progress.bytes_received > 0)
+                Ok(match serde_json::from_str(payload.get())? {
+                    Progress::Block { .. } => true,
+                    Progress::Snapshot(progress) => progress.bytes_received > 0,
+                })
             }
             Self::FirstBlock => Ok(false),
         }
