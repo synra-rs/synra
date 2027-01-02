@@ -6,6 +6,7 @@ use synra_host::{PluginAction::*, PluginLibrary, RequestId};
 mod documents;
 #[cfg(debug_assertions)]
 mod keyboard;
+mod recovery;
 mod registry;
 
 const ID: &str = "@acme/note";

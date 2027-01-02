@@ -7,6 +7,23 @@ use synra_store::sqlite::now_ms;
 
 use super::{Manager, PluginAction, PluginKey, State};
 
+/// A reviewed package is committed. Recovery uses the new installation's
+/// current key, never the consumed review token or superseded grants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstalledInactive {
+    Consent,
+    Activation,
+}
+
+impl std::fmt::Display for InstalledInactive {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Consent => "installed but consent failed",
+            Self::Activation => "installed but activation failed",
+        })
+    }
+}
+
 impl Manager {
     pub(super) fn apply(&mut self, state: &Arc<State>, action: PluginAction) -> Result<()> {
         use PluginAction::*;
@@ -142,8 +159,10 @@ impl Manager {
         }
         // The manager is the sole writer. No intermediate catalog is published.
         self.resolve(state, review.request, true)?;
-        self.consent(state, &review.id, &grants, true)?;
+        self.consent(state, &review.id, &grants, true)
+            .context(InstalledInactive::Consent)?;
         self.enable(state, &review.id)
+            .context(InstalledInactive::Activation)
     }
 
     fn enable(&mut self, state: &Arc<State>, id: &PluginId) -> Result<()> {

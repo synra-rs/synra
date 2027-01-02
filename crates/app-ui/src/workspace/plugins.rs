@@ -189,10 +189,7 @@ impl Workspace {
                 let removing = matches!(action, PluginAction::Remove(_));
                 host.manage_plugin(action).map_err(|error| {
                     if installing {
-                        anyhow::Error::msg(lang.text(
-                            "未能完成安装或启用，请检查插件状态、来源和必需权限。",
-                            "Could not install or enable. Check plugin status, source and required permissions.",
-                        ))
+                        package::install_error(error, lang)
                     } else if removing {
                         // The outer error distinguishes retryable failures from
                         // cleanup after a committed uninstall. Keep I/O details off the page.
@@ -283,7 +280,7 @@ impl Workspace {
                                 this.package_resolved(decision, cx);
                             }
                         }
-                        Err(error) => this.plugins.error = Some(format!("{error:#}")),
+                        Err(error) => this.plugin_failure(error, resolution, cx),
                     }
                 }
                 cx.notify();

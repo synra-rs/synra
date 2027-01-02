@@ -28,6 +28,7 @@ mod invoke;
 pub(super) use gestures::Gestures;
 mod maintenance;
 mod management;
+pub use management::InstalledInactive;
 mod navigation;
 pub use navigation::{ActionIcon, Navigation, Shortcut};
 mod packages;

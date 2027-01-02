@@ -3,12 +3,50 @@
 use super::{Context, PluginAction, Window, Workspace};
 use synra_host::{PluginLibrary, RequestId};
 
+pub(super) fn install_error(error: anyhow::Error, lang: synra_host::Language) -> anyhow::Error {
+    use synra_host::InstalledInactive;
+    let Some(stage) = error.downcast_ref::<InstalledInactive>().copied() else {
+        return anyhow::Error::msg(lang.text(
+            "未能安装，请检查插件状态、来源和必需权限。",
+            "Installation failed. Check plugin status, source and required permissions.",
+        ));
+    };
+    let message = match stage {
+        InstalledInactive::Consent => lang.text(
+            "已安装，授权未完成。请在插件详情中重新审核权限并启用。",
+            "Installed. Review permissions in plugin details and enable again.",
+        ),
+        InstalledInactive::Activation => lang.text(
+            "已安装并授权，启动失败。请检查插件详情并重试启用。",
+            "Installed and approved. Check plugin details and retry activation.",
+        ),
+    };
+    // Retain only the stage for navigation. Internal errors may contain local paths.
+    anyhow::Error::msg(stage).context(message)
+}
+
 pub(super) struct Resolution {
     request: RequestId,
     installed: Option<String>,
 }
 
 impl Workspace {
+    pub(super) fn plugin_failure(
+        &mut self,
+        error: anyhow::Error,
+        resolution: Option<Resolution>,
+        cx: &mut Context<Self>,
+    ) {
+        if error.is::<synra_host::InstalledInactive>() {
+            if let Some(decision) = resolution {
+                self.package_resolved(decision, cx);
+            }
+            self.plugins.error = Some(error.to_string());
+        } else {
+            self.plugins.error = Some(format!("{error:#}"));
+        }
+    }
+
     pub(crate) fn cancel_package_review(
         &mut self,
         held: bool,

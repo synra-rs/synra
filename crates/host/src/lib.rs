@@ -21,7 +21,7 @@ pub use live::fixture::{
     navigation_fixture, plugin_fixture, published_fixture, signed_fixture, storage_fixture,
     view_fixture,
 };
-pub use live::plugins::{ActionIcon, Navigation, Shortcut};
+pub use live::plugins::{ActionIcon, InstalledInactive, Navigation, Shortcut};
 pub use live::plugins::{
     AuditOutcome, AuditRow, Capability, KeyDecision, MAX_AUDIT_DAYS, PackageReview, PluginAction,
     PluginActivity, PluginCard, PluginKey, PluginLibrary, SendDecision, SendReport, SigningKey,
