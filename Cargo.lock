@@ -2361,16 +2361,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fs2"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9564fc758e15025b46aa6643b1b77d047d1a56a1aea6e01002ac0c7026876213"
-dependencies = [
- "libc",
- "winapi",
-]
-
-[[package]]
 name = "futures"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6746,7 +6736,6 @@ dependencies = [
  "compact_str",
  "serde",
  "smallvec",
- "synra-protocol",
  "thiserror 2.0.21",
 ]
 
@@ -6756,7 +6745,6 @@ version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "bytes",
- "fs2",
  "if-addrs",
  "mio",
  "parking_lot 0.12.5",
@@ -6856,7 +6844,6 @@ dependencies = [
  "serde",
  "serde_json",
  "synra-capability",
- "synra-observe",
  "synra-protocol",
  "thiserror 2.0.21",
 ]
@@ -6880,12 +6867,7 @@ dependencies = [
 name = "synra-net"
 version = "0.2.0"
 dependencies = [
- "parking_lot 0.12.5",
- "serde",
- "serde_json",
- "synra-observe",
  "synra-protocol",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -6971,7 +6953,6 @@ version = "0.2.0"
 dependencies = [
  "bytes",
  "compact_str",
- "rand_core 0.6.4",
  "serde",
  "serde_json",
  "smallvec",
@@ -6997,7 +6978,6 @@ dependencies = [
 name = "synra-store"
 version = "0.2.0"
 dependencies = [
- "parking_lot 0.12.5",
  "rusqlite",
  "serde",
  "serde_json",
@@ -7013,11 +6993,8 @@ version = "0.2.0"
 dependencies = [
  "bytes",
  "parking_lot 0.12.5",
- "serde",
  "serde_json",
  "sha2 0.10.9",
- "synra-capability",
- "synra-net",
  "synra-protocol",
  "synra-store",
  "synra-testkit-alloc",
