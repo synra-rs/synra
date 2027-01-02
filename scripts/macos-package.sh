@@ -10,7 +10,8 @@ app=target/macos/Synra.app
 exe="$app/Contents/MacOS/Synra"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 install -m 755 target/release/synra-desktop "$exe"
-lipo -verify_arch "$arch" "$exe"
+# lipo treats every argument after -verify_arch as an architecture.
+lipo "$exe" -verify_arch "$arch"
 
 plist="$app/Contents/Info.plist"
 plutil -create xml1 "$plist"
