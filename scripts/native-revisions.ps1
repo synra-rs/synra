@@ -4,7 +4,7 @@ param([switch]$GitHubOutput)
 $ErrorActionPreference = 'Stop'
 # The host and packaging CLI use core. Plugin manifests pin their SDK independently.
 $revisions = [ordered]@{
-    core = '7fc3e42ac12880063052aa18bbd0737c5d5ec2ef'
+    core = '1b79c2929db4cd50088a838054f3fcacff09da13'
     synraSdk = 'adbf165b7191026b629d3e8a67b8e58e7d46b1c1'
     demoSdk = 'e22d4052781a255e07caf46cd4c63f1d7c73e5f7'
     synra = '2bb94dcc1531b914b548dc95a476da87ec3f5783'

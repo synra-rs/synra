@@ -96,12 +96,17 @@ impl Manager {
     }
 
     pub(super) fn activate(&mut self, state: &Arc<State>, id: &PluginId) -> Result<()> {
-        let revocations = state.revocations()?;
         self.engine(state)?;
+        // File I/O and digest checks must not stall dispatch to unrelated guests.
+        let prepared =
+            plugin::PreparedActivation::prepare(&self.db, &self.root, id, &state.revocations()?)
+                .map_err(anyhow::Error::msg)?;
+        let revocations = state.revocations()?;
         let mut set = self.runtime.as_ref().context("无法创建插件引擎")?.lock();
         ensure!(!set.contains(id), "插件已在运行");
         let config = plugin::activation_config(set.host().as_ref());
-        plugin::load_authorized(&mut set, &self.db, &self.root, id, &revocations, &config)
+        prepared
+            .activate(&mut set, &self.db, &revocations, &config)
             .map_err(anyhow::Error::msg)
     }
 
