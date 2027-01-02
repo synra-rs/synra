@@ -131,7 +131,29 @@ impl State {
     fn report(&self, event: Event) {
         self.journal.record(event);
         *self.notice.lock() = Some(event);
-        self.invalidate();
+        // Pairing, discovery and unknown future events retain a full read.
+        match event {
+            Event::Scan
+            | Event::ScanCancelled
+            | Event::ClipboardWritten
+            | Event::UrlDispatched
+            | Event::ApplicationStarted
+            | Event::ShortcutSent
+            | Event::SelectionApproved
+            | Event::SelectionUnavailable
+            | Event::SelectionFailed(_)
+            | Event::PluginFailed
+            | Event::PluginChanged
+            | Event::PluginInstalled
+            | Event::PluginActivationFailed
+            | Event::PluginReactivated
+            | Event::PluginReply
+            | Event::TransferStopped
+            | Event::TransferExpired
+            | Event::TransferFailed
+            | Event::Received => self.signals.status(),
+            _ => self.invalidate(),
+        }
     }
 }
 

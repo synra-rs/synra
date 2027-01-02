@@ -13,6 +13,22 @@ fn phone() -> Paired {
 }
 
 #[test]
+fn a_status_change_does_not_query_devices_or_look_like_progress() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let host = Host::start(profile(&dir, "status"))?;
+    let before = wait(&host, |s| s.plugins.ready);
+    let state = host.running.lock().as_ref().unwrap().state.clone();
+    let sim = state.simulation.as_ref().unwrap();
+    *sim.after_device_read.lock() = Some(Box::new(|| {}));
+    state.report(Event::ClipboardWritten);
+    let next = wait(&host, |s| s.notice == Some(Event::ClipboardWritten));
+    assert!(sim.after_device_read.lock().take().is_some());
+    assert!(!next.only_progress_since(&before));
+    assert_eq!(before.devices_revision, next.devices_revision);
+    Ok(())
+}
+
+#[test]
 fn clear_history_rechecks_the_reviewed_set_and_keeps_live_relationships() -> Result<()> {
     use crate::directory::SeenHistory;
     let dir = tempfile::tempdir()?;
@@ -72,6 +88,11 @@ fn failed_device_reads_are_distinct_from_empty_results_and_retry_without_a_scan(
     assert!(failed.devices.is_empty() && failed.nearby.is_empty());
     assert!(failed.devices_revision > first.devices_revision);
     assert_eq!(failed.paired_count, 0);
+    host.scan()?;
+    let scanning = wait(&host, |s| s.scan.is_some());
+    assert!(scanning.devices_unavailable());
+    host.cancel_scan(scanning.scan.unwrap())?;
+    wait(&host, |s| s.scan.is_none());
     db.unpair_device(&row.device_id)?;
     host.retry_devices()?;
     let restored = wait(&host, |s| !s.devices_unavailable() && s.paired_count == 1);

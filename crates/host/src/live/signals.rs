@@ -2,13 +2,21 @@
 use async_channel::{Receiver, Sender};
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicU8, Ordering},
 };
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub(super) enum Change {
+    Progress,
+    Status,
+    Devices,
+}
 
 #[derive(Clone)]
 pub(super) struct Signals {
     wake: Sender<()>,
-    devices: Arc<AtomicBool>,
+    dirty: Arc<AtomicU8>,
 }
 
 impl Signals {
@@ -17,7 +25,7 @@ impl Signals {
         (
             Self {
                 wake,
-                devices: Arc::default(),
+                dirty: Arc::default(),
             },
             changes,
         )
@@ -32,16 +40,25 @@ impl Signals {
     }
 
     pub(super) fn invalidate(&self) {
-        self.devices.store(true, Ordering::Release);
+        self.dirty.store(Change::Devices as u8, Ordering::Release);
+        self.refresh();
+    }
+
+    pub(super) fn status(&self) {
+        self.dirty.fetch_max(Change::Status as u8, Ordering::AcqRel);
         self.refresh();
     }
 
     pub(super) fn pending(&self) -> bool {
-        self.devices.load(Ordering::Acquire)
+        self.dirty.load(Ordering::Acquire) == Change::Devices as u8
     }
 
-    pub(super) fn take_devices(&self) -> bool {
-        self.devices.swap(false, Ordering::AcqRel)
+    pub(super) fn take(&self) -> Change {
+        match self.dirty.swap(0, Ordering::AcqRel) {
+            0 => Change::Progress,
+            1 => Change::Status,
+            _ => Change::Devices,
+        }
     }
 
     pub(super) fn close(&self) {
@@ -54,9 +71,14 @@ fn coalesced_progress_cannot_mask_a_device_change() {
     let (signals, changes) = Signals::channel();
     signals.refresh();
     signals.invalidate();
+    signals.status();
     signals.refresh();
     assert!(changes.try_recv().is_ok());
-    assert!(signals.take_devices());
-    assert!(!signals.take_devices());
+    assert_eq!(signals.take(), Change::Devices);
+    assert_eq!(signals.take(), Change::Progress);
+    signals.status();
+    signals.refresh();
+    assert!(changes.try_recv().is_ok());
+    assert_eq!(signals.take(), Change::Status);
     assert!(changes.try_recv().is_err());
 }

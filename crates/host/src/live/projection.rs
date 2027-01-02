@@ -6,7 +6,7 @@ use async_channel::{Receiver, Sender};
 use parking_lot::Mutex;
 use synra_store::sqlite::now_ms;
 
-use super::{Event, State, Transfer};
+use super::{Event, State, Transfer, signals::Change};
 use crate::{DeviceCard, DeviceId, Pairing, RequestId, devices::stored_cards};
 
 /// Each delivery is a complete replacement. Slow consumers never need to
@@ -260,14 +260,15 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
     while notices.wait(state, changes) && !state.stop.is_cancelled() {
         let previous = hub.lock().current.clone();
         let revision = previous.revision + 1;
-        if !state.signals.take_devices() {
+        let change = state.signals.take();
+        if change != Change::Devices {
             // Progress never requires a full SQLite query or device-list rebuild.
             let transfers = state.transfers.snapshot();
             let pointer = state.visible_pointer();
             let approval = (!previous.devices_unavailable())
                 .then(|| state.approval.prompt())
                 .flatten();
-            hub.lock().publish(Snapshot {
+            let mut next = Snapshot {
                 pointer,
                 approval,
                 revision,
@@ -275,7 +276,15 @@ pub(super) fn run(state: &State, changes: &Receiver<()>, hub: &Mutex<Hub>) {
                 applications: state.approval.names(),
                 plugins: state.library.lock().clone(),
                 ..(*previous).clone()
-            });
+            };
+            if change == Change::Status {
+                next.profile_revision = revision;
+                next.scan = state.scan.current();
+                if !previous.devices_unavailable() {
+                    next.notice = *state.notice.lock();
+                }
+            }
+            hub.lock().publish(next);
             continue;
         }
         let next = Snapshot::read(state, previous.epoch, revision);

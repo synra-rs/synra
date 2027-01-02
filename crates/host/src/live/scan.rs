@@ -104,6 +104,6 @@ impl State {
         if *notice == Some(Event::Scan) {
             *notice = Some(outcome);
         }
-        self.invalidate();
+        self.signals.status();
     }
 }
