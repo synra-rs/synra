@@ -43,7 +43,6 @@ fn mobile_audit_binds_limits_and_erasure_to_current_installation() {
     for _ in 0..14 {
         block_on(panel.refresh()).unwrap();
     }
-    panel.dismiss();
     let report = host.plugin_audit(key.clone(), 0).unwrap();
     assert!(report.limits.unwrap().memory_bytes > 0);
     assert!(!report.incomplete && report.more);
@@ -53,11 +52,25 @@ fn mobile_audit_binds_limits_and_erasure_to_current_installation() {
             row.capability == "device:list" && row.decision == AuditDecision::Allowed
         })
     );
-    let next = host.plugin_audit(key.clone(), 1).unwrap();
+    let cursor = report.next.unwrap();
+    let expected = host.plugin_audit(key.clone(), 1).unwrap();
+    // Additional events between reads must not shift the next page.
+    block_on(panel.refresh()).unwrap();
+    panel.dismiss();
+    let next = host.plugin_audit_after(cursor.clone()).unwrap();
+    assert_eq!(next.page, 1);
+    assert_eq!(next.items.len(), expected.items.len());
+    for (item, old) in next.items.iter().zip(expected.items) {
+        assert_eq!((item.at_ms, &item.capability), (old.at_ms, &old.capability));
+    }
     assert!(next.items[0].at_ms <= report.items.last().unwrap().at_ms);
     assert!(host.plugin_audit(key.clone(), u32::MAX).is_err());
     host.manage(key.clone(), ExtensionAction::Disable).unwrap();
     let current = card(&host, |p| !p.enabled).key;
+    assert!(matches!(
+        host.plugin_audit_after(cursor),
+        Err(MobileError::Stale)
+    ));
     assert!(matches!(
         host.clear_plugin_audit(key),
         Err(MobileError::Stale)
