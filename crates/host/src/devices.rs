@@ -48,12 +48,17 @@ impl Catalog {
 }
 
 pub(crate) fn stored_cards(
-    db: &SynraDb,
+    db: impl std::ops::Deref<Target = SynraDb>,
     check: impl Fn() -> Result<()>,
 ) -> Result<Vec<DeviceCard>> {
-    let mut cards = Vec::new();
-    let mut known = HashSet::new();
-    for row in db.paired_devices()? {
+    let paired = db.paired_devices()?;
+    check()?;
+    let seen = db.seen_devices()?;
+    // Release the live profile guard before parsing, deduplication and sorting.
+    drop(db);
+    let mut cards = Vec::with_capacity(paired.len());
+    let mut known = HashSet::with_capacity(paired.len());
+    for row in paired {
         check()?;
         let device_id: DeviceId = row.device_id.parse().context("配对设备 ID 无效")?;
         ensure!(known.insert(device_id), "重复的配对设备 ID");
@@ -71,7 +76,7 @@ pub(crate) fn stored_cards(
         });
     }
     check()?;
-    for row in db.seen_devices()? {
+    for row in seen {
         check()?;
         let device_id = row.device_id.parse().context("发现记录中的设备 ID 无效")?;
         if known.insert(device_id) {
@@ -92,6 +97,20 @@ pub(crate) fn stored_cards(
     sort_cards(&mut cards);
     check()?;
     Ok(cards)
+}
+
+#[test]
+fn card_projection_releases_the_database_before_sorting() -> Result<()> {
+    let mut db = SynraDb::open_in_memory()?;
+    db.migrate()?;
+    let shared = parking_lot::Mutex::new(db);
+    let unlocked = std::cell::Cell::new(false);
+    stored_cards(shared.lock(), || {
+        unlocked.set(shared.try_lock().is_some());
+        Ok(())
+    })?;
+    assert!(unlocked.get());
+    Ok(())
 }
 
 fn sort_cards(cards: &mut [DeviceCard]) {

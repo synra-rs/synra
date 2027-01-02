@@ -85,7 +85,7 @@ impl Snapshot {
     fn read(state: &State, epoch: RequestId, revision: u64) -> Self {
         // A damaged device row must not prevent startup. Expose no partial
         // relationships or actionable prompts until the entire read succeeds.
-        let read = stored_cards(&state.db.lock(), || Ok(()));
+        let read = stored_cards(state.db.lock(), || Ok(()));
         #[cfg(test)]
         if let Some(simulation) = &state.simulation {
             let hook = simulation.after_device_read.lock().take();
