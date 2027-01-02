@@ -98,6 +98,7 @@ impl State {
                 let bundle = IncomingBundle {
                     peer,
                     paired_at: row.paired_at_ms,
+                    staging: None,
                     id: plugin_id.clone(),
                     version: version.clone(),
                     digest: file.request().digest.to_string(),
@@ -227,7 +228,8 @@ impl State {
                         std::io::Error::other(error)
                     });
                 }
-                Ok(area.keep().join("plugin.synra"))
+                self.transfers.retain_package(id, area)?;
+                Ok(destination.clone())
             },
         )?;
         Ok(path)

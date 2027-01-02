@@ -59,6 +59,8 @@ impl TransferState {
 pub(super) struct IncomingBundle {
     pub peer: DeviceId,
     pub paired_at: i64,
+    // A review or a retained snapshot may outlive the bounded transfer history.
+    staging: Option<Arc<tempfile::TempDir>>,
     pub id: PluginId,
     pub version: String,
     pub digest: String,
