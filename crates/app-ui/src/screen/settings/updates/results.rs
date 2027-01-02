@@ -38,7 +38,7 @@ impl Workspace {
             };
             std::slice::from_ref(plugin)
         } else {
-            library.installed.as_slice()
+            library.installed.as_ref()
         };
         if updates.is_some_and(|u| u.cancelled) {
             body = body.child(ui.caption(lang.text(

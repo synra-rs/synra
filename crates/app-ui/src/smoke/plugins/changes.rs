@@ -30,8 +30,8 @@ pub(super) async fn interrupt(
         match change {
             Change::Disabled => {
                 let key = v.plugins.sync.as_ref().unwrap().value.key();
-                Arc::make_mut(&mut next.plugins)
-                    .installed
+                let library = Arc::make_mut(&mut next.plugins);
+                Arc::make_mut(&mut library.installed)
                     .iter_mut()
                     .find(|p| p.key == *key)
                     .unwrap()

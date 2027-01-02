@@ -222,9 +222,13 @@ fn check_projection(v: &Workspace) -> Result<()> {
     // Simulate reachability changes without interrupting the real two-host session.
     let mut snap = (**v.live.snapshot.as_ref().unwrap()).clone();
     let mut home = crate::model::home::Home::default();
-    Arc::make_mut(&mut snap.plugins)
+    let library = Arc::make_mut(&mut snap.plugins);
+    library.installed = library
         .installed
-        .retain(|p| p.active);
+        .iter()
+        .filter(|p| p.active)
+        .cloned()
+        .collect();
     snap.nearby = Arc::default();
     for device in Arc::make_mut(&mut snap.devices) {
         device.online = false;
