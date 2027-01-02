@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-宿主、插件 SDK 和打包 CLI 统一使用 crates.io 的 `0.3.1` 版本。[联调版本表](./scripts/native-revisions.ps1)记录发布版本和四个插件的源码提交。测试脚本会将对应的 CLI 安装到 `target` 下。Starter、Hotkey、Touchpad 均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板的 SDK 版本记录在生成的 Cargo.toml 中。
+宿主、插件 SDK 和打包 CLI 统一使用 crates.io 的 `0.3.2` 版本。[联调版本表](./scripts/native-revisions.ps1)记录发布版本和四个插件的源码提交。测试脚本会将对应的 CLI 安装到 `target` 下。Starter、Hotkey、Touchpad 均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板的 SDK 版本记录在生成的 Cargo.toml 中。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -103,7 +103,7 @@ Starter 的远程诊断等待回执最多 5 秒。链接、剪贴板、选区和
 
 ```powershell
 rustup target add wasm32-unknown-unknown --toolchain 1.99.1
-cargo +1.99.1 install --locked synra-plugin-cli --version '=0.3.1'
+cargo +1.99.1 install --locked synra-plugin-cli --version '=0.3.2'
 synra-plugin new @acme/native-demo --template native --dir native-demo
 Set-Location native-demo
 cargo test

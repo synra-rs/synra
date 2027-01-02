@@ -20,10 +20,10 @@ foreach ($library in $libraries) {
 # Plugin sources are separate repositories.
 $revisions = [ordered]@{
     core = $release
-    synra = '293049d7c940f8713db053cf169d3386ac957a0d'
-    starter = '313cdf0858f2b502002a8877c36338842c419cdc'
-    hotkey = '15d80492e2456c8a2b30030919848b0876dab59b'
-    touchpad = '08c62ccefd1899fcb10de8f182db9c55a50de590'
+    synra = '2f53bd00f2514904c421dfcdb060878584af390f'
+    starter = '679b9c4eafd0dce6d917945376fbf2c7a9cdfd39'
+    hotkey = 'a40b88e7d17839fcc949513f934ae3dbc4eb9bda'
+    touchpad = '535ef3a93595576c3be537adff33b2d6d71a7403'
 }
 
 foreach ($entry in $revisions.GetEnumerator()) {

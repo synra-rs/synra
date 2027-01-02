@@ -6810,9 +6810,9 @@ dependencies = [
 
 [[package]]
 name = "synra-capability"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51d937d8d53381a1c229887bfbd6517150742944dff439c1e2d35263657fd4e2"
+checksum = "dbd144eadda80b52ddf29c3381b7bc3540ba8c736c5686cc63b1e60fa07a2459"
 dependencies = [
  "compact_str",
  "serde",
@@ -6822,9 +6822,9 @@ dependencies = [
 
 [[package]]
 name = "synra-core"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7009c13df2db0297538ff56e86af5b06a2ec2fcf7403d51b85e5aeafb492479b"
+checksum = "ef98075e72d60c4e7f7b78cd8b22b9b0938c73bb8bd909a61e07d7f532135c33"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -6869,9 +6869,9 @@ dependencies = [
 
 [[package]]
 name = "synra-fetch"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "216acc4609052d462b862f5702d38e5b5c907dbb2880bd2c434b784e694e941d"
+checksum = "f9c12d7a0b1b41445f5d549321d21b5e52af9813a061ad3795870f88c7277baf"
 dependencies = [
  "parking_lot 0.12.5",
  "serde",
@@ -6924,9 +6924,9 @@ dependencies = [
 
 [[package]]
 name = "synra-ipc"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10bf56145cfff9546572d8acec21291ed468e47f87224062d55657f4cf38b31d"
+checksum = "8763eea096377843e735539182ee71c0cb91e46aa92906a6eb54fe348858d27c"
 dependencies = [
  "serde",
  "serde_json",
@@ -6952,18 +6952,18 @@ dependencies = [
 
 [[package]]
 name = "synra-net"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4635d6e8f569704b34eee9ead9f9a6d5204e481539a1598ed27a8ac796428533"
+checksum = "eab93e1564a7e597d3bb409763685bd08a9829bfcd86825cd0c57397414ab6b6"
 dependencies = [
  "synra-protocol",
 ]
 
 [[package]]
 name = "synra-observe"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4da933b5e8cb0c2b36de17ab0f152c14f28c5f5fb11f9ed20e69d1d9a8e0d546"
+checksum = "564eb512c3b26dcbc4a3ece5caa2b8d1572bfe4b3e1cb2f36b83d0523a6a2405"
 dependencies = [
  "metrics",
  "parking_lot 0.12.5",
@@ -6979,9 +6979,9 @@ dependencies = [
 
 [[package]]
 name = "synra-platform"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63859caae5187658b259bc6d4cfddce7ad76fc7eff9f90f59b5ffb1f45d62a45"
+checksum = "0e87145899d777f06ac384e1e09076b1bf1a032265d531e98f4af045f99426e8"
 dependencies = [
  "enigo",
  "parking_lot 0.12.5",
@@ -6993,9 +6993,9 @@ dependencies = [
 
 [[package]]
 name = "synra-plugin-api"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c3b1b92359be80b28ec208cd7f766da269eeb0fdc956c042ba8103b13e393a3"
+checksum = "5a7aaa6da97315343126f94b43a165059023f295d06c3cabf55e2b7d213f08ac"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -7011,9 +7011,9 @@ dependencies = [
 
 [[package]]
 name = "synra-plugin-host"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fd92447e3e881bede3d2485bb730deaec91a1284551cdf7e6d6af505fa5312f"
+checksum = "fc425a10e9095ce9a97dc982fd632e6856101ade19bcadc7d12271bbb986b7eb"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -7036,9 +7036,9 @@ dependencies = [
 
 [[package]]
 name = "synra-plugin-ui"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d76f0cc7aa374603169c26e0fa0b02a342afe9cfaac66ba2a07e340b4b69334b"
+checksum = "3b8bf6c88f20f4738ecaa1b47446e90ee9f06e11b23234922ff0aba9f9ab767e"
 dependencies = [
  "serde",
  "synra-plugin-api",
@@ -7048,9 +7048,9 @@ dependencies = [
 
 [[package]]
 name = "synra-protocol"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dddd9f490988ffa8231d8899914d0bea8e51d0635cb0dd6641bb2bc6524918f0"
+checksum = "e9058ee1c52a1b71384e3ded64f4f9ad6ee805b0408a883856f97af72c0fd20d"
 dependencies = [
  "bytes",
  "compact_str",
@@ -7064,9 +7064,9 @@ dependencies = [
 
 [[package]]
 name = "synra-registry"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0bf667d02197fc36f5bc78a7ad831dde80af38f387232fb135e22f1980317166"
+checksum = "b03cdc3d13226efef69ac8626add12ed80da44dad33962acea3c5d45b2844232"
 dependencies = [
  "flate2",
  "serde",
@@ -7079,9 +7079,9 @@ dependencies = [
 
 [[package]]
 name = "synra-store"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "479df4d3732ffaf28d0717d60b0ebb6043f4a4150fe8db5eea80efb65d945e71"
+checksum = "fdffd11212fb3f18f60c98305e8fd6dba4c71448ba34893cfea0bee06d70e5a0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -7094,9 +7094,9 @@ dependencies = [
 
 [[package]]
 name = "synra-testkit"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4046e62646fd1ace23b6c053607f1d4d1921f236fbeff0c0cd409be70bbe71be"
+checksum = "9fa0fc44c64a1154d98f6cb741f5269510886a0d9358130212478fbe7e3e3deb"
 dependencies = [
  "bytes",
  "parking_lot 0.12.5",
@@ -7114,9 +7114,9 @@ dependencies = [
 
 [[package]]
 name = "synra-testkit-alloc"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ab42b4c1abb4bcae2cd6fbcc71a23662e8b3aeb02495763e34681f744e3931c"
+checksum = "976cb61dff639c05ae394f75e198d96bdd99045bb67255d86197910b3b0835e0"
 
 [[package]]
 name = "synra-ui"
@@ -7128,9 +7128,9 @@ dependencies = [
 
 [[package]]
 name = "synra-wit-codegen"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "71e75cbb2d38471e3aae98401d96190e32747c5c55f247215451469e17161111"
+checksum = "6ee4d7a02e652c5b3ad0eeda9509d2efcb8c98cbd054157a7659ffb3abc3ce33"
 dependencies = [
  "thiserror 2.0.32",
 ]

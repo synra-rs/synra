@@ -12,25 +12,25 @@ uniffi = { version = "=0.33.0", default-features = false }
 anyhow = "1"
 gpui = { version = "=0.3.0", default-features = false }
 gpui_platform = "=0.3.0"
-synra-registry = "=0.3.1"
-synra-fetch = "=0.3.1"
-synra-platform = "=0.3.1"
-synra-core = "=0.3.1"
-synra-capability = "=0.3.1"
-synra-plugin-api = "=0.3.1"
-synra-plugin-host = { version = "=0.3.1", features = ["wasm-runtime"] }
-synra-testkit = { version = "=0.3.1", features = ["wasm-fixtures"] }
+synra-registry = "=0.3.2"
+synra-fetch = "=0.3.2"
+synra-platform = "=0.3.2"
+synra-core = "=0.3.2"
+synra-capability = "=0.3.2"
+synra-plugin-api = "=0.3.2"
+synra-plugin-host = { version = "=0.3.2", features = ["wasm-runtime"] }
+synra-testkit = { version = "=0.3.2", features = ["wasm-fixtures"] }
 serde_json = "1"
 parking_lot = "0.12"
 async-channel = "2"
-synra-ipc = "=0.3.1"
-synra-observe = "=0.3.1"
-synra-store = "=0.3.1"
-synra-protocol = "=0.3.1"
+synra-ipc = "=0.3.2"
+synra-observe = "=0.3.2"
+synra-store = "=0.3.2"
+synra-protocol = "=0.3.2"
 synra-host = { path = "crates/host" }
 synra-ui = { path = "crates/ui" }
 synra-app-ui = { path = "crates/app-ui" }
-synra-plugin-ui = "=0.3.1"
+synra-plugin-ui = "=0.3.2"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

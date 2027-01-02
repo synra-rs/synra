@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 serde_json = "1"
-synra-plugin-sdk = "=0.3.1"
+synra-plugin-sdk = "=0.3.2"
 
 [profile.release]
 opt-level = "s"

@@ -194,9 +194,9 @@ dependencies = [
 
 [[package]]
 name = "synra-plugin-sdk"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "25182fd87cc082f0b999b0d19a0d60e2002b09fd335eb8d9bf2d5f5a27ed8108"
+checksum = "2e0786913a8c673bb3a9357a97abaea7ebb7dab32d54e044bb7cd9f12b580900"
 dependencies = [
  "wit-bindgen",
 ]
