@@ -154,7 +154,7 @@ impl Host {
             #[cfg(feature = "registry")]
             checking: Mutex::new(()),
             #[cfg(feature = "registry")]
-            scheduled: Mutex::new(()),
+            scheduled: Mutex::default(),
             reviewing: Mutex::new(()),
             hub,
             appearance,

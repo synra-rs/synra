@@ -20,7 +20,7 @@ impl Host {
     /// Call from a background executor once the first catalog is ready, then
     /// every UPDATE_INTERVAL. A second window cannot start a concurrent pass.
     pub fn poll_plugin_updates(&self) -> Result<()> {
-        let Some(_pass) = self.scheduled.try_lock() else {
+        let Some(mut schedule) = self.scheduled.try_lock() else {
             return Ok(());
         };
         let state = self.registry_state()?;
@@ -37,7 +37,7 @@ impl Host {
         {
             return Ok(());
         }
-        let due = plugin_updates::due_plugins(&state.db.lock(), now_ms())?;
+        let due = schedule.due(&state.db.lock(), now_ms())?;
         let journal = state.journal.clone();
         drop(state);
         for id in due {
@@ -72,10 +72,14 @@ impl Host {
                 &current.sources,
                 super::check::Origin::Scheduled(current.revision),
             ) {
-                Ok(Some(offer)) => offer,
-                Ok(None) => continue,
+                Ok(result) => {
+                    schedule.succeeded(&id);
+                    let Some(offer) = result else { continue };
+                    offer
+                }
                 Err(_) => {
                     if !self.interrupted(current.revision) {
+                        schedule.failed(&id, now_ms());
                         journal.record(super::super::Event::PluginFailed);
                     }
                     continue;

@@ -78,7 +78,7 @@ pub struct Host {
     #[cfg(feature = "registry")]
     checking: Mutex<()>,
     #[cfg(feature = "registry")]
-    scheduled: Mutex<()>,
+    scheduled: Mutex<synra_core::plugin_updates::MetadataBackoff>,
     hub: Arc<Mutex<Hub>>,
 }
 
