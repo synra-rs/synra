@@ -60,7 +60,7 @@ impl Job {
         }
         // Validate the bound endpoint throughout hashing, approval and transmission.
         // A changed address requires a new choice. Never redial on the user's behalf.
-        let last = Cell::new(Instant::now());
+        let validation = crate::live::progress::Interval::after_first();
         let stopped = Cell::new(None);
         let cancelled = || {
             if stopped.get().is_some() {
@@ -68,8 +68,7 @@ impl Job {
             }
             if self.cancel.load(Ordering::Acquire) || state.stop.is_cancelled() {
                 stopped.set(Some(Cancelled));
-            } else if last.get().elapsed() >= Duration::from_millis(100) {
-                last.set(Instant::now());
+            } else if validation.ready() {
                 stopped.set(check().err());
             }
             stopped.get().is_some()
@@ -109,13 +108,11 @@ impl Job {
         options.idle_timeout = Duration::from_secs(120);
         self.progress.lock().start();
         state.views.transfer(&binding.key);
-        let mut next_progress = Instant::now() + Duration::from_millis(100);
+        let progress = crate::live::progress::Interval::after_first();
         send_prepared(&mut link, &mut sender, options, cancelled, |confirmed| {
             self.progress.lock().acknowledge(confirmed);
-            let now = Instant::now();
-            if now >= next_progress {
+            if progress.ready() {
                 state.views.transfer(&binding.key);
-                next_progress = now + Duration::from_millis(100);
             }
         })
         .map_err(|error| match error {

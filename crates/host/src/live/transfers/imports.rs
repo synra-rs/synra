@@ -231,21 +231,20 @@ impl Import {
         let mut out = File::create_new(&staged.path)?;
         let mut buffer = vec![0; 128 * 1024];
         let mut left = choice.size;
-        let mut next = Instant::now();
+        let progress = crate::live::progress::Interval::default();
         while left > 0 {
             ensure!(!host.stop.is_cancelled() && self.progress.lock().phase == "transferring");
             let count = choice.file.read(&mut buffer)?;
             ensure!(count > 0 && count as u64 <= left);
             out.write_all(&buffer[..count])?;
             left -= count as u64;
-            if Instant::now() >= next {
+            if progress.ready() {
                 ensure!(
                     host.attachment_owner(&self.owner.id, GRANT)
                         .is_ok_and(|(k, _)| k == self.owner)
                 );
                 self.progress.lock().bytes = choice.size - left;
                 host.views.transfer(&self.owner);
-                next = Instant::now() + Duration::from_millis(100);
             }
         }
         out.sync_all()?;

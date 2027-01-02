@@ -12,7 +12,7 @@ use synra_store::sqlite::now_ms;
 use super::{IncomingBundle, State, Transfer, TransferState};
 
 const OFFER_TIMEOUT: Duration = Duration::from_secs(120);
-const REPORT_INTERVAL: Duration = Duration::from_millis(100);
+use crate::live::progress::Interval;
 
 /// Preserve Unicode in the prompt. Refuse path components, invisible control
 /// characters and directional overrides before presenting a suggested name.
@@ -168,12 +168,12 @@ impl State {
         };
         let destination = staged.path.clone();
         let owner = staged.owner.clone();
-        let mut last = None;
+        let progress = Interval::default();
         let path = file.receive(
             &destination,
             now_ms,
             |received| {
-                if last.is_none_or(|at: Instant| at.elapsed() >= REPORT_INTERVAL) {
+                if progress.ready() {
                     self.transfers.progress(id, received);
                     if let Some(request) = pull
                         && request.check(self).is_err()
@@ -181,7 +181,6 @@ impl State {
                         request.stop.cancel();
                     }
                     self.views.transfer(&owner);
-                    last = Some(Instant::now());
                 }
             },
             |_| {
@@ -215,10 +214,15 @@ impl State {
             }
         };
         let destination = area.path().join("plugin.synra");
+        let progress = Interval::default();
         let path = file.receive(
             &destination,
             now_ms,
-            |bytes| self.transfers.progress(id, bytes),
+            |bytes| {
+                if progress.ready() {
+                    self.transfers.progress(id, bytes);
+                }
+            },
             |waiting| {
                 if let Err(error) = self.install_incoming(id, &destination, waiting) {
                     self.transfers.installation_error(id);

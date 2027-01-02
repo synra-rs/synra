@@ -14,6 +14,7 @@ mod outbox;
 pub(crate) mod plugins;
 mod pointer;
 mod profile;
+mod progress;
 mod projection;
 mod recovery;
 mod revocations;

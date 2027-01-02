@@ -1,8 +1,5 @@
 //! All network and archive work stays off the plugin worker and the GPUI thread.
-use std::{
-    cell::Cell,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
 use synra_core::{
@@ -104,7 +101,7 @@ impl PluginSyncPlan {
         let mut options = SendOptions::new(TraceId::new(), now_ms(), self.expires);
         options.idle_timeout = Duration::from_secs(120);
         options.interactive_review = true;
-        let last = Cell::new(Instant::now());
+        let validation = crate::live::progress::Interval::after_first();
         send_prepared(
             &mut prepared.link,
             &mut prepared.sender,
@@ -113,10 +110,9 @@ impl PluginSyncPlan {
                 if state.stop.is_cancelled() {
                     return true;
                 }
-                if last.get().elapsed() < Duration::from_millis(100) {
+                if !validation.ready() {
                     return false;
                 }
-                last.set(Instant::now());
                 self.validate(state).is_err()
             },
             |_| {},
