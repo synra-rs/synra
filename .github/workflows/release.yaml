@@ -1,0 +1,187 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.tag.outputs.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install --no-self-update
+      - name: Validate the private workspace and release tag
+        id: tag
+        run: |
+          cargo install harbor --locked --version '=0.1.4'
+          cargo harbor plan
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${GITHUB_REF_NAME#v}"
+          cargo metadata --locked --no-deps --format-version 1 |
+            jq -e --arg v "$version" '.packages | length > 0 and all(.[]; .version == $v and .publish == [])'
+          echo "number=$version" >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Windows x64 installer
+    needs: [checks, version]
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise native windows and package handoff
+        run: |
+          rustup toolchain install --no-self-update
+          if ($LASTEXITCODE) { throw 'Rust toolchain' }
+          cargo fetch --locked --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { throw 'Fetch desktop sources' }
+          cargo build --frozen -p synra-desktop --features smoke
+          if ($LASTEXITCODE) { throw 'Smoke build' }
+          ./scripts/lifecycle.ps1 -AllowMissingTray
+          if ($LASTEXITCODE) { throw 'Window lifecycle' }
+          $env:SYNRA_SMOKE_DIR = Join-Path (Get-Location) 'target/render-list'
+          ./target/debug/synra-desktop.exe --demo 10000
+          if ($LASTEXITCODE) { throw 'Device list viewport' }
+      - name: Build and test the isolated installer
+        run: |
+          cargo clean --profile dev
+          if ($LASTEXITCODE) { throw 'Free debug artifacts' }
+          $programs = ${env:ProgramFiles(x86)}
+          $vs = & "$programs/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dump = Get-ChildItem "$vs/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          $fxc = Get-ChildItem "$programs/Windows Kits/10/bin/*/x64/fxc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$dump -or !$fxc) { throw 'MSVC or Windows SDK missing' }
+          $env:Path = "$($fxc.DirectoryName);$env:Path"
+          $nsis = "$programs/NSIS/makensis.exe"
+          if (!(Test-Path -LiteralPath $nsis)) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE) { throw 'NSIS' }
+          }
+          ./scripts/windows-package.ps1 -MakeNSIS $nsis -Dumpbin $dump.FullName -TestInstall
+          ./scripts/windows-notices.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          if-no-files-found: error
+          path: |
+            target/windows/*-setup.exe
+            target/windows/Synra-*.json
+
+  macos:
+    name: macOS ${{ matrix.arch }} application
+    needs: [checks, version]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install --no-self-update
+      - run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      - run: bash scripts/macos-package.sh "${{ matrix.arch }}" "${{ needs.version.outputs.number }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: target/macos/*.zip
+          if-no-files-found: error
+
+  android:
+    name: Android signed APK
+    needs: [checks, version]
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android and Rust targets
+        run: |
+          & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358"
+          if ($LASTEXITCODE) { throw 'Android SDK' }
+          rustup toolchain install 1.100.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          if ($LASTEXITCODE) { throw 'Android targets' }
+          rustup toolchain install --no-self-update
+      - name: Build and inspect the two native ABIs
+        run: ./scripts/android.ps1 -Release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare ix in a separate directory
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/ix"
+          cd "$RUNNER_TEMP/ix"
+          echo '{"name":"synra-release","private":true,"dependencies":{"initx":"0.4.5","@initx-plugin/env":"0.4.4"}}' > package.json
+          npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+          echo 'export default { schema: 1, storage: { type: "github", repo: "imba97/env", branch: "main", path: "stores" } }' > initx-env.config.ts
+      - name: Load synra-android-release from the private vault
+        shell: bash
+        env:
+          INITX_ENV_TOKEN: ${{ secrets.INITX_ENV_TOKEN }}
+        run: |
+          : "${INITX_ENV_TOKEN:?Missing INITX_ENV_TOKEN}"
+          cd "$RUNNER_TEMP/ix"
+          ./node_modules/.bin/ix -y env setup synra-android-release --config initx-env.config.ts
+      - name: Sign and verify the app certificate
+        run: |
+          ./scripts/android-sign.ps1 -Unsigned android/app/build/outputs/apk/release/app-release-unsigned.apk `
+            -Output "target/Synra-${{ needs.version.outputs.number }}-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: target/Synra-*-android.apk
+          if-no-files-found: error
+
+  publish:
+    name: Publish verified downloads
+    needs: [windows, macos, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: downloads
+      - name: Verify all four downloads and publish the release
+        working-directory: downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prefix="Synra-${GITHUB_REF_NAME#v}"
+          for suffix in windows-x64-setup.exe macos-arm64.zip macos-x86_64.zip android.apk; do
+            test -s "$prefix-$suffix"
+          done
+          sha256sum Synra-* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes Synra-* SHA256SUMS

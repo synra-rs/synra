@@ -1,10 +1,14 @@
 # Run only the native plugin window checks. Build the guest separately with
-# ./scripts/roundtrip.ps1 -GuestOnly before invoking this script.
+# ./scripts/roundtrip.ps1 -GuestOnly and prepare the Synra file review fixture.
 $ErrorActionPreference = 'Stop'
 $previous = $env:SYNRA_ROUNDTRIP_WASM
+$previousPackage = $env:SYNRA_PLUGIN_PACKAGE
 $iterations = $env:ITERATIONS
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
+    if (!$env:SYNRA_PLUGIN_PACKAGE) {
+        $env:SYNRA_PLUGIN_PACKAGE = (Resolve-Path -LiteralPath '../synra-plugin-synra/dist/synra.synra').Path
+    }
     $env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path -LiteralPath 'fixtures/roundtrip/dist/plugin.wasm').Path
     # The lifetime test already exercises fifty windows and a real plugin worker.
     $env:ITERATIONS = '1'
@@ -34,6 +38,8 @@ try {
     # A filter matching zero tests also exits successfully. Require evidence
     # of each critical scenario, including the detector's negative control.
     foreach ($case in @(
+        'desktop_file_click_reviews_a_new_plugin'
+        'embedded_file_click_reviews_a_replacement'
         'a_new_peer_cannot_add_an_undeclared_control_to_a_live_page'
         'a_controller_switched_after_start_uses_its_current_role'
         'two_real_guests_reply_with_a_correlated_business_result'
@@ -63,5 +69,6 @@ try {
 } finally {
     Pop-Location
     $env:SYNRA_ROUNDTRIP_WASM = $previous
+    $env:SYNRA_PLUGIN_PACKAGE = $previousPackage
     $env:ITERATIONS = $iterations
 }

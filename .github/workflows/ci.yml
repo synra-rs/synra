@@ -1,0 +1,188 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  desktop:
+    runs-on: windows-2025
+    name: Windows x64
+    timeout-minutes: 100
+    defaults:
+      run:
+        working-directory: synra
+        shell: pwsh
+    steps:
+      - name: Check out synra
+        uses: actions/checkout@v4
+        with:
+          path: synra
+          persist-credentials: false
+      - name: Read pinned native revisions
+        id: revisions
+        run: ./scripts/native-revisions.ps1 -GitHubOutput
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: synra -> target
+          cache-directories: synra/target/cli-${{ steps.revisions.outputs.core }}/bin
+      - name: Prepare Rust and local build cache
+        run: |
+          rustup toolchain install --no-self-update
+          if ($LASTEXITCODE) { throw 'Rust toolchain' }
+          cargo fetch --locked --target x86_64-pc-windows-msvc
+      - name: Check host isolation rules
+        run: ./scripts/host-boundary-check.ps1
+      - name: Check source line limit
+        run: ./scripts/source-lines.ps1
+      - name: Check desktop and host
+        run: |
+          cargo fmt -p synra-desktop -p synra-host -p synra-ui -p synra-app-ui --check
+          if ($LASTEXITCODE) { throw 'Formatting' }
+          cargo test --frozen -p synra-desktop -p synra-host -p synra-ui -p synra-app-ui --all-features -- --test-threads=1
+          if ($LASTEXITCODE) { throw 'Tests' }
+          cargo clippy --frozen -p synra-desktop -p synra-host -p synra-ui -p synra-app-ui --all-targets --all-features -- -D warnings
+      - name: Verify desktop package inventory rules
+        run: |
+          ./scripts/windows-inventory-check.ps1
+          ./scripts/windows-notices-check.ps1
+      - name: Check GPUI focus, snapshots, editor lifetimes and leak detection
+        env:
+          ITERATIONS: '20'
+        run: |
+          $output = cargo test --frozen -p synra-app-ui --features smoke,gpui/leak-detection -- gpui_regression renderer::editors live::updates::tests --include-ignored --test-threads=1
+          $code = $LASTEXITCODE
+          $output | Tee-Object -FilePath target/gpui-tests.log
+          if ($code -or !($output -match 'closing_a_window_releases_the_query_and_its_field .* ok$') -or
+              !($output -match 'focus_and_selection_follow_the_device_and_its_confirmation .* ok$') -or
+              !($output -match 'device_read_failure_returns_modal_focus_without_reviving_a_decision .* ok$') -or
+              !($output -match 'continuous_refills_yield_to_input_and_wake_the_tail .* ok$') -or
+              !($output -match 'rotating_ids_and_closing_fifty_windows_releases_all_fields .* ok$') -or
+              !($output -match 'retained_handle_must_be_reported .* ok$')) {
+            throw 'GPUI focus, snapshot, editor or leak detector checks failed'
+          }
+      - name: Check out synra-plugin-synra
+        uses: actions/checkout@v4
+        with:
+          repository: synra-rs/synra-plugin-synra
+          ref: ${{ steps.revisions.outputs.synra }}
+          path: synra-plugin-synra
+          persist-credentials: false
+      - name: Verify plugin windows against the SDK guest
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown --no-self-update
+          if ($LASTEXITCODE) { throw 'SDK guest toolchain' }
+          ./scripts/roundtrip.ps1 -GuestOnly
+          ./scripts/native-plugin.ps1 -Name synra -Plugin ../synra-plugin-synra -PackageOnly
+          ./scripts/windows-plugin-tests.ps1
+
+  android:
+    name: Android arm64 and x86_64
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: synra
+        shell: pwsh
+    steps:
+      - name: Check out synra
+        uses: actions/checkout@v4
+        with:
+          path: synra
+          persist-credentials: false
+      - name: Read pinned native revisions
+        id: revisions
+        run: ./scripts/native-revisions.ps1 -GitHubOutput
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: synra -> target
+          cache-directories: synra/target/cli-${{ steps.revisions.outputs.core }}/bin
+      - name: Check out synra-plugin-starter
+        uses: actions/checkout@v4
+        with:
+          repository: synra-rs/synra-plugin-starter
+          ref: ${{ steps.revisions.outputs.starter }}
+          path: synra-plugin-starter
+          persist-credentials: false
+      - name: Check out synra-plugin-hotkey
+        uses: actions/checkout@v4
+        with:
+          repository: synra-rs/synra-plugin-hotkey
+          ref: ${{ steps.revisions.outputs.hotkey }}
+          path: synra-plugin-hotkey
+          persist-credentials: false
+      - name: Check out synra-plugin-touchpad
+        uses: actions/checkout@v4
+        with:
+          repository: synra-rs/synra-plugin-touchpad
+          ref: ${{ steps.revisions.outputs.touchpad }}
+          path: synra-plugin-touchpad
+          persist-credentials: false
+      - name: Check out synra-plugin-synra
+        uses: actions/checkout@v4
+        with:
+          repository: synra-rs/synra-plugin-synra
+          ref: ${{ steps.revisions.outputs.synra }}
+          path: synra-plugin-synra
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android and Rust targets
+        run: |
+          & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358"
+          if ($LASTEXITCODE) { throw 'Android SDK' }
+          rustup toolchain install 1.100.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          if ($LASTEXITCODE) { throw 'Android targets' }
+          rustup toolchain install --no-self-update
+      - name: Check host isolation rules
+        run: ./scripts/host-boundary-check.ps1
+      - name: Check source line limit
+        run: ./scripts/source-lines.ps1
+      - name: Check lifecycle and pairing
+        run: |
+          cargo fmt -p synra-host -p synra-mobile -p synra-bindings -p synra-app-ui -p synra-ui -p synra-android --check
+          if ($LASTEXITCODE) { throw 'format' }
+          cargo test --locked -p synra-mobile -- --test-threads=1
+      - name: Test plugin permissions, transfers and device input
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --target wasm32-unknown-unknown --no-self-update
+          if ($LASTEXITCODE) { throw 'Wasm target' }
+          rustup component add --toolchain 1.99.1 clippy rustfmt
+          if ($LASTEXITCODE) { throw 'Wasm toolchain' }
+          ./scripts/android-plugins.ps1 -WithHostTests
+      - name: Compile both ABIs and generate bindings
+        run: .\scripts\android.ps1 -NativeOnly
+      - name: Android unit tests and lint
+        working-directory: synra/android
+        run: .\gradlew.bat :app:testDebugUnitTest :app:lintDebug
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install --no-self-update
+      - run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --locked -p synra-desktop

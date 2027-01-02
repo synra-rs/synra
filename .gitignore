@@ -9,3 +9,8 @@
 /android/local.properties
 /android/**/build/
 /android/.idea/
+.env
+.env.*
+*.p12
+*.jks
+*.keystore

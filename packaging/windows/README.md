@@ -72,7 +72,7 @@ cargo fetch --locked --target x86_64-pc-windows-msvc
 
 ## 持续集成
 
-[Native Windows 工作流](../../.github/workflows/windows.yml)在相关 PR 中运行桌面、宿主和 UI 的格式检查、默认测试与 Clippy。手动触发时还会验证真实窗口的生命周期、插件包交接、Release 依赖与隔离安装。构建使用与 Android 工作流相同的 Core 修订。测试在临时运行器内进行，未上传安装包，也未配置发布任务。
+[CI](../../.github/workflows/ci.yml) 在 main、PR 和版本标签上检查桌面、宿主、UI 与插件窗口。[标签发布](../../.github/workflows/release.yaml) 还会验证窗口生命周期、Release 依赖与隔离安装，并把安装程序、依赖清单及声明文件一同上传。详见[发版步骤](../README.md)。
 
 运行器没有可用托盘时允许明确跳过真实托盘检查。依赖独立插件构建的测试仍由各插件联调脚本覆盖，不能用普通 PR 测试代替。
 
