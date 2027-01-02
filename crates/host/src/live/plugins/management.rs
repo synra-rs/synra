@@ -47,7 +47,10 @@ impl Manager {
                 self.enable(state, &id)
             }
             Install(token) => self.resolve(state, token, true),
-            Refresh => Ok(()),
+            Refresh => {
+                self.refresh_sources();
+                Ok(())
+            }
             AuditRetention { baseline, days } => self.change_retention(baseline, days),
             Favorite(key, selected) => self.favorite(state, key, selected),
             MoveFavorite { key, earlier } => self.move_favorite(state, key, earlier),

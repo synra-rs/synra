@@ -1,4 +1,6 @@
-use std::path::{Path, PathBuf};
+mod source;
+
+use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use synra_plugin_api::Manifest;
@@ -129,19 +131,6 @@ pub struct PackageReview {
     pub missing_view_component: Option<&'static str>,
 }
 
-fn source(path: &Path) -> Option<String> {
-    let note = synra_core::install::read_document(path.join("source.json")).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&note).ok()?;
-    if let Some(url) = value.get("registry").and_then(|v| v.as_str()) {
-        return Some(if value.get("kind")?.as_str()? == "static" {
-            format!("static:{url}")
-        } else {
-            url.to_owned()
-        });
-    }
-    value.get("path")?.as_str().map(str::to_owned)
-}
-
 fn parse_manifest(id: &PluginId, version: &str, text: String) -> Result<(Manifest, String)> {
     let manifest = Manifest::from_json(&text)?;
     anyhow::ensure!(
@@ -161,6 +150,7 @@ struct Cached {
     manifest: Manifest,
     text: String,
     digest: String,
+    source: source::DisplaySource,
 }
 
 impl Cached {
@@ -177,6 +167,7 @@ impl Cached {
             manifest,
             text,
             digest,
+            source: Default::default(),
         })
     }
 }
@@ -215,7 +206,7 @@ impl Manager {
                 title: row.plugin_id,
                 description: None,
                 version: String::new(),
-                source: source(&directory),
+                source: None,
                 directory,
                 signer: None,
                 publisher: String::new(),
@@ -239,7 +230,8 @@ impl Manager {
                 .context("找不到安装清单")
                 .and_then(|text| Cached::read(previous.remove(&id), &id, &card.version, text));
             match parsed {
-                Ok(cached) => {
+                Ok(mut cached) => {
+                    card.source = cached.source.get(&card.directory, entry.revision);
                     let manifest = &cached.manifest;
                     card.capabilities = requested(manifest);
                     let view = manifest.runtime.view.as_ref();
@@ -262,7 +254,10 @@ impl Manager {
                     card.publisher = manifest.publisher.id.clone();
                     next.insert(id, cached);
                 }
-                Err(error) => card.failure = Some(error.to_string()),
+                Err(error) => {
+                    card.source = source::source(&card.directory);
+                    card.failure = Some(error.to_string());
+                }
             }
             installed.push(card);
         }
