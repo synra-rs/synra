@@ -18,7 +18,10 @@ impl Workspace {
             Page::Home => self.home_focus.focus(window, cx),
             Page::Settings => self.settings_focus.focus(window, cx),
             Page::Plugins => self.plugin_focus.focus(window, cx),
-            Page::Devices if self.layout.compact => self.list_focus.focus(window, cx),
+            // Empty results replace the list with a non-focusable message.
+            Page::Devices if self.layout.compact && !self.devices.is_empty() => {
+                self.list_focus.focus(window, cx)
+            }
             Page::Devices => self.field.focus_handle(cx).focus(window, cx),
             Page::Preview => self.preview_focus.focus(window, cx),
         }

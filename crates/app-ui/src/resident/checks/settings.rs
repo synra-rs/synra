@@ -1,6 +1,7 @@
 //! Use an isolated, writable profile and the same field and shortcuts as the user.
 use super::*;
 use crate::workspace::Page;
+use anyhow::Context as _;
 use gpui::EntityInputHandler;
 use std::sync::Arc;
 
@@ -51,14 +52,19 @@ pub(super) fn advanced(main: Main, id: &str, cx: &mut AsyncApp) -> Result<()> {
 
 fn type_name(main: Main, value: &str, cx: &mut AsyncApp) -> Result<()> {
     main.update(cx, |v, window, cx| {
+        ensure!(v.page == Page::Settings, "name edit on {:?}", v.page);
         v.edit_name(window, cx);
-        let editor = v.settings.editor.as_ref().unwrap();
+        let editor = v
+            .settings
+            .editor
+            .as_ref()
+            .context("name editor did not open")?;
         editor.field.update(cx, |field, cx| {
             field.replace_text_in_range(None, value, window, cx);
             assert_eq!(field.draft(), Some(value));
         });
-    })?;
-    Ok(())
+        Ok(())
+    })?
 }
 
 pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp) -> Result<()> {
@@ -95,6 +101,15 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
     })?;
     super::theme::exercise(main, cx).await?;
     language::draft(main, cx).await?;
+    // An empty compact device page must still receive the next shortcut
+    // after the user discards an edit to follow a pending destination.
+    main.update(cx, |_, w, _| {
+        w.resize(gpui::size(gpui::px(740.), gpui::px(580.)))
+    })?;
+    until(cx, "compact test viewport", |cx| {
+        main.read_with(cx, |v, _| v.layout.compact)
+    })
+    .await?;
     key(main, "ctrl-f", cx)?;
     ensure!(main.read_with(cx, |v, _| v.page == Page::Settings
         && v.settings.destination.as_ref().map(|d| d.page()) == Some(Page::Devices))?);
@@ -122,6 +137,11 @@ pub(super) async fn exercise(main: Main, slot: &Arc<HostSlot>, cx: &mut AsyncApp
     })?);
     main.update(cx, |v, window, cx| v.discard_setting(window, cx))?;
     ensure!(main.read_with(cx, |v, _| v.page == Page::Devices)?);
+    main.update(cx, |v, window, cx| {
+        use gpui::Focusable;
+        ensure!(v.devices.is_empty() && v.field.focus_handle(cx).is_focused(window));
+        Ok::<_, anyhow::Error>(())
+    })??;
 
     key(main, "ctrl-4", cx)?;
     type_name(main, "  工作室 · 本机  ", cx)?;
