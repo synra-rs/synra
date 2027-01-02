@@ -1,7 +1,7 @@
 //! Dispatch a trusted local request to a declared action in one running plugin.
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
-use synra_plugin_api::payload::{self, PayloadSchema};
+use synra_plugin_api::payload;
 use synra_plugin_host::{CallBudget, CallOutcome, Work};
 use synra_protocol::{PluginId, TraceId};
 use synra_store::sqlite::now_ms;
@@ -29,14 +29,9 @@ impl Manager {
             .active_plugin(id.as_str())?
             .context("插件没有安装版本")?;
         let cached = self.manifest(&id, &version.version)?;
-        let action = cached
-            .manifest
-            .actions
-            .iter()
-            .find(|a| a.name == name)
-            .context("插件未声明此动作")?;
+        let action = cached.action(name)?;
         if let Some(schema) = &action.args {
-            PayloadSchema::compile(schema)?.validate(args)?;
+            schema.validate(args)?;
         }
         let work = Work::InvokeAction {
             name: name.to_owned(),
@@ -55,7 +50,7 @@ impl Manager {
         };
         payload::check_budget(&value)?;
         if let Some(schema) = &action.returns {
-            PayloadSchema::compile(schema)?.validate(&value)?;
+            schema.validate(&value)?;
         }
         Ok(value)
     }
