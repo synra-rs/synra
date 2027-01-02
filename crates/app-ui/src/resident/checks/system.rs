@@ -2,7 +2,7 @@
 //! use the OS manager and release only keys acquired by this test.
 use super::*;
 use crate::resident::login::{Report, Status};
-use settings::{activate, key};
+use settings::{button, key};
 
 async fn status(main: Main, expected: Status, cx: &mut AsyncApp) -> Result<()> {
     until(cx, "sign-in status", |cx| {
@@ -19,16 +19,16 @@ async fn status(main: Main, expected: Status, cx: &mut AsyncApp) -> Result<()> {
 }
 
 pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
-    activate(main, 1, cx)?;
+    button(main, "open-system", cx)?;
     status(main, Status::Absent, cx).await?;
-    activate(main, 2, cx)?;
+    button(main, "login-change", cx)?;
     status(main, Status::Registered, cx).await?;
     language::capture(main, "system-en.png", cx)?;
     key(main, "escape", cx)?;
     ensure!(!main.read_with(cx, |v, _| v.settings.system)?);
-    activate(main, 1, cx)?;
+    button(main, "open-system", cx)?;
     status(main, Status::Registered, cx).await?;
-    activate(main, 2, cx)?;
+    button(main, "login-change", cx)?;
     status(main, Status::Absent, cx).await?;
     key(main, "escape", cx)?;
     ensure!(!main.read_with(cx, |v, _| v.settings.system)?);

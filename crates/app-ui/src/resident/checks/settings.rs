@@ -20,6 +20,35 @@ pub(super) fn activate(main: Main, tabs: usize, cx: &mut AsyncApp) -> Result<()>
     key(main, "enter", cx)
 }
 
+/// Traverse from the navigation tab without activating intervening controls.
+pub(super) fn button(main: Main, id: &str, cx: &mut AsyncApp) -> Result<()> {
+    main.update(cx, |v, w, cx| v.focus_page(w, cx))?;
+    let mut visited = Vec::new();
+    for _ in 0..32 {
+        key(main, "tab", cx)?;
+        let focused = AnyWindowHandle::from(main).update(cx, |_, w, cx| {
+            w.draw(cx).clear(cx);
+            w.context_stack()
+                .iter()
+                .rev()
+                .find_map(|ctx| ctx.get("synra_button").cloned())
+        })?;
+        if focused.as_deref() == Some(id) {
+            return key(main, "enter", cx);
+        }
+        visited.push(focused);
+    }
+    bail!("button {id} not reachable by Tab, visited {visited:?}")
+}
+
+pub(super) fn advanced(main: Main, id: &str, cx: &mut AsyncApp) -> Result<()> {
+    if !main.read_with(cx, |v, _| v.settings.advanced)? {
+        button(main, "advanced", cx)?;
+        ensure!(main.read_with(cx, |v, _| v.settings.advanced)?);
+    }
+    button(main, id, cx)
+}
+
 fn type_name(main: Main, value: &str, cx: &mut AsyncApp) -> Result<()> {
     main.update(cx, |v, window, cx| {
         v.edit_name(window, cx);

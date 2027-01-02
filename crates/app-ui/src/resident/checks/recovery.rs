@@ -35,8 +35,7 @@ pub(super) async fn exercise(main: Main, safe: bool, cx: &mut AsyncApp) -> Resul
         key(main, "tab", cx)?;
         ensure!(main.update(cx, |v, w, _| v.settings_focus.is_focused(w))?);
     }
-    key(main, "tab", cx)?;
-    key(main, "enter", cx)?;
+    settings::button(main, "acknowledge-exit", cx)?;
     until(cx, "acknowledge previous exit", |cx| {
         main.read_with(cx, |v, _| {
             v.live.recovery == after && v.live.recovery.plugins_paused() == safe

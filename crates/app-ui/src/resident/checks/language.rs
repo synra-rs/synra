@@ -33,12 +33,7 @@ pub(super) fn capture(main: Main, name: &str, cx: &mut AsyncApp) -> Result<()> {
 
 pub(super) async fn keyboard(main: Main, cx: &mut AsyncApp) -> Result<()> {
     applied(main, Locale::System, cx).await?;
-    main.update(cx, |v, w, cx| v.focus_page(w, cx))?;
-    // Walk past the three section buttons, then the theme and language choices.
-    for _ in 0..9 {
-        key(main, "tab", cx)?;
-    }
-    key(main, "enter", cx)?;
+    settings::button(main, "language-Fixed(English)", cx)?;
     applied(main, Locale::Fixed(Language::English), cx).await?;
     let original = main.update(cx, |_, w, _| {
         let size = w.viewport_size();
@@ -62,7 +57,7 @@ pub(super) async fn keyboard(main: Main, cx: &mut AsyncApp) -> Result<()> {
         v.choose_locale(Locale::Fixed(Language::Chinese), cx)
     })?;
     applied(main, Locale::Fixed(Language::Chinese), cx).await?;
-    settings::activate(main, 2, cx)?;
+    settings::advanced(main, "open-publishers", cx)?;
     capture(main, "publishers-zh.png", cx)?;
     key(main, "escape", cx)
 }

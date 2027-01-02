@@ -93,7 +93,7 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     .await?;
     revoke_and_remove(main, cx).await?;
     key(main, "ctrl-4", cx)?;
-    activate(main, 3, cx)?;
+    settings::advanced(main, "open-updates", cx)?;
     activate(main, 2, cx)?;
     replace(main, "", cx)?;
     key(main, "escape", cx)?;

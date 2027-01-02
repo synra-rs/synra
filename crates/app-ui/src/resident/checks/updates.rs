@@ -91,7 +91,7 @@ async fn conflict(main: Main, cx: &mut AsyncApp) -> Result<()> {
 }
 
 pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
-    activate(main, 3, cx)?;
+    settings::advanced(main, "open-updates", cx)?;
     ensure!(main.read_with(cx, |v, _| v.settings.updates.is_some())?);
     conflict(main, cx).await?;
     activate(main, 2, cx)?;
@@ -167,7 +167,7 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     .await?;
     capture(main, "upgrade-en.png", cx)?;
     key(main, "ctrl-4", cx)?;
-    activate(main, 3, cx)?;
+    settings::advanced(main, "open-updates", cx)?;
     // While a review is open the only registry action is a fresh check.
     activate(main, 7, cx)?;
     until(cx, "previous review invalidated", |cx| {
@@ -195,7 +195,7 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     })
     .await?;
     key(main, "ctrl-4", cx)?;
-    activate(main, 3, cx)?;
+    settings::advanced(main, "open-updates", cx)?;
     activate(main, 7, cx)?;
     server.await?;
     until(cx, "second review", |cx| {
@@ -228,7 +228,7 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     capture(main, "upgraded-en.png", cx)?;
     revoke_and_remove(main, cx).await?;
     key(main, "ctrl-4", cx)?;
-    activate(main, 3, cx)?;
+    settings::advanced(main, "open-updates", cx)?;
     activate(main, 4, cx)?;
     until(cx, "notify only", |cx| {
         main.read_with(cx, |v, _| {

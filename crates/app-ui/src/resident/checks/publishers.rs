@@ -37,7 +37,7 @@ async fn confirm(main: Main, decision: KeyDecision, cx: &mut AsyncApp) -> Result
 
 pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     use KeyDecision::*;
-    activate(main, 2, cx)?;
+    settings::advanced(main, "open-publishers", cx)?;
     ensure!(main.read_with(cx, |v, _| v.settings.publishers == Some(0))?);
     library(main, |p| p.publishers.is_empty(), cx).await?;
     capture(main, "publishers-empty.png", cx)?;
@@ -145,7 +145,7 @@ async fn paginate(main: Main, cx: &mut AsyncApp) -> Result<()> {
         install(main, format!("@lab{n}/test"), cx).await?;
         remove(main, cx).await?;
     }
-    activate(main, 2, cx)?;
+    settings::advanced(main, "open-publishers", cx)?;
     library(main, |p| p.publishers.len() == 6, cx).await?;
     activate(main, 2, cx)?;
     ensure!(main.read_with(cx, |v, _| v.settings.publishers == Some(1))?);

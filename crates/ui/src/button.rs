@@ -239,6 +239,14 @@ impl RenderOnce for Button {
             return body.tab_stop(false);
         }
         body = body.focusable().tab_stop(self.tab_stop);
+        // The native smoke tests follow the real tab order and identify the
+        // focused control independently of the layout and translated label.
+        #[cfg(feature = "smoke")]
+        if let Some(id) = &body.interactivity().element_id {
+            let mut context = gpui::KeyContext::default();
+            context.set("synra_button", id.to_string());
+            body = body.key_context(context);
+        }
         if let Some(handler) = self.handler {
             body = body
                 .cursor_pointer()
