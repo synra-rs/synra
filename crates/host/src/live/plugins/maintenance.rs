@@ -25,7 +25,7 @@ impl Manager {
         requests: &Receiver<Command>,
         tick: &mut Timer,
     ) -> Option<Command> {
-        // Service one audit entry even under sustained command traffic.
+        // Service one bounded audit batch even under sustained command traffic.
         if let Ok(row) = self.audit.pending.try_recv() {
             self.audit.write(&self.db, row);
         }

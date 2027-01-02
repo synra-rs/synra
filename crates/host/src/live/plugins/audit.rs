@@ -20,6 +20,7 @@ mod retention;
 pub use retention::MAX_AUDIT_DAYS;
 
 const CAPACITY: usize = 1024;
+const BATCH: usize = 32;
 const PAGE: u32 = 12;
 
 #[cfg(test)]
@@ -137,18 +138,41 @@ impl Trail {
         })
     }
 
-    pub(super) fn write(&self, db: &SynraDb, row: AuditRecord) {
-        if db.record_audit(&row).is_err() {
-            self.status.lost();
+    pub(super) fn write(&self, db: &SynraDb, first: AuditRecord) {
+        let count = self.pending.len().min(BATCH - 1);
+        self.drain(db, first, count);
+    }
+
+    fn drain(&self, db: &SynraDb, first: AuditRecord, additional: usize) {
+        if additional == 0 {
+            if db.record_audit(&first).is_err() {
+                self.status.lost();
+            }
+            return;
+        }
+        let mut entries = Vec::with_capacity(additional + 1);
+        entries.push(first);
+        entries.extend((0..additional).map_while(|_| self.pending.try_recv().ok()));
+        if db.record_audit_batch(&entries).is_err() {
+            // The transaction rolled back. Isolate a bad row without losing its neighbours.
+            for row in entries {
+                if db.record_audit(&row).is_err() {
+                    self.status.lost();
+                }
+            }
         }
     }
 
     pub fn flush(&self, db: &SynraDb) {
-        // Bound each pass even if other event producers are still running.
-        for _ in 0..self.pending.len() {
-            if let Ok(row) = self.pending.try_recv() {
-                self.write(db, row);
-            }
+        // Only this worker consumes the queue. Bound this pass to the initial backlog.
+        let mut remaining = self.pending.len();
+        while remaining > 0 {
+            let Ok(first) = self.pending.try_recv() else {
+                break;
+            };
+            let count = remaining.min(BATCH);
+            self.drain(db, first, count - 1);
+            remaining -= count;
         }
     }
 
