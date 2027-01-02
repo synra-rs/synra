@@ -226,9 +226,9 @@ impl Workspace {
         if !typing && !self.installed.list.is_focused(window) {
             return false;
         }
-        if self.installed.field.read(cx).valid_text().is_none() {
+        let Some(query) = self.installed.field.read(cx).valid_text() else {
             return false;
-        }
+        };
         match key.key.as_str() {
             "down" | "up" if self.installed.index.len() > 0 => {
                 self.plugins.clear_draft();
@@ -249,8 +249,13 @@ impl Workspace {
                     self.select_installed(&key, window, cx);
                 }
             }
-            "escape" if typing => {
-                if self.installed.index.filtered() {
+            "escape" if !typing => return self.return_to_plugins(window, cx),
+            "escape" => {
+                if !query.is_empty() {
+                    self.installed
+                        .field
+                        .update(cx, |field, cx| field.reset_entry("", cx));
+                } else if self.installed.index.filtered() {
                     self.reset_installed(window, cx);
                 } else {
                     self.focus_page(window, cx);

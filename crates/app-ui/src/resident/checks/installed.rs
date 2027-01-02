@@ -68,6 +68,7 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     key(main, "enter", cx)?;
     ensure!(main.update(cx, |v, w, _| v.installed.list.is_focused(w))?);
     key(main, "escape", cx)?;
+    ensure!(main.read_with(cx, |v, _| v.page == Page::Plugins)?);
     search(main, "BRAVO", cx)?;
     selected(main, SECOND, cx)?;
     // Settings, choose, discover, field, all, pending, active.
@@ -173,7 +174,10 @@ pub(super) async fn exercise(main: Main, cx: &mut AsyncApp) -> Result<()> {
     key(main, "up", cx)?;
     selected(main, FIRST, cx)?;
     key(main, "escape", cx)?;
-    ensure!(main.read_with(cx, |v, _| v.installed.index.filter == Filter::Pending)?);
+    ensure!(main.read_with(cx, |v, cx| {
+        v.installed.index.filter == Filter::Pending
+            && v.installed.field.read(cx).valid_text() == Some("")
+    })?);
     key(main, "escape", cx)?;
     ensure!(field_focused(main, cx)? && main.read_with(cx, |v, _| !v.installed.index.filtered())?);
     publishers::remove(main, cx).await?;
