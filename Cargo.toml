@@ -12,25 +12,25 @@ uniffi = { version = "=0.33.0", default-features = false }
 anyhow = "1"
 gpui = { version = "=0.3.0", default-features = false }
 gpui_platform = "=0.3.0"
-synra-registry = { path = "../synra-core/crates/synra-registry" }
-synra-fetch = { path = "../synra-core/crates/synra-fetch" }
-synra-platform = { path = "../synra-core/crates/synra-platform" }
-synra-core = { path = "../synra-core/crates/synra-core" }
-synra-capability = { path = "../synra-core/crates/synra-capability" }
-synra-plugin-api = { path = "../synra-core/crates/synra-plugin-api" }
-synra-plugin-host = { path = "../synra-core/crates/synra-plugin-host", features = ["wasm-runtime"] }
-synra-testkit = { path = "../synra-core/crates/synra-testkit", features = ["wasm-fixtures"] }
+synra-registry = "=0.3.1"
+synra-fetch = "=0.3.1"
+synra-platform = "=0.3.1"
+synra-core = "=0.3.1"
+synra-capability = "=0.3.1"
+synra-plugin-api = "=0.3.1"
+synra-plugin-host = { version = "=0.3.1", features = ["wasm-runtime"] }
+synra-testkit = { version = "=0.3.1", features = ["wasm-fixtures"] }
 serde_json = "1"
 parking_lot = "0.12"
 async-channel = "2"
-synra-ipc = { path = "../synra-core/crates/synra-ipc" }
-synra-observe = { path = "../synra-core/crates/synra-observe" }
-synra-store = { path = "../synra-core/crates/synra-store" }
-synra-protocol = { path = "../synra-core/crates/synra-protocol" }
+synra-ipc = "=0.3.1"
+synra-observe = "=0.3.1"
+synra-store = "=0.3.1"
+synra-protocol = "=0.3.1"
 synra-host = { path = "crates/host" }
 synra-ui = { path = "crates/ui" }
 synra-app-ui = { path = "crates/app-ui" }
-synra-plugin-ui = { path = "../synra-core/crates/synra-plugin-ui" }
+synra-plugin-ui = "=0.3.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

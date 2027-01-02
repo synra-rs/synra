@@ -17,13 +17,7 @@ function Assert-TemplateCommand([string]$Step) {
 
 Push-Location $root
 try {
-    $core = (Resolve-Path '../synra-core/Cargo.toml').Path
-    $options = @('--locked', '--manifest-path', $core)
-    cargo "+$GuestToolchain" build @options -p synra-plugin-cli
-    Assert-TemplateCommand 'Build CLI'
-    $metadata = cargo "+$GuestToolchain" metadata @options --no-deps --format-version 1
-    Assert-TemplateCommand 'Locate CLI'
-    $cli = Join-Path ($metadata | ConvertFrom-Json).target_directory 'debug/synra-plugin.exe'
+    $cli = & "$PSScriptRoot/native-cli.ps1" -GuestToolchain $GuestToolchain
     & $cli new '@acme/native-demo' --template native --dir $project
     Assert-TemplateCommand 'Create project'
 

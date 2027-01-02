@@ -2,18 +2,32 @@
 param([switch]$GitHubOutput)
 
 $ErrorActionPreference = 'Stop'
-# The host and packaging CLI use core. Plugin manifests pin their SDK independently.
+# Read the release from Cargo so the host and CLI cannot drift apart.
+$manifest = Join-Path $PSScriptRoot '../Cargo.toml'
+$metadata = cargo metadata --manifest-path $manifest --locked --no-deps --format-version 1
+if ($LASTEXITCODE) { throw 'Cannot read the native workspace' }
+$appHost = ($metadata | ConvertFrom-Json).packages | Where-Object name -eq 'synra-host'
+$libraries = @($appHost.dependencies | Where-Object name -like 'synra-*')
+$kernel = $libraries | Where-Object name -eq 'synra-core'
+if ($kernel.req -cnotmatch '^=(\d+\.\d+\.\d+)$') { throw 'Pin the Core release in Cargo.toml' }
+$release = $Matches[1]
+foreach ($library in $libraries) {
+    if ($library.req -ne "=$release" -or $library.source -ne 'registry+https://github.com/rust-lang/crates.io-index') {
+        throw "Expected $($library.name) $release from crates.io"
+    }
+}
+
+# Plugin sources are separate repositories.
 $revisions = [ordered]@{
-    core = 'a8f729224f80fc34436d871bb8a46dbb08cbe09b'
-    synraSdk = 'adbf165b7191026b629d3e8a67b8e58e7d46b1c1'
-    demoSdk = 'e22d4052781a255e07caf46cd4c63f1d7c73e5f7'
-    synra = '2bb94dcc1531b914b548dc95a476da87ec3f5783'
-    starter = '487db17a00c2983f6c518407ae387c4c7fb89a31'
-    hotkey = 'd4f9708ce318c85efede01523c31e59589894abc'
-    touchpad = 'a4bfcc966f9f666cfaa91c58d4524090d5c28c55'
+    core = $release
+    synra = '293049d7c940f8713db053cf169d3386ac957a0d'
+    starter = '313cdf0858f2b502002a8877c36338842c419cdc'
+    hotkey = '15d80492e2456c8a2b30030919848b0876dab59b'
+    touchpad = '08c62ccefd1899fcb10de8f182db9c55a50de590'
 }
 
 foreach ($entry in $revisions.GetEnumerator()) {
+    if ($entry.Key -eq 'core') { continue }
     if ($entry.Value -cnotmatch '^[0-9a-f]{40}$') { throw "Invalid revision for $($entry.Key)" }
 }
 if ($GitHubOutput) {

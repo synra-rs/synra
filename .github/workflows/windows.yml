@@ -13,6 +13,8 @@ on:
       - 'scripts/windows-*.ps1'
       - 'scripts/host-boundary*.ps1'
       - 'scripts/native-revisions.ps1'
+      - 'scripts/native-cli.ps1'
+      - 'scripts/source-lines.ps1'
       - 'scripts/roundtrip.ps1'
       - 'fixtures/roundtrip/**'
       - 'scripts/lifecycle.ps1'
@@ -40,16 +42,6 @@ jobs:
         with:
           path: synra
           persist-credentials: false
-      - name: Read pinned native revisions
-        id: revisions
-        run: ./scripts/native-revisions.ps1 -GitHubOutput
-      - name: Check out synra-core
-        uses: actions/checkout@v4
-        with:
-          repository: synra-rs/synra-core
-          ref: ${{ steps.revisions.outputs.core }}
-          path: synra-core
-          persist-credentials: false
       - name: Prepare Rust and local build cache
         run: |
           rustup toolchain install --no-self-update
@@ -58,7 +50,7 @@ jobs:
       - name: Check host isolation rules
         run: ./scripts/host-boundary-check.ps1
       - name: Check source line limit
-        run: cargo run --manifest-path ../synra-core/Cargo.toml --locked -q -p guards -- --lines-only
+        run: ./scripts/source-lines.ps1
       - name: Check desktop and host
         run: |
           cargo fmt -p synra-desktop -p synra-host -p synra-ui -p synra-app-ui --check

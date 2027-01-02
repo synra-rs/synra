@@ -10,8 +10,7 @@ Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     $revision = git rev-parse HEAD
     if ($LASTEXITCODE) { throw 'Cannot identify the application revision' }
-    $core = git -C ../synra-core rev-parse HEAD
-    if ($LASTEXITCODE) { throw 'Cannot identify the Core revision' }
+    $core = (& "$PSScriptRoot/native-revisions.ps1").core
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
     $output = New-Item -ItemType Directory "target/gpui-eval/$stamp"
     $env:SYNRA_SMOKE_DIR = $output.FullName
@@ -20,7 +19,6 @@ try {
         application = $revision
         workingChanges = @(git status --porcelain)
         core = $core
-        coreChanges = @(git -C ../synra-core status --porcelain)
         lockSha256 = (Get-FileHash Cargo.lock).Hash
         rustc = (rustc -Vv) -join ' '
         os = [Environment]::OSVersion.VersionString

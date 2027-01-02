@@ -32,40 +32,25 @@ try {
     $env:SYNRA_PLUGIN_PACKAGE = $null
     $variable = if ($Name -eq 'synra') { 'SYNRA_PLUGIN_PACKAGE' } else { "SYNRA_$($Name.ToUpperInvariant())_PACKAGE" }
     [Environment]::SetEnvironmentVariable($variable, $package)
-    $core = (Resolve-Path '../synra-core').Path
     $pins = & "$PSScriptRoot/native-revisions.ps1"
-    $hostRevision = $pins.core
     if ($env:GITHUB_ACTIONS -eq 'true') {
         $actual = git -C $source rev-parse HEAD
         Assert-PluginStep 'Identify plugin'
         if ($actual -ne $pins[$Name]) { throw "Expected $Name at $($pins[$Name]), got $actual" }
     }
-    $rev = git -C $core rev-parse HEAD
-    Assert-PluginStep 'Identify Core'
-    if ($rev -ne $hostRevision) { throw "Use the pinned sibling Core checkout $hostRevision" }
     Push-Location $source
     try {
         $meta = cargo metadata --locked --no-deps --format-version 1
         Assert-PluginStep 'Read SDK version'
-        $sdk = (($meta | ConvertFrom-Json).packages.dependencies | Where-Object name -eq 'synra-plugin-sdk').source
-        $sdkRevision = if ($Name -eq 'synra') { $pins.synraSdk } else { $pins.demoSdk }
-        if ($sdk -ne "git+https://github.com/synra-rs/synra-core.git?rev=$sdkRevision") {
-            throw "Expected plugin SDK revision $sdkRevision, got $sdk"
+        $sdk = ($meta | ConvertFrom-Json).packages.dependencies | Where-Object name -eq 'synra-plugin-sdk'
+        if ($sdk.source -ne 'registry+https://github.com/rust-lang/crates.io-index' -or $sdk.req -ne "=$($pins.core)") {
+            throw "Expected plugin SDK $($pins.core) from crates.io"
         }
     } finally {
         Pop-Location
     }
 
-    Push-Location $core
-    try {
-        cargo build --locked -p synra-plugin-cli
-        Assert-PluginStep 'Build CLI'
-        $meta = cargo metadata --locked --no-deps --format-version 1
-        Assert-PluginStep 'Locate CLI'
-        $cli = Join-Path ($meta | ConvertFrom-Json).target_directory 'debug/synra-plugin.exe'
-    } finally {
-        Pop-Location
-    }
+    $cli = & "$PSScriptRoot/native-cli.ps1"
 
     Push-Location $source
     try {

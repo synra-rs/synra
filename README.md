@@ -8,7 +8,7 @@
 
 [Windows x64 预览安装包](./packaging/windows/README.md)提供独立的 NSIS 构建与隔离安装测试。运行和调试应用无需安装。
 
-仓库根目录是 Cargo workspace。[联调版本](./scripts/native-revisions.ps1)统一记录 Windows 与 Android 工作流使用的 Core、SDK 和插件提交。将版本表指定的 [Core](https://github.com/synra-rs/synra-core) 放在相邻的 `../synra-core`。宿主和打包 CLI 使用 `core`，Synra 插件 SDK 使用 `synraSdk`，三个示例插件的 SDK 使用 `demoSdk`。Starter、Hotkey、Touchpad 均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板的 SDK 版本记录在生成的 Cargo.toml 中。
+宿主、插件 SDK 和打包 CLI 统一使用 crates.io 的 `0.3.1` 版本。[联调版本表](./scripts/native-revisions.ps1)记录发布版本和四个插件的源码提交。测试脚本会将对应的 CLI 安装到 `target` 下。Starter、Hotkey、Touchpad 均可在选中电脑后点「检查对端安装与权限…」，仅在确认对方未安装时提供同步入口。新模板的 SDK 版本记录在生成的 Cargo.toml 中。
 
 `rust-toolchain.toml` 选用 Rust 1.100.1。Windows 需要 MSVC C++ 构建工具和 Windows SDK。Release 构建需要 SDK 的 `fxc.exe`，参阅 [GPUI Windows 构建说明](https://gpui.rs/docs/platforms/windows/)。
 
@@ -99,11 +99,11 @@ Starter 的远程诊断等待回执最多 5 秒。链接、剪贴板、选区和
 
 ### 创建插件
 
-在 PowerShell 7 中使用相邻的 Core 仓库。原生插件只需一个 Rust 组件，页面通过宿主控件展示。首次运行需要下载 SDK 和依赖。
+在 PowerShell 7 中安装与宿主配套的 CLI。原生插件只需一个 Rust 组件，页面通过宿主控件展示。首次运行需要下载 SDK 和依赖。
 
 ```powershell
 rustup target add wasm32-unknown-unknown --toolchain 1.99.1
-cargo +1.99.1 install --locked --path ../synra-core/tools/synra-plugin-cli
+cargo +1.99.1 install --locked synra-plugin-cli --version '=0.3.1'
 synra-plugin new @acme/native-demo --template native --dir native-demo
 Set-Location native-demo
 cargo test
@@ -128,7 +128,7 @@ Windows 安装并启用 Hotkey 后，先将电脑上的目标窗口置于前台�
 
 ### 独立 Starter 插件
 
-将 [Starter](https://github.com/synra-rs/synra-plugin-starter) 检出到 `../synra-plugin-starter`。在本仓库用 PowerShell 7 运行 `.\scripts\starter.ps1`，或传入 `-Plugin` 指定其路径。CLI 与 SDK 的修订分别按上面的版本固定。脚本生成未签名的 `dist/starter.synra`，用两个隔离资料进行安装、授权、配对和回执验证。`-HostOnly` 可跳过移动端绑定与实窗检查。只使用你已检查的源码和依赖。
+将 [Starter](https://github.com/synra-rs/synra-plugin-starter) 检出到 `../synra-plugin-starter`。在本仓库用 PowerShell 7 运行 `.\scripts\starter.ps1`，或传入 `-Plugin` 指定其路径。CLI 与 SDK 使用同一发布版本。脚本生成未签名的 `dist/starter.synra`，用两个隔离资料进行安装、授权、配对和回执验证。`-HostOnly` 可跳过移动端绑定与实窗检查。只使用你已检查的源码和依赖。
 
 前台从已配对电脑中明确选择目标，后台可在没有打开页面时响应诊断。GPUI 用例通过键盘检查版本、等待回执自动刷新、查看系统能力拒绝提示、更换电脑和卸载。截图保存在 `target/render-starter`。该流程不执行真实系统操作。除了预设示例，还会输入自定义链接，刷新后回放旧按钮，确认草稿未被清空且对端没有收到额外事件。
 
@@ -192,7 +192,7 @@ Windows 关闭到托盘时丢弃未确认的文件选择和同步请求，清空
 
 ### 两个真实组件的回环测试
 
-需要和 Core 一致的 Rust 1.99.1 及 `wasm32-unknown-unknown` 目标。以下脚本使用相邻 Core 的 SDK 和 CLI 构建并验证 `fixtures/roundtrip`，再运行插件管理和消息测试。依赖此组件的用例在常规测试中显式跳过。
+需要和 Core 一致的 Rust 1.99.1 及 `wasm32-unknown-unknown` 目标。以下脚本使用 crates.io 的 SDK 和 CLI 构建并验证 `fixtures/roundtrip`，再运行插件管理和消息测试。依赖此组件的用例在常规测试中显式跳过。
 
 ```powershell
 rustup target add wasm32-unknown-unknown --toolchain 1.99.1
@@ -250,7 +250,7 @@ cargo test --locked --release -p synra-host --all-features --lib live::tests::to
 
 ## 验证
 
-在仓库根目录运行 `cargo run --manifest-path ../synra-core/Cargo.toml --locked -q -p guards -- --lines-only`，检查手写源码是否超过 300 行。测试、注释和空行计入总数。
+在仓库根目录运行 `./scripts/source-lines.ps1`，检查手写源码是否超过 300 行。测试、注释和空行计入总数。
 
 ```powershell
 cargo fmt -p synra-host -p synra-ui -p synra-app-ui -p synra-desktop --check

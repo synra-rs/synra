@@ -16,7 +16,7 @@
 
 ## 构建与隔离测试
 
-在 Windows x64 MSVC 开发者环境的 PowerShell 7 中，从仓库根目录运行。要求 Rust 工具链、相邻的 [Core 工作区](../../README.md)、Windows SDK 的 `fxc.exe` 和 `rc.exe`、MSVC 的 `dumpbin.exe` 和 Unicode NSIS 3 的 `makensis.exe`。本机用 NSIS 3.13 验证。工具路径可通过 `-MakeNSIS` 和 `-Dumpbin` 指定。
+在 Windows x64 MSVC 开发者环境的 PowerShell 7 中，从仓库根目录运行。要求 Rust 工具链、Windows SDK 的 `fxc.exe` 和 `rc.exe`、MSVC 的 `dumpbin.exe` 和 Unicode NSIS 3 的 `makensis.exe`。本机用 NSIS 3.13 验证。工具路径可通过 `-MakeNSIS` 和 `-Dumpbin` 指定。
 
 ```powershell
 cargo fetch --locked --target x86_64-pc-windows-msvc

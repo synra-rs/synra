@@ -11,12 +11,13 @@ try {
     if ($LASTEXITCODE) { throw 'SDK guest format check failed' }
     cargo "+$GuestToolchain" clippy @options -- -D warnings
     if ($LASTEXITCODE) { throw 'SDK guest Clippy failed' }
-    $cli = @('--locked', '--manifest-path', '../synra-core/Cargo.toml', '-p', 'synra-plugin-cli', '--')
-    cargo "+$GuestToolchain" run @cli build --dir fixtures/roundtrip
+    $cli = & "$PSScriptRoot/native-cli.ps1" -GuestToolchain $GuestToolchain
+    # The CLI launches Cargo internally. Use the toolchain with the Wasm target installed.
+    rustup run $GuestToolchain $cli build --dir fixtures/roundtrip
     if ($LASTEXITCODE) { throw 'SDK guest build failed' }
-    cargo "+$GuestToolchain" run @cli verify --dir fixtures/roundtrip/dist
+    & $cli verify --dir fixtures/roundtrip/dist
     if ($LASTEXITCODE) { throw 'SDK component verification failed' }
-    cargo "+$GuestToolchain" run @cli pack --dir fixtures/roundtrip/dist --out fixtures/roundtrip/dist/roundtrip.synra
+    & $cli pack --dir fixtures/roundtrip/dist --out fixtures/roundtrip/dist/roundtrip.synra
     if ($LASTEXITCODE) { throw 'SDK package build failed' }
     if ($GuestOnly) { return }
     $env:SYNRA_ROUNDTRIP_WASM = (Resolve-Path 'fixtures/roundtrip/dist/plugin.wasm').Path

@@ -15,6 +15,8 @@ on:
       - 'scripts/native-plugin.ps1'
       - 'scripts/restore-build-environment.ps1'
       - 'scripts/native-revisions.ps1'
+      - 'scripts/native-cli.ps1'
+      - 'scripts/source-lines.ps1'
       - 'scripts/roundtrip.ps1'
       - 'fixtures/roundtrip/**'
       - 'Cargo.*'
@@ -43,13 +45,6 @@ jobs:
       - name: Read pinned native revisions
         id: revisions
         run: ./scripts/native-revisions.ps1 -GitHubOutput
-      - name: Check out synra-core
-        uses: actions/checkout@v4
-        with:
-          repository: synra-rs/synra-core
-          ref: ${{ steps.revisions.outputs.core }}
-          path: synra-core
-          persist-credentials: false
       - name: Check out synra-plugin-starter
         uses: actions/checkout@v4
         with:
@@ -92,7 +87,7 @@ jobs:
       - name: Check host isolation rules
         run: ./scripts/host-boundary-check.ps1
       - name: Check source line limit
-        run: cargo run --manifest-path ../synra-core/Cargo.toml --locked -q -p guards -- --lines-only
+        run: ./scripts/source-lines.ps1
       - name: Check lifecycle and pairing
         run: |
           cargo fmt -p synra-host -p synra-mobile -p synra-bindings -p synra-app-ui -p synra-ui -p synra-android --check
