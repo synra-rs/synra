@@ -4,6 +4,7 @@ use synra_host::PluginActivity;
 
 pub(crate) struct Inspection {
     pub key: PluginKey,
+    bookmarks: Vec<synra_host::ActivityBookmark>,
     pub report: Option<PluginActivity>,
     pub confirm: bool,
     pub pending: Option<Task<()>>,
@@ -59,6 +60,7 @@ impl Workspace {
             self.plugins.notice = None;
             self.plugins.inspection = Some(Inspection {
                 key: key.clone(),
+                bookmarks: Vec::new(),
                 report: None,
                 confirm: false,
                 pending: None,
@@ -90,12 +92,22 @@ impl Workspace {
         };
         panel.confirm = false;
 
+        let bookmark = match page {
+            Some(n) if n > 0 => {
+                let Some(mark) = panel.bookmarks.get(n as usize - 1) else {
+                    return;
+                };
+                Some(mark.clone())
+            }
+            _ => None,
+        };
         let key = key.clone();
         let job = cx.background_executor().spawn(async move {
             let host = slot.get()?;
-            match page {
-                Some(n) => host.plugin_activity(key, n),
-                None => host.clear_plugin_activity(key),
+            match (page, bookmark) {
+                (_, Some(mark)) => host.plugin_activity_after(mark),
+                (Some(n), None) => host.plugin_activity(key, n),
+                (None, None) => host.clear_plugin_activity(key),
             }
             .ok()
         });
@@ -106,6 +118,10 @@ impl Workspace {
             let _ = weak.update(cx, |this, cx| {
                 if let Some(panel) = &mut this.plugins.inspection {
                     panel.pending = None;
+                    if let Some(report) = &result {
+                        panel.bookmarks.truncate(report.page as usize);
+                        panel.bookmarks.extend(report.next.clone());
+                    }
                     panel.report = result;
                     cx.notify();
                 }

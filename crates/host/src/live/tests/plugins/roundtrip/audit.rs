@@ -28,6 +28,10 @@ fn audit_survives_restart_without_payloads_and_clears_only_the_current_plugin() 
         row.capability == "device:list" && row.outcome == Some(crate::AuditOutcome::Allowed)
     }));
     let older = host.plugin_activity(guest.key.clone(), 1)?;
+    let continued = host.plugin_activity_after(activity.next.expect("next page"))?;
+    assert_eq!(continued.page, 1);
+    assert_eq!(continued.rows.len(), older.rows.len());
+    assert_eq!(continued.rows[0].at, older.rows[0].at);
     assert!(older.rows[0].at <= activity.rows.last().unwrap().at);
     assert!(host.plugin_activity(guest.key.clone(), u32::MAX).is_err());
     assert!(host.clear_plugin_activity(stale).is_err());

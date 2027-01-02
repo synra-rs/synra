@@ -32,7 +32,16 @@ pub struct AuditRow {
     pub elapsed_ms: Option<i64>,
 }
 
+/// A continuation belongs to one installation and a single inspection panel.
+#[derive(Clone)]
+pub struct ActivityBookmark {
+    key: PluginKey,
+    page: u32,
+    cursor: synra_store::sqlite::AuditCursor,
+}
+
 pub struct PluginActivity {
+    pub next: Option<ActivityBookmark>,
     pub quota: Option<QuotaReport>,
     pub rows: Vec<AuditRow>,
     pub page: u32,
@@ -43,12 +52,17 @@ pub struct PluginActivity {
 
 pub(crate) enum Query {
     Page(u32),
+    After(u32, synra_store::sqlite::AuditCursor),
     Clear,
 }
 
 impl Host {
     pub fn plugin_activity(&self, key: PluginKey, page: u32) -> Result<PluginActivity> {
         self.query_activity(key, Query::Page(page))
+    }
+
+    pub fn plugin_activity_after(&self, mark: ActivityBookmark) -> Result<PluginActivity> {
+        self.query_activity(mark.key, Query::After(mark.page, mark.cursor))
     }
 
     /// Only after explicit confirmation. A stale key cannot clear a reinstallation.
@@ -147,20 +161,39 @@ impl Trail {
 
 impl Manager {
     pub(super) fn activity(&mut self, key: PluginKey, query: Query) -> Result<PluginActivity> {
-        let (id, _, _) = self.current(key)?;
+        let (id, _, _) = self.current(key.clone())?;
         self.audit.flush(&self.db);
-        let page = match query {
-            Query::Page(n) => n,
+        let (page, before) = match query {
+            Query::Page(n) => (n, None),
+            Query::After(n, cursor) => (n, Some(cursor)),
             Query::Clear => {
                 self.db.forget_audit_for(id.as_str())?;
                 if let Some(runtime) = &self.runtime {
                     runtime.lock().clear_audit(&id);
                 }
-                0
+                (0, None)
             }
         };
-        let offset = page.checked_mul(PAGE).context("审计页码无效")?;
-        let mut records = self.db.audit_trail_for(id.as_str(), offset, PAGE + 1)?;
+        let (mut records, next) = if page == 0 || before.is_some() {
+            let rows = self.db.audit_page_for(id.as_str(), before, PAGE + 1)?;
+            let next = if rows.len() > PAGE as usize {
+                Some(ActivityBookmark {
+                    key,
+                    page: page.checked_add(1).context("审计页码无效")?,
+                    cursor: rows[PAGE as usize - 1].0,
+                })
+            } else {
+                None
+            };
+            (rows.into_iter().map(|(_, row)| row).collect(), next)
+        } else {
+            // Direct jumps from numbered clients have no preceding bookmark.
+            let offset = page.checked_mul(PAGE).context("审计页码无效")?;
+            (
+                self.db.audit_trail_for(id.as_str(), offset, PAGE + 1)?,
+                None,
+            )
+        };
         ensure!(page == 0 || !records.is_empty(), "审计记录已变化");
         let more = records.len() > PAGE as usize;
         records.truncate(PAGE as usize);
@@ -183,6 +216,7 @@ impl Manager {
                 .as_ref()
                 .and_then(|set| set.lock().report_of(id.as_str())),
             page,
+            next,
             rows,
             more,
             days: self.audit.days,

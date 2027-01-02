@@ -3,7 +3,7 @@
 //! compile or invoke a guest under the profile, discovery or projection locks.
 mod access;
 mod audit;
-pub use audit::{AuditOutcome, AuditRow, MAX_AUDIT_DAYS, PluginActivity};
+pub use audit::{ActivityBookmark, AuditOutcome, AuditRow, MAX_AUDIT_DAYS, PluginActivity};
 mod capabilities;
 pub use capabilities::{Capability, CapabilityKind};
 mod catalog;
