@@ -2,7 +2,7 @@ mod manifest;
 mod source;
 use manifest::Cached;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use anyhow::{Context, Result};
 use synra_protocol::{PluginId, RequestId};
@@ -17,13 +17,13 @@ pub struct PluginLibrary {
     pub revision: u64,
     pub ready: bool,
     pub audit_days: Option<u32>,
-    pub installed: Vec<PluginCard>,
+    pub installed: Arc<[PluginCard]>,
     /// A confirmation belongs to this exact publication, even across restarts.
     pub publisher_request: RequestId,
     pub sources: super::UpdateSources,
     pub policy: Option<super::UpdatePolicy>,
     pub checks: Vec<super::UpdateStatus>,
-    pub publishers: Vec<super::SigningKey>,
+    pub publishers: Arc<[super::SigningKey]>,
     pub review: Option<PackageReview>,
     pub error: Option<String>,
 }
@@ -232,12 +232,12 @@ impl Manager {
             revision: 0,
             ready: true,
             audit_days: self.audit.days,
-            installed,
+            installed: installed.into(),
             publisher_request: RequestId::new(),
             sources: super::UpdateSources::load(&self.db)?,
             policy: synra_core::plugin_updates::configured_policy(&self.db),
             checks: super::UpdateStatus::load(&self.db)?,
-            publishers,
+            publishers: publishers.into(),
             review: self.pending.as_ref().map(|(card, package)| {
                 let mut localized = card.clone();
                 localized.valid = package.revalidate(&self.db).is_ok();

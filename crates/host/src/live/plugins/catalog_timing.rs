@@ -49,7 +49,7 @@ fn catalog_scaling() -> Result<()> {
         installed = count;
         let catalog = manager.catalog(super::renderer::Renderer::desktop())?;
         assert_eq!(catalog.installed.len(), count);
-        for card in &catalog.installed {
+        for card in catalog.installed.iter() {
             assert_eq!(card.source.as_deref(), Some("local.synra"));
             assert!(card.failure.is_none(), "{:?}", card.failure);
             assert_eq!(card.capabilities.len(), 1);

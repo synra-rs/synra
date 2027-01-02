@@ -150,8 +150,8 @@ impl Manager {
         if matches!(origin, Origin::Scheduled(_)) {
             // No management command ran since the baseline. Only this ordered
             // check changed. Avoid reopening every manifest for each plugin.
-            let mut library = state.library.lock().clone();
-            let next = std::sync::Arc::make_mut(&mut library);
+            let mut library = state.library.lock();
+            let next = std::sync::Arc::make_mut(&mut *library);
             let status = super::UpdateStatus::from(check);
             match next
                 .checks
@@ -161,7 +161,7 @@ impl Manager {
                 Err(index) => next.checks.insert(index, status),
             }
             next.revision += 1;
-            *state.library.lock() = library;
+            drop(library);
             state.signals.refresh();
         } else {
             super::publish(state, self.catalog(state.renderer()));

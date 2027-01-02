@@ -130,7 +130,9 @@ impl PluginLibrary {
     /// Resolve both package previews and installed cards against the same
     /// adapters used for consent and host calls, before publishing the snapshot.
     pub(super) fn project_capabilities(&mut self, state: &State) {
-        let installed = self.installed.iter_mut().flat_map(|p| &mut p.capabilities);
+        let installed = std::sync::Arc::make_mut(&mut self.installed)
+            .iter_mut()
+            .flat_map(|p| &mut p.capabilities);
         let review = self.review.iter_mut().flat_map(|p| &mut p.capabilities);
         for cap in installed.chain(review) {
             if !cap.kind.available(state) {

@@ -102,7 +102,10 @@ fn an_uninstalled_publishers_key_remains_manageable_without_replaying_old_confir
     );
     host.manage_plugin(Remove(plugin.key))?;
     let empty = wait(&host, |s| s.plugins.installed.is_empty());
-    assert_eq!(empty.plugins.publishers, std::slice::from_ref(&signer));
+    assert_eq!(
+        empty.plugins.publishers.as_ref(),
+        std::slice::from_ref(&signer)
+    );
     assert!(host.manage_plugin(stale).is_err());
     let refreshed = wait(&host, |s| s.plugins.revision > empty.plugins.revision);
     let mut wrong = signer.clone();

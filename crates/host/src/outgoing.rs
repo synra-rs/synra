@@ -125,7 +125,8 @@ fn review_checks_original_device_and_plugin() {
         navigation: Default::default(),
         capabilities: vec![],
         failure: None,
-    }];
+    }]
+    .into();
     let check = |s: &Snapshot| s.check_offer(peer, &name, &key, Some("1"));
     assert_eq!(check(&snapshot), Ok(()));
     assert_eq!(
@@ -133,9 +134,13 @@ fn review_checks_original_device_and_plugin() {
         Err(SendIssue::SourceChanged)
     );
     let mut changed = snapshot.clone();
-    Arc::make_mut(&mut changed.plugins).installed[0]
-        .key
-        .revision += 1;
+    let updated = Arc::make_mut(&mut changed.plugins);
+    assert!(Arc::ptr_eq(&updated.installed, &snapshot.plugins.installed));
+    assert!(Arc::ptr_eq(
+        &updated.publishers,
+        &snapshot.plugins.publishers
+    ));
+    Arc::make_mut(&mut updated.installed)[0].key.revision += 1;
     assert_eq!(check(&changed), Err(SendIssue::SourceChanged));
     changed = snapshot.clone();
     Arc::make_mut(&mut changed.devices)[0]
